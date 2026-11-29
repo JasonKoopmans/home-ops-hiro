@@ -191,6 +191,10 @@ about 37% real use):
 - **Sizing (2026-10-02):** raw about 1.0 GiB/day, 5m 0.40, 1h 0.05; steady state about 61 GiB. A 14-day raw tier would close the
   blind spot for about 7 GiB, but the compactor needs about 2x a block as scratch and `thanos-compactor-data` is 30Gi, so grow
   that first.
+- **`thanos-query` OOMKilled at 1Gi (2026-11-29), twice.** Not a leak: idle ~37Mi, then one burst of dashboard queries crossed 1Gi
+  inside a 30s scrape. Memory is concurrency x query size, and the stock *Kubernetes / Compute Resources / Cluster* dashboard
+  (10s refresh, ~50 queries, ~23 heavy) over a long range is the trigger. Measurements, the guards in the HelmRelease, the
+  slow-query LogQL and what to do next time: [runbook-thanos-query-memory](runbook-thanos-query-memory.md).
 - **Thanos is scraped and alerted (#695):** four targets (query, storegateway, compactor PodMonitor, the sidecar through the kps
   `thanosService`), an allowlist of 28 series (full scrape is 4,396), seven warning alerts in `prometheusrule-thanos.yaml`.
   Job labels: `thanos-query`, `thanos-storegateway`, `monitoring/thanos-compactor`,

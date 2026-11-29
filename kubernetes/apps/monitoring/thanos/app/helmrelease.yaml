@@ -50,6 +50,42 @@ spec:
               - --endpoint=dnssrv+_grpc._tcp.prometheus-operated.monitoring.svc.cluster.local
               # Store Gateway (historical blocks from Minio) — single replica, direct address.
               - --endpoint=thanos-storegateway.monitoring.svc.cluster.local:10901
+              # Query guards (OOMKilled 2026-11-29 at the 1Gi limit: the pod idled at ~37Mi for
+              # 3.5d, then one burst of dashboard queries crossed 1Gi inside a scrape interval).
+              # Measured 2026-11-29 on the live pod: one 24h query on the per-container network
+              # metrics reads ~3.4M samples and costs ~66Mi of RSS (~20B/sample); ten of them in
+              # parallel, which is what Kubernetes / Compute Resources / Cluster sends (~50
+              # panel queries), OOM-killed it. So memory scales with concurrency x query size.
+              #
+              # Concurrency: default 20. 4 x ~66Mi leaves headroom; the rest queue (queue time
+              # counts against --query.timeout, default 2m, ample for a ~1.6s query).
+              - --query.max-concurrent=4
+              # Per Series request to a store (not per whole query). Samples *fetched* (not the
+              # ~3.4M engine samples above, which stay flat as the range grows): the heaviest
+              # panel's 691 live series (checked 2026-11-29) x 2,880 samples/24h is ~2M, so ~14M
+              # for 7d. That is a computed floor, not a measurement: series from pods that
+              # churned within 7d add to it, and 7d raw is read at a step under 25m (the
+              # auto-downsampling blind spot above). 30M keeps the 7d preset admitted with
+              # margin and refuses only a runaway; memory is bounded by max-concurrent and
+              # GOMEMLIMIT, not by this. Prometheus head holds ~316k series (checked
+              # 2026-11-29), so 500k only stops a match-everything selector.
+              # GUESSES to tune from the request log below; the limit fails the query with an
+              # error rather than killing the pod.
+              - --store.limits.request-samples=30000000
+              - --store.limits.request-series=500000
+              # Slow-query log. Successful requests log at debug (Thanos maps 2xx to debug), so
+              # --log.level=debug is required; the cost is a few lines per query on a node that
+              # is idle outside dashboard loads. A "finished call" line carries http_time_ms but
+              # not the query (Grafana POSTs); the "level=debug component=proxy" line beside it
+              # carries the metric matchers and min_time/max_time. Find slow ones in Loki:
+              #   {namespace="monitoring", container="app", pod=~"thanos-query.*"}
+              #     |= "finished call" | logfmt | http_time_ms > 1000
+              - --log.level=debug
+              - "--request.logging-config=http:\n  options:\n    level: DEBUG\n    decision:\n      log_start: false\n      log_end: true"
+            env:
+              # Go heap target under the 1Gi cgroup limit (85%): the GC works harder before the
+              # kernel kills the pod, leaving room for non-heap memory.
+              GOMEMLIMIT: 850MiB
             probes:
               liveness: &probes
                 enabled: true
