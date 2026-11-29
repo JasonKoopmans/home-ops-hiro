@@ -8,9 +8,12 @@
 #
 # Backtest on raw Thanos data (max_source_resolution=0s, 30s subquery
 # step), 2026-11-22 to 11-29 (checked 2026-11-29):
-# - drops: one event, 2026-11-26 ~10:50 UTC, ~86k entries (ingester_error)
-#   across four pods, true for 10m. AlloyLogEntriesDropped would have
-#   fired once.
+# - drops: one event, 2026-11-26 16:08 UTC, 82k entries (ingester_error,
+#   27 HTTP 400 "entry too far behind") across four pods, true for 10m.
+#   AlloyLogEntriesDropped would have fired once. Nothing was lost: #1139
+#   had just added labels, Alloy re-read each log file into the new
+#   streams, and Loki refused the hours-old copies. The originals stay in
+#   the old streams.
 # - non-2xx share of pushes per pod: at most 11% on running pods; 100% for
 #   2m on alloy-tcgdt while it shut down on 11-25. The for: 15m absorbs it.
 # - sent entries per pod over 15m: 0 only once, for one 30s sample, on that
@@ -66,7 +69,7 @@ spec:
             name: alloy
           annotations:
             summary: Alloy dropped {{ $$value | humanize }} log entries in 10m
-            description: loki.write discarded entries it could not deliver to Loki; those log lines are lost. `sum by (reason, pod) (increase(loki_write_dropped_entries_total[10m]))` shows why. Check Loki's ingester health in monitoring.
+            description: loki.write discarded entries it could not deliver to Loki; those log lines are lost. `sum by (reason, pod) (increase(loki_write_dropped_entries_total[10m]))` shows why. Check Loki's ingester health in monitoring. If the Alloy logs say "entry too far behind" just after a pod-log label change, these are re-read duplicates and nothing was lost.
 
         # Pushes failing without (yet) dropping: Loki answering 4xx/5xx or
         # unreachable (status_code -1) while Alloy retries. A lone 429 or 500
