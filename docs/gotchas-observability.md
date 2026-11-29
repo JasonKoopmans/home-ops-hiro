@@ -195,7 +195,7 @@ about 37% real use):
   Memory is concurrency x query size: one 24h query on `container_network_*` reads ~3.4M samples and costs ~66Mi RSS; the
   Grafana dashboard *Kubernetes / Compute Resources / Cluster* sends ~50 such panel queries at once, and ten in parallel
   OOM-killed the pod (reproduced; a 30s scrape cannot see the crest). Guards in the HelmRelease: `--query.max-concurrent=4`,
-  `--store.limits.request-samples=20000000` / `request-series=500000` (guesses, tune from the log), `GOMEMLIMIT=850MiB`.
+  `--store.limits.request-samples=30000000` / `request-series=500000` (guesses, tune from the log; 7d raw of the network panels is ~14M fetched samples before pod churn), `GOMEMLIMIT=850MiB`.
   Slow-query log: the query pod runs `--log.level=debug` plus `--request.logging-config` because Thanos logs 2xx requests at
   debug only. A `finished call` line has `http_time_ms` but no query text (Grafana POSTs); the `component=proxy` debug line beside
   it has the metric matchers and `min_time`/`max_time`. LogQL:
