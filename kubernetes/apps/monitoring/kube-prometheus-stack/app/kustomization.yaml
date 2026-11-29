@@ -33,6 +33,7 @@ resources:
   - ./prometheusrule-k8s-gateway.yaml
   - ./prometheusrule-jobs.yaml
   - ./prometheusrule-admission.yaml
+  - ./prometheusrule-alloy.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml
   - ./grafana-secret.sops.yaml
