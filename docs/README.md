@@ -52,6 +52,7 @@ New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spik
 | Doc | Use it when | Status |
 |---|---|---|
 | [runbook-flux-not-ready](runbook-flux-not-ready.md) | `FluxResourceNotReady`: a Kustomization/HelmRelease/source is stuck | live |
+| [runbook-thanos-query-memory](runbook-thanos-query-memory.md) | `PodMemoryRestartedWhileHot` on `thanos-query`, or a Grafana dashboard that times out: why heavy dashboards OOM it, the guards, the slow-query log, profiling safely | live |
 | [runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md) | Demoting a control-plane node to a worker (or promoting): reset, etcd quorum order for 5 to 3, VIP, Longhorn, topf layout; what is unverified | live |
 | [runbook-node-disk-slow](runbook-node-disk-slow.md) | `NodeSystemDiskWriteLatencyHigh`, or the etcd fsync alerts | live |
 | [runbook-longhorn-volume-trim](runbook-longhorn-volume-trim.md) | `instance-manager` CPU pegged, Prometheus rule groups missing evaluations, bloated Longhorn volumes | live |

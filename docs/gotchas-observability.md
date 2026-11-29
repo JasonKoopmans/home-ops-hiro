@@ -191,16 +191,10 @@ about 37% real use):
 - **Sizing (2026-10-02):** raw about 1.0 GiB/day, 5m 0.40, 1h 0.05; steady state about 61 GiB. A 14-day raw tier would close the
   blind spot for about 7 GiB, but the compactor needs about 2x a block as scratch and `thanos-compactor-data` is 30Gi, so grow
   that first.
-- **`thanos-query` OOMKilled at 1Gi (2026-11-29), twice.** Not a leak: ~37Mi for 3.5d, then one burst of dashboard queries.
-  Memory is concurrency x query size: one 24h query on `container_network_*` reads ~3.4M samples and costs ~66Mi RSS; the
-  Grafana dashboard *Kubernetes / Compute Resources / Cluster* sends ~50 such panel queries at once, and ten in parallel
-  OOM-killed the pod (reproduced; a 30s scrape cannot see the crest). Guards in the HelmRelease: `--query.max-concurrent=4`,
-  `--store.limits.request-samples=30000000` / `request-series=500000` (guesses, tune from the log; 7d raw of the network panels is ~14M fetched samples before pod churn), `GOMEMLIMIT=850MiB`.
-  Slow-query log: the query pod runs `--log.level=debug` plus `--request.logging-config` because Thanos logs 2xx requests at
-  debug only. A `finished call` line has `http_time_ms` but no query text (Grafana POSTs); the `component=proxy` debug line beside
-  it has the metric matchers and `min_time`/`max_time`. LogQL:
-  `{namespace="monitoring", pod=~"thanos-query.*"} |= "finished call" | logfmt | http_time_ms > 1000`. Revisit the limits
-  after a few weeks of that log; if the queries that matter are small, tighten `request-samples`.
+- **`thanos-query` OOMKilled at 1Gi (2026-11-29), twice.** Not a leak: idle ~37Mi, then one burst of dashboard queries crossed 1Gi
+  inside a 30s scrape. Memory is concurrency x query size, and the stock *Kubernetes / Compute Resources / Cluster* dashboard
+  (10s refresh, ~50 queries, ~23 heavy) over a long range is the trigger. Measurements, the guards in the HelmRelease, the
+  slow-query LogQL and what to do next time: [runbook-thanos-query-memory](runbook-thanos-query-memory.md).
 - **Thanos is scraped and alerted (#695):** four targets (query, storegateway, compactor PodMonitor, the sidecar through the kps
   `thanosService`), an allowlist of 28 series (full scrape is 4,396), seven warning alerts in `prometheusrule-thanos.yaml`.
   Job labels: `thanos-query`, `thanos-storegateway`, `monitoring/thanos-compactor`,
