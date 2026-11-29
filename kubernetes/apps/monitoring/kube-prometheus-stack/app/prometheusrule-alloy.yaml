@@ -6,12 +6,15 @@
 # kube-state-metrics KubeDaemonSet* alerts and scrape loss by TargetDown;
 # these rules cover the pipeline itself, which those cannot see.
 #
-# Backtest on raw Thanos data, 2026-11-22 to 11-29 (checked 2026-11-29):
+# Backtest on raw Thanos data (max_source_resolution=0s, 30s subquery
+# step), 2026-11-22 to 11-29 (checked 2026-11-29):
 # - drops: one event, 2026-11-26 ~10:50 UTC, ~86k entries (ingester_error)
-#   across four pods. AlloyLogEntriesDropped would have fired once.
-# - non-2xx share of pushes: peak 5.8% over 10m, far below the 50% gate.
-# - sent entries per pod over 15m: never 0 for a running pod (one 1-minute
-#   zero on a pod being replaced; the rule's for: 15m absorbs it).
+#   across four pods, true for 10m. AlloyLogEntriesDropped would have
+#   fired once.
+# - non-2xx share of pushes per pod: at most 11% on running pods; 100% for
+#   2m on alloy-tcgdt while it shut down on 11-25. The for: 15m absorbs it.
+# - sent entries per pod over 15m: 0 only once, for one 30s sample, on that
+#   same terminating pod.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -50,7 +53,11 @@ spec:
         # Real log loss: loki.write gave up on a batch (ingester_error after
         # retries, rate_limited, queue_is_full, ...). Any drop fires; a
         # single burst stays in the 10m window for 10m, so for: 5m fires it
-        # once and it clears about 5m after the drops stop.
+        # once and it clears about 5m after the drops stop. increase() needs
+        # the series to exist before the first drop: Alloy creates all five
+        # reason series at 0 when the pod starts (checked 2026-11-29: 25
+        # series on 5 pods, and alloy-2dpzn, which never dropped, had all
+        # five at 0).
         - alert: AlloyLogEntriesDropped
           expr: sum by (namespace) (increase(loki_write_dropped_entries_total{job="alloy"}[10m])) > 0
           for: 5m
