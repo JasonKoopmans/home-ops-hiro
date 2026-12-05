@@ -40,4 +40,4 @@ TALOSCONFIG = "{{config_root}}/talos/clusterconfig/talosconfig"
 # swaps the native binary in over its bin/claude.exe stub ("claude native binary not installed").
 "npm:@anthropic-ai/claude-code" = { version = "2.1.336", allow_builds = ["@anthropic-ai/claude-code"] }
 node = "26.14.0"
-"aqua:aws/aws-cli" = { version = "2.43.2", symlink_bins = "true" }
+"aqua:aws/aws-cli" = { version = "2.43.3", symlink_bins = "true" }
