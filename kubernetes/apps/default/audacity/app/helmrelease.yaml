@@ -25,7 +25,7 @@ spec:
           app:
             image:
               repository: lscr.io/linuxserver/audacity
-              tag: latest@sha256:6f2d26a23c9855c407e01350e70676776d733e2f4cfedb86e77c8263a695d69e
+              tag: latest@sha256:47f6327d7ebff60b3e567e201d91083cdd1aab283f056fc23757b2dc288b1e5d
             env:
               TZ: ${TIMEZONE}
               PUID: "1001"
