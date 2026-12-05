@@ -33,7 +33,7 @@ spec:
           build-openreel:
             image:
               repository: docker.io/library/node
-              tag: 26.13.1-alpine
+              tag: 26.14.0-alpine
             command:
               - /bin/sh
               - -c
