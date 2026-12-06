@@ -202,8 +202,11 @@ Steps 1 to 4 are in `kubernetes/apps/default/n8n/` and `.renovaterc.json5` (one 
    That strategy retries a failed upgrade every 5 minutes "without applying any remediation" (helm-controller docs), so a failed 3.x
    upgrade stays on 3.x and waits for the restore instead of racing it. It is open as #1212. This is the one change here that touches
    `kubernetes/flux/`, which the instructions say to leave alone unless asked, so it is its own PR; it must be on `main` and reconciled
-   before #1019 merges. Check it took effect: `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.strategy}'`. Keep it after
-   the upgrade if you want every later n8n bump to be one-way-safe; remove it otherwise. Not tested by forcing a failed upgrade.
+   before #1019 merges. Check it took effect: `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.strategy}'`. **It is
+   temporary**: it lives in the parent Kustomization (an app-local `patches:` block would be replaced by it, tested with
+   `kubectl kustomize`), so every child Kustomization carries a copy of the entry, and while it is on, a bad n8n bump stays failed
+   and retries instead of rolling back. Remove it in its own PR 14 days after the cutover (*After the upgrade*; tracked as
+   [revisit-register](revisit-register.md) row 27). Not tested by forcing a failed upgrade.
 
 ## Phase 3: rehearse on a copy
 
@@ -269,6 +272,10 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
 
 ## After the upgrade
 
+- **Remove the rollback patch** (#1212) 14 days after the cutover, if no n8n upgrade has failed in that time: delete the `n8n` entry
+  from `kubernetes/flux/cluster/ks.yaml` and revisit-register row 27 (move it to *Closed*), in their own PR, then check
+  `kubectl get hr -A -o custom-columns=NAME:.metadata.name,STRATEGY:.spec.upgrade.strategy.name` shows `RemediateOnFailure` for
+  `n8n` again. Put the cutover date in the *Log* so the 14 days can be counted.
 - **Docs.** Update the status line and the *n8n 2.x gotchas* in [n8n](n8n.md) (re-check each on 3.4.4: the CLI `execute` and
   `publish:workflow` behaviour, the Code node `require`, the HTTP Request `sendBody` quirk), and change the offline recipe's tag.
 - **Renovate.** When 3.5 (or later) is promoted to stable (a GitHub release without the pre-release flag, and no `release-prerelease`
