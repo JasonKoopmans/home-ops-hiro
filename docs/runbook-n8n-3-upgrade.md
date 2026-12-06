@@ -1,0 +1,260 @@
+# Runbook: upgrading n8n from 2.50.7 to 3.4.4
+
+> **Status:** in progress. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7` (live) and the target `3.4.4`. Nothing below has been
+> run except the read-only checks marked *(checked 2026-12-06)*; fill in the *Log* at the bottom as you go and fix what turns out wrong.
+> Renovate PR #1019 is the 2.x ➔ 3.x bump. It floats (it pointed at `3.5.3` on 2026-12-06), so read the version in its title, not in this
+> doc, before merging.
+
+Why this is a deliberate act and not a Saturday merge: every workflow and credential lives in n8n's SQLite file on the `n8n` PVC
+([n8n](n8n.md)), 3.0 migrates that file forward, and the cluster's HelmRelease rolls a failed upgrade back onto the old image. Read
+*What can go wrong* first.
+
+## Target and why
+
+- **Target `3.4.4`** (2026-12-04), the newest release on n8n's stable channel. n8n's 3.0 breaking-changes page says *"n8n 3.0 is the
+  stable release from n8n 3.4.1, released on November 26, 2026. Earlier 3.x versions were beta releases."* (checked 2026-12-06).
+- **Not `3.5.x`.** n8n marks 3.5.0 to 3.5.3 as GitHub pre-releases (the "next" channel). Renovate does not see that flag, so
+  `.renovaterc.json5` caps n8n below `3.5.0` until 3.5 is promoted. Remove the cap when it is (see *After the upgrade*).
+- **`3.4.1` to `3.4.4` are small.** 3.4.1 is the first stable build and carries the whole beta fix list (including the larger SSRF block
+  list). 3.4.2 fixes a redaction-policy check on pulled workflows (source control, not used here). 3.4.3 validates the resolved request
+  target before dispatch, which touches the same outbound-request guard that Ollama and Gotenberg calls pass through, so test those
+  (step 6 of *Verify*). 3.4.4 is four small fixes plus QuickJS as the editor's default expression engine, so test an expression-heavy
+  workflow in the editor.
+- **`n8n-mcp` already targets n8n 3.4.** Its 2.106.0 release (running in `mcp/mcp-n8n` since #1193) says *"Update n8n to 3.4 and report
+  nodes n8n 3.0 removed"*. That answers the compatibility question for the MCP server; the post-upgrade check is below.
+
+## What was checked on the live instance (checked 2026-12-06)
+
+| Fact | Value | Consequence |
+|---|---|---|
+| Image | `2.50.7`, single replica, no queue mode, `Recreate` | No worker changes; downtime for the whole migration |
+| Database | **`database.sqlite` is 7.06 GB** (1.68 GB of it free pages), plus a 138 MB WAL. **`execution_data` is 5.37 GB; every other table is under 2 MB.** | The migration time is the unknown that matters most (see *Rehearse*); *Phase 1b* removes most of it |
+| Who owns it | **`Readwise Flows` holds 5.28 GB of it: 113 retained runs, 47 MB each on average, 140 MB at most.** The 2,000-plus Health inbox puller runs are about 2 KB each; no other workflow averages over 300 KB. 2,420 executions are retained in all, oldest 2026-11-22, so the 14-day prune works | Deleting old workflows frees no disk (they have no retained runs); saving less from this one workflow does |
+| Volume | `n8n`, `longhorn` class, **15Gi, 48% used (7.3G free)** | Free space is barely larger than the database; grow the PVC first |
+| Memory | Limit `2Gi`. Over the 14 days Prometheus holds, the container sat near **700 MB** (11-22 to 11-24), then **1.9 to 1.97 GiB for days** at a time (11-25 onward) until a restart dropped it to about 600 MB; the 2.50.7 pod peaked near 1.0 GiB in its first day and a half. Only one OOM kill in 14 days (restart count 1): the one from the 2026-12-06 size query, which ran inside the same container | See *Memory limit* below |
+| Backups | Daily Longhorn backups completed 2026-12-04, 12-05, 12-06 (about 02:46Z) | A restore point exists; take another right before the merge |
+| Storage dir | `~/.n8n/binaryData` exists (12.8 MB), `~/.n8n/storage` does not | The first-start rename works; n8n refuses to start only if both exist |
+| Community node | `n8n-nodes-readwise` 0.1.0 in `~/.n8n/nodes` | 3.x defaults `N8N_UNVERIFIED_PACKAGES_ENABLED` to `false`; it may stop loading |
+| Relevant env | None of `N8N_RUNNERS_TASK_TIMEOUT`, `N8N_SSRF_*`, `N8N_CONTENT_SECURITY_POLICY*`, `N8N_COMPRESSION_*`, `N8N_UNVERIFIED_PACKAGES_ENABLED`, `N8N_DEFAULT_BINARY_DATA_MODE` is set | Every 3.0 default change applies as written |
+| Removed variables | None of `N8N_PRE_EXECUTE_ERROR_CREATES_EXECUTION`, `N8N_DB_PING_TIMEOUT`, `N8N_WORKFLOW_TAGS_DISABLED`, `OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS` is set | Nothing to remove |
+| 2.x startup warnings | Storage rename (above), and `N8N_RUNNERS_MODE` internal runner mode "is deprecated and will be removed in a future version" | Rename is expected; the runner warning is not a 3.0 break |
+
+## What can go wrong
+
+1. **Flux rolls a failed upgrade back onto 2.50.7, on a database 3.x has already migrated.** The HelmRelease has
+   `upgrade.remediation.retries: 3`, and `cluster-apps` forces `remediateLastFailure: true` (same trap as Longhorn and Silo,
+   `.renovaterc.json5`). If 3.4.4 migrates the file and then fails readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7
+   against a newer schema. Expect n8n 2.x to refuse to start on it (not verified). **If the rollout is not healthy within a few minutes,
+   suspend the HelmRelease before Flux acts, then restore the volume** (*Cutover*, step 5).
+2. **The migration outruns Helm's wait.** A 6.6 GB SQLite file may take minutes. A `timeout` above 10m also needs
+   `waitStrategy: {name: legacy}` ([instructions](../.github/copilot-instructions.md), *How Flux Works*). Set it from the rehearsal's
+   measured time, not a guess.
+3. **Not enough disk.** SQLite migrations that rebuild a table can need roughly the database's size in free space, and the WAL grows too.
+   7.3G free against a 6.6 GB file is too tight. Grow the PVC before the cutover.
+4. **Removed nodes fail at run time and stop activating.** A published workflow that uses one never starts its triggers. The Migration
+   Report finds them, and **it only exists on 2.x**: from 3.5.0 a 3.x instance does not show it. Run it before the merge, not after.
+5. **Quiet behaviour changes** (no error at upgrade): the Code node task timeout drops from 300s to 60s; the Compression node limits
+   fall (2 GiB to 256 MiB, 5000 to 1000 entries); the larger SSRF block list; a Content Security Policy is enforced by default; the
+   community node above may not load. Each has a step below.
+
+## Memory limit: does it need to grow?
+
+Not on this evidence, and not before the cleanup. Three pods in the 14-day window climbed from about 0.7 GiB to 1.9 GiB within a day or
+two of starting and then held there, which looks like memory filling up to the limit rather than a workload that needs it: working
+set includes reclaimable page cache and an idle V8 heap, and none of those pods was OOM-killed. The cause is not established:
+`Readwise Flows` was already running hourly during the 0.7 GiB days (its oldest retained run is 2026-11-22), so its 140 MB payloads
+are a suspect, not a proven driver. Prometheus keeps about 14 days of this series, so there is no longer history to read.
+
+The repo rule (limit about 2x the measured peak, `.github/copilot-instructions.md`) would say 4Gi, but the measured peak is the
+plateau, not the demand. So: retire the workflow, compact, restart, and watch `max_over_time(container_memory_working_set_bytes{pod=~"n8n-.*",container="app"}[7d])`
+for a week. If the plateau returns near 1.9 GiB without `Readwise Flows`, raise the limit to 3Gi and consider capping the heap with
+`NODE_OPTIONS=--max-old-space-size`; if it stays near 1 GiB, leave 2Gi. 3.x adds the task-runner and QuickJS changes, so re-measure
+after the upgrade as well.
+
+## Phase 1: before touching anything (read-only, any day)
+
+1. **Migration Report.** In the n8n UI, *Settings > Migration Report* (2.x only; needs 2.39 or later). Record every workflow and setting
+   it lists. n8n says an empty report does not prove there is nothing, so also do step 2.
+2. **Inventory by hand** in the UI, since the report does not cover all of it:
+   - Workflows using Function, Function Item, Item Lists, Cron, Interval, HTML Extract, Read/Write Binary File, Read PDF, Workflow
+     Trigger, the legacy OpenAI or HTTP Request Tool nodes, AI Transform, `$getPairedItem`, or `$evaluateExpression()` in a Code node
+     (the full list is the *Removed nodes and helpers* section of the
+     [3.0 breaking changes](https://docs.n8n.io/changelog/v30-breaking-changes)).
+   - Any **Slack API** credential used by a Slack Trigger (3.x needs its signing secret, or the trigger stops activating).
+   - **Gmail Trigger** nodes below version 1.4, **Edit Image** nodes at version 1 or 1.1, and any **Always Output Data** on an If or Switch.
+   - Code nodes that run longer than 60 seconds (the new default timeout).
+3. **Fix what steps 1 and 2 found on 2.50.7**, in the n8n UI. Migrating a node is a workflow edit on the live instance, so
+   **export first** (step 4). The report can convert AI Transform nodes to Code nodes and keeps the generated code.
+4. **Export workflows and credentials to a place outside Git** (an export carries credential ids; the repo is public and holds no app
+   state, see *What NOT to Do* in the instructions). Credentials stay encrypted with the instance key in `~/.n8n/config`, so keep that file
+   with the export.
+5. **Read the Readwise community node's status.** If `n8n-nodes-readwise` is not on n8n's verified list, plan to set
+   `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` (Phase 2), or replace the node.
+6. **Check for a proxy that touches the UI.** 3.x enforces a Content Security Policy that blocks scripts a proxy or CDN injects. n8n is
+   served through Cloudflare, so make sure Rocket Loader and similar script injection are off for the n8n hostnames, and that no extra
+   `Content-Security-Policy` header is added in front. If the editor misbehaves after the upgrade, `N8N_CONTENT_SECURITY_POLICY: "{}"`
+   turns enforcement off while you find the cause.
+
+## Phase 1b: shrink the database first (decided 2026-12-06)
+
+The database is big because one workflow stores huge execution payloads, not because of history length or workflow count. Cleaning up
+makes every later step cheaper: a rehearsal copy of 0.2 GB instead of 7 GB, a quick migration, a small backup, and no PVC growth
+needed to make room for it.
+
+> **Do not inspect the live database with a query that reads `execution_data.data`** (`length(data)`, `sum(length(data))`). SQLite loads
+> each blob whole, `Readwise Flows` has blobs up to 140 MB, and the pod's memory limit is 2Gi: on 2026-12-06 such a query got n8n
+> `OOMKilled` (exit 137, restart count 1, back to Ready within about a minute, "Last session crashed" in the log). Counts over
+> `execution_entity` are cheap and safe. For sizes, query a copy (Phase 3 step 1), or sample a few rows.
+
+1. **Stop the growth: retire `Readwise Flows`** (owner's decision, 2026-12-06: readable content is triaged another way now). Drop its
+   execution history and deactivate it (suspend, then archive or delete once nothing needs it). Nothing else in the instance is near the
+   problem. Two knock-on effects:
+   - The community node `n8n-nodes-readwise` is **still used** by `Readwise Inbox Processing` and `Todoist Todos from Readwise Tag`
+     (both active, checked 2026-12-06), so Phase 1 step 5 still applies. Decide whether those two stay too.
+   - `Readwise Flows` is the workflow with the Ollama Text Classifier, so [n8n](n8n.md)'s *Calling local Ollama* section and the `ollama`
+     NetworkPolicy allowance lose their only known caller. The `Sports` and `Tech News` digests call Anthropic, not Ollama. Re-check
+     before removing anything in `default/ollama`.
+2. **Remove what is dead.** Candidates, all inactive or archived (the owner decides; the MCP server cannot delete):
+   - archived: the four `SPIKE … (delete after test)` workflows and `Tagging quality Check`;
+   - inactive imports and experiments: `[Agent Circle's N8N Workflow] Automated AI Image Creator`, `Auto-generate and post Instagram reels
+     with Veo3, OpenAI, and Blotato`, `Create a speech-to-text API with OpenAI GPT4o-mini transcribe`, `Test AI Agent`, `Tika NER Test`,
+     `Readwise Experiment`, `Import Google Sheet of Links into Readwise`, `Create a Haircut Event`, `Generate Out of Office
+     Placeholders`, `Generate Tasks for Team Members`, `KMS Linter`, `Planning Flows`, `Quarantine Email Processing Review`,
+     `Google Drive → Gotenberg PDF offload`, `Todoist Research Agent`, `Calender Sync`, `Deals Watch`, `Ollama smoke test`
+     ([n8n](n8n.md) refers to the smoke test), `RecordingAnnotator — Create Owned Artifact`.
+   Export before deleting. This frees almost no disk, but every workflow removed is one fewer to check for removed nodes in
+   Phase 1, and the Migration Report then only lists what you still use.
+3. **Drop the `Readwise Flows` history now** rather than waiting 14 days (*Executions* in the UI, filter by that workflow, select all,
+   delete). n8n soft-deletes first and removes the rows later (about an hour by default, `EXECUTIONS_DATA_HARD_DELETE_BUFFER`; not
+   checked on 2.50.7), so wait before step 4 and confirm the count first (`execution_entity` counts are safe, see the warning above).
+4. **Compact the file once**, with the mechanism in *Compaction on restart* below: pruning only creates free pages, so the file stays
+   7 GB until a `VACUUM` rewrites it.
+5. **Check** `du -sh ~/.n8n/database.sqlite` is a small fraction of 7 GB. If it is, the PVC growth in Phase 2 step 1 is optional.
+
+## Compaction on restart (the maintenance design, 2026-12-06)
+
+The question was whether this can run itself. SQLite gives free pages back to the filesystem only through `VACUUM`, and n8n has a
+switch for it: **`DB_SQLITE_VACUUM_ON_STARTUP`** (default `false`; "a long running blocking operation and increases start-up time",
+n8n's database environment-variable docs, which also point at it from the execution-data page; present in n8n's `database.config.ts` on
+`main` on 2026-12-06, not confirmed on 2.50.7 itself, so check the startup log after setting it).
+
+**Recommended: set it to `"true"` and leave it on.** n8n restarts on every image bump (Renovate merges them on Saturdays), every node
+drain and every config change, so compaction rides on restarts that happen anyway. No CronJob, no RBAC to scale a Flux-managed
+Deployment, no second writer on the volume.
+
+What has to go with it, or it does harm:
+
+- **A startup probe.** The pod uses the app-template default probes (none are set in the HelmRelease; checked 2026-12-06). While
+  `VACUUM` runs n8n is not listening, so the default liveness probe (about 30 s) kills the container mid-vacuum, over and over. Add a
+  `probes.startup` TCP probe with a budget of ten minutes or so (`periodSeconds: 10`, `failureThreshold: 60`); liveness and readiness
+  only start after it passes. Render the HelmRelease (`docs/runbook-local-render.md`) to confirm the field names before merging.
+- **Compact before it matters.** `VACUUM` works by building a compacted copy, so its cost and temporary space follow the *live* data,
+  not the file size. On a 7 GB file holding 5 GB of dead `Readwise Flows` payload that is a long, disk-hungry start; after step 3 it is
+  seconds. So: delete the history first, wait out the hard-delete delay, then restart with the switch on.
+- **A limit on the damage.** If a workflow starts storing huge payloads again, the next restart would spend minutes vacuuming. The
+  probe budget bounds it, but the early warning has to come from the volume: the stock `KubePersistentVolumeFillingUp` rules
+  (`kubernetes-storage` group, present in Prometheus on 2026-12-06) fire only when the PVC is nearly full, and `n8n` is at 48%.
+  Add an n8n-specific rule on `kubelet_volume_stats_used_bytes{persistentvolumeclaim="n8n"}` (for example above 5 GB, `severity:
+  warning`) in a follow-up change, through the promtool route in `kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md`.
+- **Keep the pruning settings** (`EXECUTIONS_DATA_MAX_AGE: 336`, `EXECUTIONS_DATA_PRUNE_MAX_COUNT: 10000`), and for any workflow that
+  handles big payloads, set *Save successful production executions* to *Do not save*.
+
+Considered and rejected:
+
+| Option | Why not |
+|---|---|
+| CronJob that scales n8n to zero and runs `VACUUM INTO` | Needs RBAC on a Flux-managed Deployment (Flux fights the replica count), a pod sharing a ReadWriteOnce volume, and a file swap that no one has rehearsed |
+| A weekly `rollout restart` CronJob to force the vacuum | Not needed while Renovate bumps n8n weekly; revisit if n8n pins or the cadence slows |
+| Move n8n to PostgreSQL (the cluster has CloudNativePG) | The structural fix: no file to compact, and n8n's own advice for production. It is a migration project (export workflows and credentials, import, same encryption key), so it is a separate decision, not part of this upgrade |
+
+**One-shot first compaction.** Order: retire `Readwise Flows`, drop its executions, wait an hour, take a Longhorn backup, merge the
+change that adds `DB_SQLITE_VACUUM_ON_STARTUP: "true"` plus the startup probe, and watch `kubectl -n default logs deploy/n8n -f` and
+`du -sh` on the database file afterwards. That merge is its own PR, on 2.50.7, before the 3.4.4 bump.
+
+## Phase 2: manifest changes that ship on 2.50.7 first
+
+These are safe on 2.x (the variables are read now or ignored), so each can merge ahead of the upgrade and soak. One PR, no image bump.
+All of it is in `kubernetes/apps/default/n8n/`.
+
+1. **Grow the PVC** from 15Gi to 30Gi in `pvc.yaml`, unless Phase 1b step 5 shrank the database well below the free space. Read *Growing a PVC* in [gotchas-flux-helm](gotchas-flux-helm.md) and *Growing a volume is rejected
+   against scheduled, not free, space* in [gotchas-storage](gotchas-storage.md) first. Growing is online and one-way.
+2. **Pin the defaults that change**, with a comment saying why:
+   - `N8N_RUNNERS_TASK_TIMEOUT` to the value you want (the 2.x value is `300`; 3.x defaults to `60`).
+   - `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` only if step 5 above says the Readwise node needs it.
+   - Compression limits only if a workflow decompresses large archives (none known).
+3. **Shrinking the database** is Phase 1b, ahead of this phase.
+4. **Renovate guard.** Add an n8n `automerge: false` rule to `.renovaterc.json5` (as for Longhorn, Silo and Cilium minors), with a
+   comment: n8n's migrations and re-encryption are one-way, so no unattended Saturday merge. Without it, 3.x minors and patches
+   auto-merge once 3.x is on `main`.
+
+## Phase 3: rehearse on a copy
+
+Use the Docker recipe in [n8n](n8n.md) (*Testing a workflow offline*), with `ghcr.io/n8n-io/n8n:3.4.4` and **a copy of the real data
+directory** instead of `--tmpfs`. The copy holds credentials and execution text, so keep it on the laptop, outside the repo, and delete it
+afterwards.
+
+1. Take the copy from a Longhorn backup restore or from the pod (`sqlite3 .backup` inside the pod, then `kubectl cp`; do not copy the
+   live file while n8n writes it). Include `config` (the encryption key) and `binaryData`. About 7 GB: check Docker's disk first.
+2. Start 3.4.4 on the copy with the same env as the HelmRelease. **Time the start-to-ready.** That number sets the Helm `timeout` and
+   decides whether `waitStrategy: legacy` is needed (*What can go wrong*, 2).
+3. Read the startup log: the `binaryData` ➔ `storage` rename, migrations, any workflow that failed to activate (that is your removed-node
+   list, without the report).
+4. Open the editor through a browser and click through an expression-heavy workflow (QuickJS is the new default engine).
+5. Run the workflows that call `ollama`, `gotenberg` and the warehouse Postgres through the SSRF guard. In Docker the targets differ, so
+   this only proves the guard does not block the private ranges you use; the real test is *Verify*, step 6.
+
+## Phase 4: cutover
+
+Pick a quiet day, not a Saturday (the Renovate wave merges then; [runbook-renovate-prs](runbook-renovate-prs.md)) and not in a Talos or
+Longhorn maintenance window. Have `kubectl` working and `task cluster:health` green first.
+
+1. **Check #1019's title.** It must read `2.50.7 ➔ 3.4.4`. If it names another version, rebase it from the Dependency Dashboard (issue
+   #1) after the cap in `.renovaterc.json5` is on `main`.
+2. **Fresh backup.** Trigger a Longhorn backup of the `n8n` volume and wait for `Completed`
+   (`kubectl -n storage get backups.longhorn.io -l backup-volume=n8n`). The daily one is up to 24 hours old.
+3. **Merge #1019 by hand.** Flux applies it within a minute or two; do not run `flux reconcile`.
+4. **Watch**, read-only: `kubectl -n default get pods -l app.kubernetes.io/name=n8n -w`, `kubectl -n default logs deploy/n8n -f`,
+   `flux -n default get hr n8n`.
+5. **If it is not healthy in a few minutes (or the log shows a migration error):**
+   1. `flux -n default suspend hr n8n`, so remediation cannot reinstall 2.50.7 over a migrated file.
+   2. Scale the Deployment to zero, restore the `n8n` volume from the backup in step 2 (Longhorn UI: restore the backup to a new volume,
+      then point the PVC at it, as [lifeos-grafana](lifeos-grafana.md) describes for its PVC; this exact sequence is untested for n8n,
+      so read it before the day), and set the image back to `2.50.7` in Git.
+   3. Resume the HelmRelease only once Git and the volume agree.
+
+## Verify
+
+1. Pod Ready, no restarts; the log shows the storage rename once and no activation errors.
+2. The UI loads and the workflow list matches the pre-upgrade export count; credentials open without a decryption error.
+3. `/metrics` still serves `n8n_workflow_info`, `n8n_active_workflow_info` and the event-bus counters, and the n8n dashboard and
+   `PrometheusRule-n8n` series are not empty ([n8n](n8n.md), the Error Workflow section; the `N8N_METRICS_*` variables are not covered by
+   the 3.0 breaking-changes page, so this is a real check).
+4. One production webhook (through `workflow-hook`), one scheduled run, and the Error Workflow (force a failure).
+5. The Readwise node still loads.
+6. **Outbound calls to cluster addresses** (the SSRF guard): the Ollama call, Gotenberg, the Postgres warehouse writes, and the MCP
+   servers. If a call is blocked, add the host to `N8N_SSRF_ALLOWED_HOSTNAMES` or its range to `N8N_SSRF_ALLOWED_IP_RANGES`, and keep
+   `default` in `N8N_SSRF_BLOCKED_IP_RANGES`.
+7. **Claude's n8n MCP server** (`mcp/mcp-n8n`) lists and reads workflows against 3.4.4.
+8. Dependents that call n8n or are called by it: `default/gotenberg`, `default/ollama`, `default/pocket-bridge`,
+   `default/hermes-ai-agent`, the calendar and warehouse flows ([lifeos-calendar](lifeos-calendar.md),
+   [lifeos-warehouse](lifeos-warehouse.md)) and the queue puller ([event-gateway](event-gateway.md)). Their NetworkPolicies allow only
+   the n8n pod, so a changed pod label would show here as a hang.
+
+## After the upgrade
+
+- **Docs.** Update the status line and the *n8n 2.x gotchas* in [n8n](n8n.md) (re-check each on 3.4.4: the CLI `execute` and
+  `publish:workflow` behaviour, the Code node `require`, the HTTP Request `sendBody` quirk), and change the offline recipe's tag.
+- **Renovate.** When 3.5 (or later) is promoted to stable (a GitHub release without the pre-release flag, and no `release-prerelease`
+  marker in its body), remove the `< 3.5.0` cap so the line moves again. Keep `automerge: false` for n8n until you trust the cadence.
+- **`WEBHOOK_URL`.** The 2.50.7 startup log already says to use `N8N_WEBHOOK_URL` instead (checked 2026-12-06). Switch it in a
+  separate change and check one production webhook; not a 3.0 break.
+- **Task runner mode.** 2.x already warns that the internal runner mode (`N8N_RUNNERS_MODE`) is deprecated. Not a 3.0 break; read
+  n8n's task-runner page before a later 3.x removes it.
+- **Chat Hub** is off by default in 3.x and removed in 4.0. Nothing here uses it.
+- Move this doc's status to **historical** and fill in the log.
+
+## Log
+
+| Date | Step | Result |
+|---|---|---|
+| | | |

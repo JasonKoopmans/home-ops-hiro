@@ -2,6 +2,7 @@
 
 > **Status:** reference. n8n runs in `default` (`kubernetes/apps/default/n8n/`); the image was `2.46.3` when this was written, the
 > gotchas below were found on `2.44.3`. Read the live tag and re-check a gotcha before assuming it still holds.
+> The 2.x ➔ 3.x upgrade is planned in [runbook-n8n-3-upgrade](runbook-n8n-3-upgrade.md); re-check each gotcha on 3.x afterwards.
 
 **Every n8n workflow and credential lives in n8n's SQLite database on the `n8n` Longhorn PVC, not in Git.** Nothing under
 `kubernetes/apps/default/n8n/` describes a workflow, an unwanted edit has no `git revert` (recovery is a Longhorn restore), and a
