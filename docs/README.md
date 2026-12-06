@@ -93,6 +93,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [k8s-gateway](k8s-gateway.md) | Touching internal split-horizon DNS (its upstream moved to Codeberg; 4.x renders old values silently) | reference |
 | [crd-upgrade-check](crd-upgrade-check.md) | Bumping `helmrelease-crds.yaml` (kube-prometheus-stack, mariadb-operator); what the CI check does not verify | reference |
 | [kubescape-exceptions](kubescape-exceptions.md) | Editing `security/kubescape-exceptions.json` or reading Security Scan output | reference |
+| [crypto-posture](crypto-posture.md) | Reacting to a "cryptography is broken" headline, touching certificate key types or SOPS/age recipients, or weighing in-cluster encryption: what we use, what we decided, what would change it | reference |
 | [gotenberg-egress-policy](gotenberg-egress-policy.md) | Touching Gotenberg's network policy: why this service gets an egress policy | reference |
 | [revisit-register](revisit-register.md) | Looking for a decision made on incomplete information (placeholder limits, deferrals) and its trigger | live |
 | [plan-cloudnative-pg](plan-cloudnative-pg.md) | The CNPG design, phases and open items | design |
