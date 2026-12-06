@@ -1,0 +1,41 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mcp-freshrss
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: mcp-freshrss.rules
+      rules:
+        # A gauge for how many client sessions mcp-freshrss is holding, with no
+        # alert on it: PodMemoryLimitPressure* and the restart-near-limit rule
+        # already cover the limit itself, this only shows the pile-up earlier.
+        #
+        # Estimated from memory, not counted. supergateway --stateful runs one
+        # child process per session; memory steps measured on 2026-12-05/06
+        # (Thanos, 20m) were ~26-30Mi per session on a ~68Mi baseline that stayed
+        # flat for 10 days. A log-derived count (initialize minus Child exited)
+        # was rejected: it drifts on every Alloy or pod restart, because
+        # sessions die with the pod without logging an exit, and it needs an
+        # edit to the cluster-wide Alloy pipeline.
+        #
+        # Reading it: n8n runs are 1-2 sessions for seconds. A value that stays
+        # above ~4 for hours means a client is opening sessions and never
+        # closing them (the 2026-12-06 OOM was ~10). Retune the 68Mi/30Mi if
+        # the image or supergateway version changes.
+        - record: mcp_freshrss:sessions:estimated
+          expr: |
+            clamp_min(
+              round(
+                (
+                  max by (namespace, pod) (
+                    container_memory_working_set_bytes{namespace="mcp", pod=~"mcp-freshrss-.*", container="app"}
+                  )
+                  - 68 * 1024 * 1024
+                ) / (30 * 1024 * 1024)
+              ),
+              0
+            )

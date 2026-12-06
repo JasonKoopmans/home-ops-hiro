@@ -23,6 +23,7 @@ resources:
   - ./prometheusrule-opnsense.yaml
   - ./prometheusrule-envoy.yaml
   - ./prometheusrule-pod-limit-pressure.yaml
+  - ./prometheusrule-mcp-freshrss.yaml
   - ./prometheusrule-recording-annotator.yaml
   - ./prometheusrule-pocket-bridge.yaml
   - ./prometheusrule-postgres.yaml
