@@ -86,10 +86,16 @@ spec:
               # expected to refuse a database a newer n8n has migrated (not verified).
               # With the default rollback above, a 3.x start that fails readiness gets
               # 2.50.7 reinstalled over the migrated file, which turns a recoverable
-              # failure into a crash loop on the only copy of the workflows. Same
-              # reasoning and values as Longhorn: `remediateLastFailure: false` means
-              # no rollback, `retries: 2` still retries a transient failure (not 0:
-              # that leaves a failed release stuck until `flux reconcile --reset`).
+              # failure into a crash loop on the only copy of the workflows.
+              #
+              # `strategy: RetryOnFailure` is what turns rollback off: it retries a
+              # failed upgrade every `retryInterval` (5m default) "without applying any
+              # remediation" (helm-controller docs, recommended there for workloads
+              # that cannot tolerate rollbacks). The `remediation` block from the
+              # default patch above is then not applied. Do NOT rely on
+              # `remediateLastFailure: false` with `retries: 2` instead: the CRD says
+              # remediation is "performed between each attempt", so only the last
+              # failure would be spared and the first one would still roll back.
               # The recovery path is the Longhorn restore in
               # docs/runbook-n8n-3-upgrade.md. Added for the 2.50.7 to 3.4.4 upgrade
               # (2026-12-06); the trade-off is that a bad 2.x bump no longer rolls
@@ -101,9 +107,8 @@ spec:
                   name: n8n
                 spec:
                   upgrade:
-                    remediation:
-                      remediateLastFailure: false
-                      retries: 2
+                    strategy:
+                      name: RetryOnFailure
               target:
                 group: helm.toolkit.fluxcd.io
                 kind: HelmRelease
