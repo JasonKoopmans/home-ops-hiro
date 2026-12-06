@@ -33,6 +33,15 @@ spec:
               EXECUTIONS_DATA_PRUNE: true
               EXECUTIONS_DATA_MAX_AGE: 336
               EXECUTIONS_DATA_PRUNE_MAX_COUNT: 10000
+              # Compacts the SQLite file on every start. Pruning only frees pages inside
+              # the file; VACUUM is what returns them to the volume. n8n restarts on every
+              # image bump and drain, so compaction rides on restarts that happen anyway.
+              # While it runs n8n is not listening. There are deliberately NO probes on
+              # this container (checked 2026-12-06: the live Deployment has none), so
+              # nothing kills it mid-vacuum; do not add a liveness or startup probe
+              # without a budget longer than the slowest vacuum. Cost follows live data,
+              # not file size: keep history small. Design: docs/runbook-n8n-3-upgrade.md.
+              DB_SQLITE_VACUUM_ON_STARTUP: "true"
               GENERIC_TIMEZONE: ${TIMEZONE}
               N8N_METRICS: "true"
               # N8N_METRICS alone only serves the endpoint with process/default
