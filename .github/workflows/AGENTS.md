@@ -40,7 +40,10 @@ Triage, in order:
    error is real: the PR or a chart change broke it.
 2. Check that several unrelated PRs failed at the same minute (`gh pr list --json number,statusCheckRollup`). The same
    registry and chart in each log confirms it.
-3. Probe the registry (`curl -s -o /dev/null -w '%{http_code}' https://<registry>/v2/`; `401` is a healthy auth challenge).
+3. Probe the chart itself, the way CI pulls it: `helm show chart oci://<registry>/<path> --version <v>` (for Codeberg,
+   `oci://codeberg.org/k8s-gateway/charts/k8s-gateway --version 4.0.1`). Success prints the chart metadata; a `503` is still
+   the outage. Do not probe `https://<registry>/v2/`: it answers `401` (an auth challenge) even while the manifest backend
+   returns `503`, so it reads as recovered when it is not (2026-12-06: reruns were launched on that signal and failed again).
 4. Once it answers, `gh run rerun <run-id> --failed` for each red run. Do not push an empty commit or edit the PR.
 
 Ignore `flag provided but not defined: -variables` / `Usage: envsubst` in the *Post job cleanup* of the Security Scan log.
