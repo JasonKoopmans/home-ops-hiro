@@ -444,6 +444,36 @@ CIDR. IP-based, so it isn't defeated by DNS-rebinding tricks the way a
 hostname-matching check would be. Confirm the CIDRs against the live cluster
 before writing one — this cluster does not use Talos/Kubernetes defaults.
 
+### Upstream renames and namespace takeover
+
+An MCP server runs with credentials this cluster mounts, so the registry
+namespace it is pulled from is part of the trust boundary, not just the tag.
+A GitHub **username rename** moves the repo and its ghcr packages to the new
+login, and the old login becomes free to register. Anyone who claims it can
+publish an image at the old path (`ghcr.io/<old-login>/<image>`), and every
+manifest still pointing there trusts them on the next tag bump or re-pull.
+
+Worked example (checked 2026-12-06): `RekklesNA/ProxmoxMCP-Plus` became
+`im-xiangda-li/ProxmoxMCP-Plus`. It was a rename, not a transfer: same repo id
+(988856738), same owner id (102507799), continuous history. `users/RekklesNA`
+then returned 404 (unclaimed) and the old ghcr path answered anonymous pulls
+with `DENIED`, which surfaced only as Renovate's "Failed to look up docker
+package ... no-result" warning on the Dependency Dashboard (#1). Treat that
+warning on an MCP image as a possible namespace event, not just a flaky lookup.
+
+Checks when the warning appears, or before adopting any new MCP image:
+
+- `gh api repos/<owner>/<repo> --jq '{full_name,id,owner_id:.owner.id}'` and
+  compare the ids with what is recorded; a changed `full_name` with the same
+  ids is a rename, a changed owner id is a transfer.
+- `gh api users/<old-login>` (and `orgs/`): a 404 means the old name is
+  claimable.
+- Compare the image index digest of the pinned tag at the old and new path
+  (`ghcr.io` token plus `/v2/<name>/manifests/<tag>`, accept header for the OCI
+  index). Equal digests mean the same bytes, so repointing adopts no new code.
+- Read the image's `org.opencontainers.image.source` label and the provenance
+  build run; they should name the upstream repo.
+
 ### Auth ladder
 
 Each step is an added file, not a redesign. Nothing about phase 1 forecloses them.
