@@ -153,6 +153,14 @@ What has to go with it, or it does harm:
 - **Compact before it matters.** `VACUUM` works by building a compacted copy, so its cost and temporary space follow the *live* data,
   not the file size. On a 7 GB file holding 5 GB of dead `Readwise Flows` payload that is a long, disk-hungry start; after step 3 it is
   seconds. So: delete the history first, wait out the hard-delete delay, then restart with the switch on.
+- **Where the space comes from.** `VACUUM` writes its temporary copy to SQLite's temp directory, which here is `/tmp` on the
+  container's overlay filesystem (node ephemeral storage, not the `n8n` PVC): `TMPDIR` and `SQLITE_TMPDIR` are unset and `/var/tmp`
+  does not exist in the image. On 2026-12-06 that overlay had 18.2G free on `hiro-cmp-04`, and the pod sets no ephemeral-storage
+  request or limit. The copy is the size of the *live* data. The rewrite then goes through the WAL on the PVC (about the live data
+  again). After step 3 both are well under 1 GB. If the switch is merged before the history is dropped, live data is about 5.4 GB:
+  `/tmp` still fits, but the PVC would hold the 7 GB file plus a WAL of that size (about 12.5 GB of 15Gi), which is too tight. The
+  order is not enforced by anything, so check the live-data size (counts on `execution_entity`, not `length(data)`) and the node's
+  free ephemeral storage before the first run, and do not merge the switch until step 3 is done.
 - **A limit on the damage.** If a workflow starts storing huge payloads again, the next restart would spend minutes vacuuming. The
   probe budget bounds it, but the early warning has to come from the volume: the stock `KubePersistentVolumeFillingUp` rules
   (`kubernetes-storage` group, present in Prometheus on 2026-12-06) fire only when the PVC is nearly full, and `n8n` is at 48%.
@@ -218,6 +226,10 @@ afterwards.
 Pick a quiet day, not a Saturday (the Renovate wave merges then; [runbook-renovate-prs](runbook-renovate-prs.md)) and not in a Talos or
 Longhorn maintenance window. Have `kubectl` working and `task cluster:health` green first.
 
+0. **Gate: Flux's rollback must be off for n8n. Do not merge otherwise.**
+   `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.remediation}'` must show `"remediateLastFailure":false`. If it still
+   shows `true`, the patch from Phase 2 step 5 is not live: stop. Without it, a 3.x start that fails readiness gets 2.50.7 reinstalled over
+   the migrated file before the manual `suspend` in step 5 can win the race.
 1. **Check #1019's title.** It must read `2.50.7 ➔ 3.4.4`. If it names another version, rebase it from the Dependency Dashboard (issue
    #1) after the cap in `.renovaterc.json5` is on `main`.
 2. **Fresh backup.** Trigger a Longhorn backup of the `n8n` volume and wait for `Completed`
