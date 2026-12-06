@@ -29,6 +29,37 @@
   platformAutomerge: true,
   dependencyDashboardTitle: "Renovate Dashboard 🤖",
   schedule: ["on Saturday"],
+  // Cooldown: an update is not proposed until its release is 3 days old, so a
+  // release that is pulled or found malicious in its first days never reaches a PR.
+  // Rules below override it per package (GitHub Actions 3 days, kube-prometheus-stack
+  // 5 days). It works only where the registry gives Renovate a release timestamp
+  // (checked 2026-12-06, Renovate 44.192.2, dry run): Docker Hub, Helm repositories,
+  // GitHub tags and releases, npm, PyPI. ghcr.io, mcr.microsoft.com, quay.io,
+  // mirror.gcr.io and codeberg.org give none. With the default `timestamp-required`
+  // every update from those registries (and every digest or pin update) is marked
+  // pending, which would stop all of them; `timestamp-optional` lets them through
+  // with no cooldown at all. That is the lesser evil, but it means the cooldown does
+  // NOT cover images from those registries: see docs/runbook-renovate-prs.md, *Cooldown*.
+  minimumReleaseAge: "3 days",
+  minimumReleaseAgeBehaviour: "timestamp-optional",
+  // Stated outright so it is a decision: a held update must open no PR. Platform
+  // automerge fires as soon as the one required check ("Flux Local Success") passes,
+  // and `renovate/stability-days` is not required: on 2026-12-06 #1205 and #1207
+  // (3- and 5-day rules) were created with that check PENDING and merged 19 and 22
+  // seconds later. A dry run cannot show branch creation, so whether `strict` closes
+  // that is unverified until a Saturday run: a PR that merges with a pending
+  // `renovate/stability-days` means it did not. A held update is then listed under
+  // "Pending Status Checks" on the Dependency Dashboard, with a checkbox that
+  // creates it now.
+  internalChecksFilter: "strict",
+  // Security fixes skip the cooldown (and the Dependency Dashboard approval of the
+  // rules below) by design: Renovate applies this block after every packageRule.
+  // It only fires for an update that fixes an advisory the platform reports
+  // (GitHub Dependabot alerts), so it does nothing for docker or helm packages:
+  // for those, tick the box on the Dependency Dashboard or bump the pin by hand.
+  vulnerabilityAlerts: {
+    minimumReleaseAge: null,
+  },
   rebaseWhen: "conflicted",
   ignorePaths: ["**/*.sops.*"],
   flux: {
@@ -118,6 +149,43 @@
       matchUpdateTypes: ["minor", "patch"],
       automerge: true,
       automergeType: "pr",
+    },
+    {
+      // Placed after the global minor/patch automerge above so it wins. Every image
+      // under kubernetes/apps/mcp/ is a third-party MCP server that holds a
+      // credential (a PVE API token, a kube ServiceAccount, an n8n or Grafana key,
+      // a database URI), and Flux Local, the only gate, never runs the image. A
+      // Saturday automerge of a compromised release would therefore reach the
+      // cluster unattended. Merge by hand after reading the release notes. The
+      // app-template chart in the same directories is excluded: it is the shared
+      // chart every other app uses, not an MCP image.
+      //
+      // `pinDigests` makes Renovate write `tag: vX@sha256:<index digest>`, so a tag
+      // re-pointed at another image is not pulled by a restart. It applies to the
+      // image values of the app-template HelmReleases, which the flux manager reads
+      // natively (no custom manager needed, unlike Silo). The digest then moves with
+      // each version bump. Verified with a dry run on 2026-12-06: see
+      // docs/runbook-renovate-prs.md, *MCP images*.
+      description: "Never auto-merge MCP images; pin their digests",
+      matchFileNames: ["kubernetes/apps/mcp/**"],
+      matchDatasources: ["docker"],
+      matchPackageNames: ["!ghcr.io/bjw-s-labs/helm/app-template"],
+      automerge: false,
+      pinDigests: true,
+    },
+    {
+      // mcp-proxmox holds a full-privilege PVE token: its 48 tools include
+      // `delete_vm` and `execute_vm_command`, and the VMs it can reach include the
+      // five nodes of this cluster. As for Silo, no PR opens until the box is
+      // ticked on the Dependency Dashboard, so nothing sits mergeable next to a
+      // routine merge. Before merging a bump, check the image provenance as in
+      // docs/runbook-renovate-prs.md, *MCP images*.
+      description: "Hold mcp-proxmox for approval — it can delete the cluster's own VMs",
+      matchFileNames: ["kubernetes/apps/mcp/mcp-proxmox/**"],
+      matchDatasources: ["docker"],
+      matchPackageNames: ["!ghcr.io/bjw-s-labs/helm/app-template"],
+      automerge: false,
+      dependencyDashboardApproval: true,
     },
     {
       // Longhorn upgrades are one-way: the manager records `current-longhorn-version`
@@ -289,11 +357,11 @@
       // of the stack (the HelmRelease chart and the bootstrap helmfile image), so
       // the two PRs still appear together. 5 days is a starting value, not a
       // measured one: revisit it after a few Saturdays (runbook-renovate-prs.md).
-      // Unverified: the bootstrap pin is an OCI image, and if ghcr gives Renovate
-      // no release timestamp for it, Renovate may hold that PR indefinitely with
-      // no error. It touches nothing in the cluster, but the pins would drift:
-      // if no bootstrap PR appears beside the stack PR, check the Dependency
-      // Dashboard for it under pending/awaiting release age.
+      // Checked 2026-12-06: the chart (a Helm repository) has release timestamps, so
+      // its 5 days are measured; the bootstrap pin is an OCI image on ghcr, which has
+      // none, so its 5 days are not (#1207 merged at once with the check pending).
+      // That pin touches nothing in the cluster, so nothing breaks, but do not read
+      // its merge as proof that the release is 5 days old.
       description: "Hold the Prometheus stack until its release is 5 days old",
       matchPackageNames: [
         "kube-prometheus-stack",
