@@ -41,11 +41,13 @@ Why this is a deliberate act and not a Saturday merge: every workflow and creden
 
 ## What can go wrong
 
-1. **Flux rolls a failed upgrade back onto 2.50.7, on a database 3.x has already migrated.** The HelmRelease has
-   `upgrade.remediation.retries: 3`, and `cluster-apps` forces `remediateLastFailure: true` (same trap as Longhorn and Silo,
-   `.renovaterc.json5`). If 3.4.4 migrates the file and then fails readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7
-   against a newer schema. Expect n8n 2.x to refuse to start on it (not verified). **If the rollout is not healthy within a few minutes,
-   suspend the HelmRelease before Flux acts, then restore the volume** (*Cutover*, step 5).
+1. **Flux rolls a failed upgrade back onto 2.50.7, on a database 3.x has already migrated.** The `cluster-apps` Kustomization patches
+   every HelmRelease with `upgrade.remediation: {remediateLastFailure: true, retries: 2}` (`kubernetes/flux/cluster/ks.yaml`), and that
+   patch is applied after the HelmRelease's own values, so it overrides the `retries: 3` in `n8n/app/helmrelease.yaml` and a value set
+   there cannot turn rollback off (same trap as Longhorn and Silo, `.renovaterc.json5`). If 3.4.4 migrates the file and then fails
+   readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7 against a newer schema. Expect n8n 2.x to refuse to start on it
+   (not verified). The fix is a per-release patch, like Longhorn's, applied before the cutover (Phase 2, step 5); the manual suspend in
+   *Cutover* step 5 stays as a second line.
 2. **The migration outruns Helm's wait.** A 6.6 GB SQLite file may take minutes. A `timeout` above 10m also needs
    `waitStrategy: {name: legacy}` ([instructions](../.github/copilot-instructions.md), *How Flux Works*). Set it from the rehearsal's
    measured time, not a guess.
@@ -173,8 +175,8 @@ change that adds `DB_SQLITE_VACUUM_ON_STARTUP: "true"` plus the startup probe, a
 
 ## Phase 2: manifest changes that ship on 2.50.7 first
 
-These are safe on 2.x (the variables are read now or ignored), so each can merge ahead of the upgrade and soak. One PR, no image bump.
-All of it is in `kubernetes/apps/default/n8n/`.
+These are safe on 2.x (the variables are read now or ignored), so each can merge ahead of the upgrade and soak. No image bump.
+Steps 1 to 4 are in `kubernetes/apps/default/n8n/` and `.renovaterc.json5` (one PR); step 5 is in `kubernetes/flux/` (its own PR).
 
 1. **Grow the PVC** from 15Gi to 30Gi in `pvc.yaml`, unless Phase 1b step 5 shrank the database well below the free space. Read *Growing a PVC* in [gotchas-flux-helm](gotchas-flux-helm.md) and *Growing a volume is rejected
    against scheduled, not free, space* in [gotchas-storage](gotchas-storage.md) first. Growing is online and one-way.
@@ -186,6 +188,14 @@ All of it is in `kubernetes/apps/default/n8n/`.
 4. **Renovate guard.** Add an n8n `automerge: false` rule to `.renovaterc.json5` (as for Longhorn, Silo and Cilium minors), with a
    comment: n8n's migrations and re-encryption are one-way, so no unattended Saturday merge. Without it, 3.x minors and patches
    auto-merge once 3.x is on `main`.
+5. **Switch off Flux's rollback for n8n.** Add a second patch to the `cluster-apps` Kustomization in
+   `kubernetes/flux/cluster/ks.yaml`, next to the Longhorn one and written the same way (target `name: n8n`):
+   `spec.upgrade.remediation: {remediateLastFailure: false, retries: 2}`. The comment above Longhorn's patch explains why `retries: 2`
+   and not `0` (`retries: 0` leaves a failed release stuck until `flux reconcile hr --reset --force`). With it, a failed 3.x upgrade
+   stays failed and waits for the restore instead of racing it. This is the one change here that touches `kubernetes/flux/`, which the
+   instructions say to leave alone unless asked, so it needs its own PR and an explicit go-ahead; it must be on `main` and reconciled
+   before #1019 merges. Check it took effect: `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.remediation}'`. Keep it after
+   the upgrade if you want every later n8n bump to be one-way-safe; remove it otherwise.
 
 ## Phase 3: rehearse on a copy
 
