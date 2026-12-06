@@ -97,9 +97,12 @@ spec:
               # remediation is "performed between each attempt", so only the last
               # failure would be spared and the first one would still roll back.
               # The recovery path is the Longhorn restore in
-              # docs/runbook-n8n-3-upgrade.md. Added for the 2.50.7 to 3.4.4 upgrade
-              # (2026-12-06); the trade-off is that a bad 2.x bump no longer rolls
-              # itself back either, so revisit once 3.x has soaked.
+              # docs/runbook-n8n-3-upgrade.md.
+              #
+              # TEMPORARY. Added 2026-12-06 for the 2.50.7 to 3.4.4 upgrade. Remove
+              # this whole entry in its own PR once 3.4.4 has run 14 days with no
+              # failed upgrade (docs/revisit-register.md #27). Until then a bad 2.x or
+              # 3.x bump no longer rolls itself back: it stays failed and retries.
               patch: |-
                 apiVersion: helm.toolkit.fluxcd.io/v2
                 kind: HelmRelease
