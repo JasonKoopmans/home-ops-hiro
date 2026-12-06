@@ -94,6 +94,18 @@ then `tools/list` returned 16 tools; a request without the key got `401`;
 (`Authorization: Bearer` or `X-API-Key`). `--stateful` means one child process
 per session and `replicas: 1` is a real constraint.
 
+**Orphaned sessions are what fill this pod's memory.** Each session's child adds
+~120-155Mi on a ~68Mi baseline. supergateway 4.2.2 closes a session after 30 min
+idle (`--sessionTimeout`, default), but the idle clock only starts when no request
+or open stream holds the session. A client that disappears while its GET event
+stream is still open (a hung `mcp-remote`, a dropped Claude session) keeps the
+child alive; reproduced in a throwaway container with a 15 s timeout (child
+reaped only after the stream closed). On 2026-12-06 that stepped memory to
+381Mi and the old 384Mi limit OOMKilled the container; the limit is now 768Mi.
+`--stateful` stays: `mark_articles` confirmation tokens live in the child, so a
+stateless per-request child would lose them between the two calls. A bound on
+stream lifetime at the gateway would remove the cause; not done yet.
+
 ### Check for an HTTP mode before assuming `stdio`
 
 "The README shows `docker run -i`" is not evidence that a server is stdio-only —
