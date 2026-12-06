@@ -43,8 +43,14 @@ classical key can be copied now and read later, if a large enough quantum comput
    - Long-lived credentials that have only ever lived in this repo should be replaced over time. Which ones, and in what order, is
      kept outside the repo (see *What stays local* in [docs/README.md](README.md)).
    - Never regenerate or "fix" existing `ENC[...]` values (rule in the instructions); replacement is a new value from its source.
-   - A post-quantum or hybrid age recipient would protect only secrets committed *after* adopting it. Whether the pinned SOPS and age
-     versions support one has **not been verified**; check before relying on it.
+   - A hybrid post-quantum age recipient (`age1pq1…`) would protect only secrets committed *after* adopting it, and only once files
+     are encrypted to it **alone**: while a file also carries an X25519 recipient, breaking that one recipient is enough to read it.
+   - Verified 2026-12-06 with throwaway keys: the pinned tooling (sops 3.13.3 and age 1.4.0, `.mise.toml`) encrypts to and decrypts
+     from a post-quantum recipient, handles a file with both a post-quantum and an X25519 recipient, and drops the X25519 one with
+     `sops rotate --rm-age`. SOPS's own release notes do not mention post-quantum support; the evidence is the round trip.
+   - **Not yet confirmed:** the cluster's kustomize-controller version (its changelog first mentions post-quantum age support in
+     1.9.0, 2026-06-17) and whether the in-cluster age Secret holds a post-quantum identity. Do not commit a file that only a
+     post-quantum identity can decrypt until both are confirmed, or `cluster-apps` fails to decrypt it.
 4. **No Cilium transparent encryption for the post-quantum question.** Its WireGuard mode uses the same class of key exchange, so it
    would not answer the concern, and it costs CPU on the 2- and 3-CPU nodes, adds MTU overhead and would also wrap Longhorn replica
    traffic. For a single-owner LAN the better returns are Cilium network policy (limit what a compromised pod can reach) and TLS on
@@ -60,7 +66,8 @@ Tracked as row 27 in [revisit-register.md](revisit-register.md).
 - NIST, CISA, the IETF or a major library names RSA, P-256 or X25519 as practically broken, or sets a migration deadline that
   reaches homelab-class systems.
 - Let's Encrypt or cert-manager announces a change to default key types or to what is accepted.
-- The pinned SOPS and age releases support hybrid post-quantum recipients (verify, then plan a move for newly written secrets).
+- The cluster's kustomize-controller is confirmed at 1.9.0 or later and its age Secret holds a post-quantum identity: then decide
+  whether newly written secrets use a hybrid recipient (the pinned tooling already supports one, checked 2026-12-06).
 - March 2027: the Chrome elliptic-curve change takes effect. Confirm the ingress certificate still validates in a current Chrome.
 - An untrusted device joins the LAN (decision 4).
 
