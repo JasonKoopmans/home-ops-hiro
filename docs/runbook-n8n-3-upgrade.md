@@ -42,12 +42,13 @@ Why this is a deliberate act and not a Saturday merge: every workflow and creden
 ## What can go wrong
 
 1. **Flux rolls a failed upgrade back onto 2.50.7, on a database 3.x has already migrated.** The `cluster-apps` Kustomization patches
-   every HelmRelease with `upgrade.remediation: {remediateLastFailure: true, retries: 2}` (`kubernetes/flux/cluster/ks.yaml`), and that
-   patch is applied after the HelmRelease's own values, so it overrides the `retries: 3` in `n8n/app/helmrelease.yaml` and a value set
-   there cannot turn rollback off (same trap as Longhorn and Silo, `.renovaterc.json5`). If 3.4.4 migrates the file and then fails
-   readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7 against a newer schema. Expect n8n 2.x to refuse to start on it
-   (not verified). The fix is a per-release patch, like Longhorn's, applied before the cutover (Phase 2, step 5); the manual suspend in
-   *Cutover* step 5 stays as a second line.
+   every HelmRelease with `upgrade.strategy: RemediateOnFailure` and `upgrade.remediation: {remediateLastFailure: true, retries: 2}`
+   (`kubernetes/flux/cluster/ks.yaml`), and that patch is applied after the HelmRelease's own values, so it overrides the `retries: 3`
+   in `n8n/app/helmrelease.yaml` and a value set there cannot turn rollback off (same trap as Longhorn and Silo, `.renovaterc.json5`).
+   If 3.4.4 migrates the file and then fails readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7 against a newer schema.
+   Expect n8n 2.x to refuse to start on it (not verified). The fix is a per-release patch applied before the cutover (Phase 2, step 5);
+   the manual suspend in *Cutover* step 5 stays as a second line. **`remediateLastFailure: false` alone does not do it**: the
+   HelmRelease CRD says remediation "is performed between each attempt", so with `retries: 2` only the last failure would be spared.
 2. **The migration outruns Helm's wait.** A 6.6 GB SQLite file may take minutes. A `timeout` above 10m also needs
    `waitStrategy: {name: legacy}` ([instructions](../.github/copilot-instructions.md), *How Flux Works*). Set it from the rehearsal's
    measured time, not a guess.
@@ -197,13 +198,12 @@ Steps 1 to 4 are in `kubernetes/apps/default/n8n/` and `.renovaterc.json5` (one 
    comment: n8n's migrations and re-encryption are one-way, so no unattended Saturday merge. Without it, 3.x minors and patches
    auto-merge once 3.x is on `main`.
 5. **Switch off Flux's rollback for n8n.** Add a second patch to the `cluster-apps` Kustomization in
-   `kubernetes/flux/cluster/ks.yaml`, next to the Longhorn one and written the same way (target `name: n8n`):
-   `spec.upgrade.remediation: {remediateLastFailure: false, retries: 2}`. The comment above Longhorn's patch explains why `retries: 2`
-   and not `0` (`retries: 0` leaves a failed release stuck until `flux reconcile hr --reset --force`). With it, a failed 3.x upgrade
-   stays failed and waits for the restore instead of racing it. This is the one change here that touches `kubernetes/flux/`, which the
-   instructions say to leave alone unless asked, so it needs its own PR and an explicit go-ahead; it must be on `main` and reconciled
-   before #1019 merges. Check it took effect: `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.remediation}'`. Keep it after
-   the upgrade if you want every later n8n bump to be one-way-safe; remove it otherwise.
+   `kubernetes/flux/cluster/ks.yaml`, next to the Longhorn one (target `name: n8n`): `spec.upgrade.strategy.name: RetryOnFailure`.
+   That strategy retries a failed upgrade every 5 minutes "without applying any remediation" (helm-controller docs), so a failed 3.x
+   upgrade stays on 3.x and waits for the restore instead of racing it. It is open as #1212. This is the one change here that touches
+   `kubernetes/flux/`, which the instructions say to leave alone unless asked, so it is its own PR; it must be on `main` and reconciled
+   before #1019 merges. Check it took effect: `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.strategy}'`. Keep it after
+   the upgrade if you want every later n8n bump to be one-way-safe; remove it otherwise. Not tested by forcing a failed upgrade.
 
 ## Phase 3: rehearse on a copy
 
@@ -227,8 +227,8 @@ Pick a quiet day, not a Saturday (the Renovate wave merges then; [runbook-renova
 Longhorn maintenance window. Have `kubectl` working and `task cluster:health` green first.
 
 0. **Gate: Flux's rollback must be off for n8n. Do not merge otherwise.**
-   `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.remediation}'` must show `"remediateLastFailure":false`. If it still
-   shows `true`, the patch from Phase 2 step 5 is not live: stop. Without it, a 3.x start that fails readiness gets 2.50.7 reinstalled over
+   `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.strategy}'` must show `"name":"RetryOnFailure"`. If it shows
+   `RemediateOnFailure`, the patch from Phase 2 step 5 is not live: stop. Without it, a 3.x start that fails readiness gets 2.50.7 reinstalled over
    the migrated file before the manual `suspend` in step 5 can win the race.
 1. **Check #1019's title.** It must read `2.50.7 ➔ 3.4.4`. If it names another version, rebase it from the Dependency Dashboard (issue
    #1) after the cap in `.renovaterc.json5` is on `main`.
