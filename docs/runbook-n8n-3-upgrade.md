@@ -211,8 +211,13 @@ Use the Docker recipe in [n8n](n8n.md) (*Testing a workflow offline*), with `ghc
 directory** instead of `--tmpfs`. The copy holds credentials and execution text, so keep it on the laptop, outside the repo, and delete it
 afterwards.
 
-1. Take the copy from a Longhorn backup restore or from the pod (`sqlite3 .backup` inside the pod, then `kubectl cp`; do not copy the
-   live file while n8n writes it). Include `config` (the encryption key) and `binaryData`. About 7 GB: check Docker's disk first.
+1. **Take the copy from a Longhorn backup, never from the live pod.** Restore the latest `n8n` backup to a new, throwaway Longhorn
+   volume, mount it in a throwaway pod (not the n8n pod), and copy the directory out with `kubectl cp` or `tar`. Do not run a backup
+   inside the live pod: the image has no `sqlite3` binary (checked 2026-12-06: only the Node `sqlite3` module that n8n bundles), and any
+   output written to the `n8n` PVC competes with the live database for 7.3G of free space, while output in `/tmp` lands on node
+   ephemeral storage that has no limit. Delete the restored volume afterwards. Do this **after Phase 1b**, so the copy is small
+   (a fraction of a GB) and the timing in step 2 is the one the real cutover will see; a pre-cleanup copy is about 7 GB, so check
+   Docker's disk first. Include `config` (the encryption key) and `binaryData`.
 2. Start 3.4.4 on the copy with the same env as the HelmRelease. **Time the start-to-ready.** That number sets the Helm `timeout` and
    decides whether `waitStrategy: legacy` is needed (*What can go wrong*, 2).
 3. Read the startup log: the `binaryData` ➔ `storage` rename, migrations, any workflow that failed to activate (that is your removed-node
