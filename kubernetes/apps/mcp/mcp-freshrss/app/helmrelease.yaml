@@ -105,12 +105,20 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                # Informed guess, not measured: one Node process plus one child
-                # per session. Revisit with container_memory_working_set_bytes
-                # after a week of use.
+                # Baseline is ~68Mi (supergateway alone); each client session
+                # adds one child of ~120-155Mi.
                 memory: 128Mi
               limits:
-                memory: 384Mi
+                # 384Mi OOMKilled the container on 2026-12-06 after 10 days:
+                # four to six sessions opened and none closed in the hours
+                # before, memory stepping 68 -> 201 -> 224 -> 381Mi. This is
+                # session children, not a heap leak (baseline stayed flat).
+                # supergateway 4.2.2 already reaps idle sessions after 30 min
+                # (--sessionTimeout), but not while the client holds its GET
+                # event stream open, which a hung client does indefinitely
+                # (reproduced in a container). 768Mi is ~2x the 381Mi peak,
+                # which the kill truncated. See docs/mcp-onboarding.md.
+                memory: 768Mi
 
     defaultPodOptions:
       automountServiceAccountToken: false
