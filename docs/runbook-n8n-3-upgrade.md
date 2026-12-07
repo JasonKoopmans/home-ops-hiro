@@ -147,10 +147,12 @@ Deployment, no second writer on the volume.
 
 What has to go with it, or it does harm:
 
-- **A startup probe.** The pod uses the app-template default probes (none are set in the HelmRelease; checked 2026-12-06). While
-  `VACUUM` runs n8n is not listening, so the default liveness probe (about 30 s) kills the container mid-vacuum, over and over. Add a
-  `probes.startup` TCP probe with a budget of ten minutes or so (`periodSeconds: 10`, `failureThreshold: 60`); liveness and readiness
-  only start after it passes. Render the HelmRelease (`docs/runbook-local-render.md`) to confirm the field names before merging.
+- **No probe, on purpose.** The live Deployment has no liveness, readiness or startup probe (checked 2026-12-06 with
+  `kubectl -n default get deploy n8n -o yaml`; an earlier draft of this runbook assumed app-template's defaults and wanted a startup
+  probe). With none, nothing kills the container while `VACUUM` runs and n8n is not listening, so the vacuum takes as long as it
+  needs. A startup probe would only add a kill deadline: a vacuum that outran it would be restarted and begun again. Do not add one
+  for this. The cost is that Flux's Helm wait sees the pod Ready at once, so judge a restart by the n8n log (the editor answers
+  again), not by the HelmRelease turning Ready.
 - **Compact before it matters.** `VACUUM` works by building a compacted copy, so its cost and temporary space follow the *live* data,
   not the file size. On a 7 GB file holding 5 GB of dead `Readwise Flows` payload that is a long, disk-hungry start; after step 3 it is
   seconds. So: delete the history first, wait out the hard-delete delay, then restart with the switch on.
@@ -162,8 +164,8 @@ What has to go with it, or it does harm:
   `/tmp` still fits, but the PVC would hold the 7 GB file plus a WAL of that size (about 12.5 GB of 15Gi), which is too tight. The
   order is not enforced by anything, so check the live-data size (counts on `execution_entity`, not `length(data)`) and the node's
   free ephemeral storage before the first run, and do not merge the switch until step 3 is done.
-- **A limit on the damage.** If a workflow starts storing huge payloads again, the next restart would spend minutes vacuuming. The
-  probe budget bounds it, but the early warning has to come from the volume: the stock `KubePersistentVolumeFillingUp` rules
+- **A limit on the damage.** If a workflow starts storing huge payloads again, the next restart would spend minutes vacuuming, and
+  nothing bounds it (there is no probe), so the early warning has to come from the volume: the stock `KubePersistentVolumeFillingUp` rules
   (`kubernetes-storage` group, present in Prometheus on 2026-12-06) fire only when the PVC is nearly full, and `n8n` is at 48%.
   Add an n8n-specific rule on `kubelet_volume_stats_used_bytes{persistentvolumeclaim="n8n"}` (for example above 5 GB, `severity:
   warning`) in a follow-up change, through the promtool route in `kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md`.
@@ -179,7 +181,7 @@ Considered and rejected:
 | Move n8n to PostgreSQL (the cluster has CloudNativePG) | The structural fix: no file to compact, and n8n's own advice for production. It is a migration project (export workflows and credentials, import, same encryption key), so it is a separate decision, not part of this upgrade |
 
 **One-shot first compaction.** Order: retire `Readwise Flows`, drop its executions, wait an hour, take a Longhorn backup, merge the
-change that adds `DB_SQLITE_VACUUM_ON_STARTUP: "true"` plus the startup probe, and watch `kubectl -n default logs deploy/n8n -f` and
+change that adds `DB_SQLITE_VACUUM_ON_STARTUP: "true"` (no probe, see above), and watch `kubectl -n default logs deploy/n8n -f` and
 `du -sh` on the database file afterwards. That merge is its own PR, on 2.50.7, before the 3.4.4 bump.
 
 ## Phase 2: manifest changes that ship on 2.50.7 first
