@@ -118,7 +118,7 @@ cluster (2026-08-08) found exactly one that genuinely cannot speak HTTP:
 |---|---|
 | Prometheus (`pab1it0/prometheus-mcp-server`) | HTTP — `PROMETHEUS_MCP_SERVER_TRANSPORT=http`, ships its own Helm chart |
 | Grafana (`grafana/mcp-grafana`) | HTTP — `-t streamable-http`, `--endpoint-path` already defaults to `/mcp` |
-| Proxmox (`RekklesNA/ProxmoxMCP-Plus`) | HTTP — the maintained fork; `canvrno/ProxmoxMCP` has been stale since Feb 2025 |
+| Proxmox (`im-xiangda-li/ProxmoxMCP-Plus`) | HTTP — the maintained fork; `canvrno/ProxmoxMCP` has been stale since Feb 2025 |
 | Playwright (`@playwright/mcp`) | HTTP — `--port`/`--host`. Also needs browser binaries, so it wants a real image, not `npx` |
 | HuggingFace | **No deploy at all** — `https://huggingface.co/mcp` is hosted and answers `initialize`. Client config only |
 | Gmail (`GongRzhe/Gmail-MCP-Server`) | stdio only — the real `stdio` candidate, and it needs auth-ladder step 2 for its OAuth credentials |
