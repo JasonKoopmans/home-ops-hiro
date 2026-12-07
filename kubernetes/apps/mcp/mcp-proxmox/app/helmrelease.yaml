@@ -3,26 +3,37 @@
 #
 # BLAST RADIUS — read before changing the token or the route.
 #
-# This server exposes 47 tools and has no read-only mode. Among them:
-# delete_vm, delete_container, delete_snapshot, delete_backup, stop_vm,
-# reset_vm, rollback_snapshot, restore_backup and execute_vm_command. It is
-# pointed at a five-node Proxmox cluster (vm01-vm05) whose guests include the
-# five VMs that ARE this Kubernetes cluster, so `delete_vm` against the wrong
-# VMID destroys a cluster node.
+# The image (v0.7.2) has 65 tools. MCP_TOOL_ALLOWLIST below serves 53 of them
+# (tiers 0-3 chosen 2026-12-06: read, snapshot/backup/description, power
+# lifecycle, create/change/migrate). It deliberately leaves out delete_vm,
+# delete_container, delete_snapshot, delete_backup, delete_iso,
+# restore_backup, rollback_snapshot, download_iso, download_template and
+# execute_vm_command. v0.5.14, first deployed here, had no such filter, which
+# is why this file once said "no read-only mode"; v0.7.x does.
 #
-# The tool list is not the security boundary — the Proxmox API token is, the
-# same way the ClusterRole is what actually bounds mcp-kubernetes. This app is
-# deployed with a FULL-PRIVILEGE token by explicit decision (2026-08-15), so
-# every one of those tools works. Confirmed against the live API: the token has
-# privilege separation off and holds every role on `/`, including VM.Allocate,
-# Sys.PowerMgmt and VM.GuestAgent.Unrestricted. Two consequences:
-#   * Any client that can reach this endpoint with the bearer token can delete
-#     VMs. That includes n8n workflows and Hermes, which routinely read
-#     untrusted input — the ordinary prompt-injection path from "summarise this
-#     log" to a tool call.
-#   * Narrowing later is a Proxmox-side change, not a manifest change: swap the
-#     token for one holding only PVEAuditor and every mutating tool starts
-#     returning 403 without touching this file.
+# What stays reachable is still powerful: stop_vm, reset_vm, migrate_vm and
+# update_vm_config all work on the five VMs that ARE this Kubernetes cluster
+# (pointed at a five-node Proxmox cluster, vm01-vm05), so a wrong VMID is an
+# outage. update_vm_config can also set cloud-init SSH keys, attach an ISO
+# already on storage and change a NIC's bridge.
+#
+# The allowlist is a filter inside the server process, not a security
+# boundary. The Proxmox API token is, the same way the ClusterRole is what
+# actually bounds mcp-kubernetes. This app is deployed with a FULL-PRIVILEGE
+# token by explicit decision (2026-08-15). Confirmed against the live API: the
+# token has privilege separation off and holds every role on `/`, including
+# VM.Allocate, Sys.PowerMgmt and VM.GuestAgent.Unrestricted. Consequences:
+#   * Anyone holding the Proxmox API token itself (it sits in the Secret
+#     below) is not bound by the allowlist and can call the Proxmox API
+#     directly. Treat the Secret as the real credential.
+#   * Any client that can reach this endpoint can call the 53 served tools.
+#     That includes n8n workflows and Hermes, which routinely read untrusted
+#     input — the ordinary prompt-injection path from "summarise this log" to
+#     a tool call. The high-risk gate does not help: COMMAND_POLICY_HIGH_RISK_MODE
+#     defaults to audit_only (log and allow), and nothing here enforces it.
+#   * Narrowing further is a Proxmox-side change: swap the token for one
+#     holding only PVEAuditor and every mutating tool starts returning 403
+#     without touching this file.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -45,11 +56,16 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/rekklesna/proxmoxmcp-plus
-              # 0.5.14 is the newest published tag and is byte-identical to
-              # :latest. Note the registry publishes BOTH `0.5.14` and
-              # `v0.5.14`; the unprefixed form is used here.
-              tag: v0.7.2
+              # Upstream renamed its GitHub account (RekklesNA -> im-xiangda-li);
+              # same repo id and owner id. The old ghcr path now denies pulls
+              # and its login is unclaimed, so it must not be used (see
+              # docs/mcp-onboarding.md, "Upstream renames and namespace
+              # takeover"). The digest is the multi-arch index digest and equals
+              # the imageID the pod was running from the old path (checked
+              # 2026-12-06), so the repoint adopts no new bytes. The registry
+              # publishes both `0.7.2` and `v0.7.2`; the v-prefixed form is used.
+              repository: ghcr.io/im-xiangda-li/proxmoxmcp-plus
+              tag: v0.7.2@sha256:fce2fe00f2922056fc0f28c54b86602013186d8be719f8fd7f159780e6ab9577
             env:
               # Selects the Streamable HTTP server. The image's default mode is
               # the OpenAPI bridge on 8811, which is a different surface
@@ -91,6 +107,26 @@ spec:
               # separate, deliberate decision from the token scope; if you do,
               # COMMAND_POLICY_APPROVAL_TOKEN is the intended companion.
               COMMAND_POLICY_MODE: deny_all
+              # Tool exposure filter (server-side; mutually exclusive with
+              # MCP_TOOL_DENYLIST). 53 names in tiers: read (31), snapshot/backup/
+              # description (4), power lifecycle (7), create/change/migrate (10),
+              # cancel_job (1). An unknown name makes the server refuse to start,
+              # so a typo or a v0.7.x rename is a loud crash, not a silent gap.
+              # Left out on purpose: delete_*, restore_backup, rollback_snapshot,
+              # download_iso, download_template, execute_vm_command, retry_job,
+              # reconcile_job. download_iso + update_vm_config + a power tool is
+              # the injection chain that boots an attacker ISO, so download_iso
+              # stays out. Neither import_cloud_image nor update_vm_config can
+              # fetch anything (checked 2026-12-06, v0.7.2 source): the first
+              # takes only a `<storage>:import/<file>` volume already listed by
+              # the storage inventory, the second only a `<storage>:iso/<file>.iso`
+              # volume id. So with the download_* tools out, only images already
+              # on storage can be attached, which is a real remaining exposure
+              # (an ISO or import image an operator left there). Adding a tool is a
+              # deliberate, reviewed change. A
+              # bump past v0.7.2 must re-check every name against its catalog
+              # (v0.7.6 adds update_vm_resources, which is not listed).
+              MCP_TOOL_ALLOWLIST: "get_cluster_join_info,get_cluster_log,get_cluster_status,get_container_config,get_container_ip,get_containers,get_guest_firewall_log,get_job,get_next_vmid,get_node_diagnostics,get_node_firewall_log,get_node_status,get_node_storage,get_node_syslog,get_node_time,get_nodes,get_storage,get_task_log,get_vm_config,get_vm_ip_addresses,get_vms,list_backups,list_bridges,list_isos,list_jobs,list_snapshots,list_targets,list_templates,poll_job,preflight_container_migration,preflight_vm_migration,create_snapshot,create_backup,set_vm_description,set_container_description,start_vm,start_container,shutdown_vm,stop_vm,stop_container,reset_vm,restart_container,create_vm,clone_vm,create_container,update_vm_config,update_container_network,update_container_resources,configure_vm_serial_console,import_cloud_image,migrate_vm,migrate_container,cancel_job"
               TZ: ${TIMEZONE}
             envFrom:
               - secretRef:

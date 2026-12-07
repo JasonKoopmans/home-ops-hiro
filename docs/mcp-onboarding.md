@@ -258,7 +258,7 @@ it to the checked-in list.
 **`proxmox` is pre-approved in `enabledMcpjsonServers`, which deserves a
 sentence of its own.** That setting approves *connecting* to the server, not
 calling its tools — there are no `mcp__` entries in `permissions.allow`, so
-every one of its 47 tools still prompts per call, `delete_vm` included. If that
+every one of its tools still prompts per call, `delete_vm` included. If that
 ever changes, adding `mcp__proxmox__*` to the allow-list would hand every
 session in this repo silent VM deletion; don't.
 
@@ -443,6 +443,36 @@ carve-out to CoreDNS since its ClusterIP sits inside the excluded service
 CIDR. IP-based, so it isn't defeated by DNS-rebinding tricks the way a
 hostname-matching check would be. Confirm the CIDRs against the live cluster
 before writing one — this cluster does not use Talos/Kubernetes defaults.
+
+### Upstream renames and namespace takeover
+
+An MCP server runs with credentials this cluster mounts, so the registry
+namespace it is pulled from is part of the trust boundary, not just the tag.
+A GitHub **username rename** moves the repo and its ghcr packages to the new
+login, and the old login becomes free to register. Anyone who claims it can
+publish an image at the old path (`ghcr.io/<old-login>/<image>`), and every
+manifest still pointing there trusts them on the next tag bump or re-pull.
+
+Worked example (checked 2026-12-06): `RekklesNA/ProxmoxMCP-Plus` became
+`im-xiangda-li/ProxmoxMCP-Plus`. It was a rename, not a transfer: same repo id
+(988856738), same owner id (102507799), continuous history. `users/RekklesNA`
+then returned 404 (unclaimed) and the old ghcr path answered anonymous pulls
+with `DENIED`, which surfaced only as Renovate's "Failed to look up docker
+package ... no-result" warning on the Dependency Dashboard (#1). Treat that
+warning on an MCP image as a possible namespace event, not just a flaky lookup.
+
+Checks when the warning appears, or before adopting any new MCP image:
+
+- `gh api repos/<owner>/<repo> --jq '{full_name,id,owner_id:.owner.id}'` and
+  compare the ids with what is recorded; a changed `full_name` with the same
+  ids is a rename, a changed owner id is a transfer.
+- `gh api users/<old-login>` (and `orgs/`): a 404 means the old name is
+  claimable.
+- Compare the image index digest of the pinned tag at the old and new path
+  (`ghcr.io` token plus `/v2/<name>/manifests/<tag>`, accept header for the OCI
+  index). Equal digests mean the same bytes, so repointing adopts no new code.
+- Read the image's `org.opencontainers.image.source` label and the provenance
+  build run; they should name the upstream repo.
 
 ### Auth ladder
 
@@ -640,7 +670,7 @@ They live in `.taskfiles/mcp/resources/` instead.
 
 Facts that belong to one image, verified when the server was onboarded. Re-check them after a version bump.
 
-**mcp-proxmox** (`ProxmoxMCP-Plus` 0.5.14, 2026-08-15). 47 tools and no read-only toggle, so scope the API token, not the manifest (see the PVEAuditor note under *Security posture*).
+**mcp-proxmox** (`ProxmoxMCP-Plus` v0.7.2, repointed 2026-12-06). 65 tools; `MCP_TOOL_ALLOWLIST` serves 53 (no delete, restore, rollback, `download_*`, `execute_vm_command`). The allowlist is a server-side filter, not a boundary: the API token is, so scope it too (see the PVEAuditor note under *Security posture*). v0.5.14 had no allowlist; v0.7.x does.
 
 - Run with `PROXMOX_MCP_MODE=mcp-http` and `MCP_TRANSPORT=STREAMABLE_HTTP`. The default mode is an OpenAPI bridge on 8811, a different surface. `MCP_API_KEY` is the bearer token (401 without it).
 - `MCP_ALLOWED_HOSTS` takes a comma list of **bare hostnames**; a `host:*` form answers 421 to everything.
@@ -740,7 +770,7 @@ kubectl auth can-i --list --as=system:serviceaccount:mcp:mcp-kubernetes | grep l
 | `mcp/mcp-grafana-lifeos` | native-http | **step 2** (`MCP_GRAFANA_SERVER_TOKEN` bearer) | `grafana/mcp-grafana` against the LifeOS Grafana. `--disable-write`, Viewer-role service account token. Jumped straight to step 2 — its "LifeOS Warehouse" datasource is `access: proxy` Postgres, so a query tool reads that DB with Grafana's own stored credentials; that's a materially bigger exposure than "read some dashboards" |
 | `mcp/mcp-grafana-monitoring` | native-http | none (phase 1) | Same image against the kube-prometheus-stack Grafana. Upstream connects to one Grafana per process — two deployments, not one with two URLs |
 | `mcp/mcp-playwright` | native-http | none — **ceiling, not phase 1** | `@playwright/mcp` official image. Zero built-in auth upstream (verified against source/README), so there is no app-level-token step 2 for this server; real caller-auth needs an Envoy `SecurityPolicy` (step 3). `--isolated` (no persisted profile/PVC), `--caps vision,pdf` beyond the core toolset, chromium only (the only browser the Docker image bundles). A full browser, not a read-only query against one backend — bigger exposure than its siblings; revisit before anything less trusted reaches this endpoint. Egress-restricted via `networkpolicy.yaml` (blocks the LAN and the cluster's own pod/service CIDRs) so it can't be used to pivot into internal services even while unauthenticated — a separate axis from the still-open auth question |
-| `mcp/mcp-proxmox` | native-http | **step 2** (`MCP_API_KEY` bearer) | `RekklesNA/ProxmoxMCP-Plus` against the five-node Proxmox cluster. **The only server here that can destroy infrastructure** — 47 tools, no read-only mode, including `delete_vm`, `restore_backup` and `execute_vm_command`, and the guests include this cluster's own five VMs. Shipped with a full-privilege API token by explicit decision, so the credential is the boundary: a `PVEAuditor` token makes every mutating tool 403 with no manifest change. `COMMAND_POLICY_MODE=deny_all` gates command execution separately. DNS-rebinding protection stays **on** — its allow-list takes a comma list, unlike `mcp-kubernetes` |
+| `mcp/mcp-proxmox` | native-http | **step 2** (`MCP_API_KEY` bearer) | `im-xiangda-li/ProxmoxMCP-Plus` (was `RekklesNA`) against the five-node Proxmox cluster. **The only server here that can disrupt infrastructure** — 53 of 65 tools served via `MCP_TOOL_ALLOWLIST` (delete, restore and `execute_vm_command` excluded; `stop_vm`, `reset_vm`, `migrate_vm` and `update_vm_config` remain), and the guests include this cluster's own five VMs. Shipped with a full-privilege API token by explicit decision, so the credential is the boundary: a `PVEAuditor` token makes every mutating tool 403 with no manifest change. `COMMAND_POLICY_MODE=deny_all` gates command execution separately. DNS-rebinding protection stays **on** — its allow-list takes a comma list, unlike `mcp-kubernetes` |
 | `mcp/mcp-n8n` | native-http | **step 2** (`AUTH_TOKEN` bearer) | `czlonkowski/n8n-mcp`. Two tiers gated by `N8N_API_KEY`: without it, 7 read-only reference tools that never touch the instance; with it, 28 that act on real workflows. Ships in a middle tier — `DISABLED_TOOLS` drops `n8n_delete_workflow` and `n8n_manage_credentials`, and `DISABLED_TOOL_OPERATIONS` strips the `delete` operations buried inside `n8n_executions`, `n8n_manage_folders`, `n8n_manage_datatable` and `n8n_manage_agents`. **n8n's workflows exist only on its PVC, with no copy in Git**, so an unwanted edit has no `git revert` — recovery is a Longhorn restore. Telemetry is on by default upstream and feeds their ML training; disabled here |
 | `mcp/mcp-freshrss` | stdio via supergateway (init-copy) | **step 2** (`SUPERGATEWAY_API_KEY` bearer) | `ni-c/freshrss-mcp` against the in-cluster FreshRSS, user `jake`, all 16 tools (full management, not read-only). First supergateway app; see [the pattern](#the-init-copy-supergateway-pattern). Egress limited to CoreDNS and FreshRSS |
 | `mcp/mcp-postgres` | **SSE** (the one exception to the contract) | none (phase 1) | `crystaldba/postgres-mcp` in `--access-mode=restricted` against the CNPG `postgres` cluster, database `lifeos`, as the dedicated `mcp_postgres` role (SELECT on `core` and `mart`, never `raw`). Transport and known issue: see *Per-server notes* |
