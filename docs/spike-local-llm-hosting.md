@@ -70,8 +70,9 @@ card) before sizing for it, and treat unmeasured limits as a short-lived guess (
 
 It meets the revisit trigger below on both counts: 128 GB is more RAM than the six current hosts combined, and it carries two
 GPUs. Proxmox showed (checked 2026-12-06) hosts at 65 to 88% memory, the `hiro-cmp-*` nodes at 91 to 100% of 11.7 GB, and **vm05
-OFFLINE** with VM-104 unknown. Fix or remove vm05 before joining: with it down, 7 nodes still have quorum (6 of 7), but there is
-no margin for a second failure.
+OFFLINE** with VM-104 unknown. Fix or remove vm05 before joining. This is not about quorum: 7 votes need 4, so with vm05 down
+(6 of 7 online) two more hosts can still fail or be taken down for maintenance. The reason is that vm05 is an unexplained offline
+host, and its VM-104 state is unknown; do not grow the cluster around it.
 
 ### What the hardware can and cannot do
 
