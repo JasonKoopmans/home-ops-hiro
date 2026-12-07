@@ -184,6 +184,19 @@ Considered and rejected:
 change that adds `DB_SQLITE_VACUUM_ON_STARTUP: "true"` (no probe, see above), and watch `kubectl -n default logs deploy/n8n -f` and
 `du -sh` on the database file afterwards. That merge is its own PR, on 2.50.7, before the 3.4.4 bump.
 
+**Result of the first compaction (2026-12-07 03:00 UTC, which was the evening of 2026-12-06 here; #1215).** `DB_SQLITE_VACUUM_ON_STARTUP` is honoured on 2.50.7: `database.sqlite` went
+from 7,060,660,224 bytes to 80,842,752 (77 MB), and the PVC from 7.2 GB used to 237 MB (2% of 14 GB). The pod was Ready in about
+20 seconds and the editor answered `{"status":"ok"}` at once, so on a small database the vacuum is not noticeable. Two traps when
+checking it:
+
+- **The file shrinks a minute or two after the start, not at once.** In WAL mode the compacted pages sit in the WAL until a
+  checkpoint truncates the main file. Straight after the restart `ls -l` still showed 7.06 GB and a 138 MB WAL, which looks like a
+  vacuum that did nothing. A read-only `PRAGMA page_count` (19,737 pages of 4 KB, `freelist_count` 0) showed it had worked; the
+  file followed within a minute.
+- **n8n logs nothing about it at `N8N_LOG_LEVEL: warn`.** Judge it by the file size and `PRAGMA freelist_count`, not the log. The image
+  has no `sqlite3` binary; a `node` one-liner against `.pnpm/sqlite3@5.1.7/node_modules/sqlite3` (open `OPEN_READONLY`) runs the
+  pragmas safely on the live file.
+
 ## Phase 2: manifest changes that ship on 2.50.7 first
 
 These are safe on 2.x (the variables are read now or ignored), so each can merge ahead of the upgrade and soak. No image bump.
@@ -293,4 +306,5 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
 
 | Date | Step | Result |
 |---|---|---|
-| | | |
+| 2026-12-06 | `Readwise Flows` disabled, execution history deleted, hour's wait, Longhorn backup `n8n-pre-vacuum-20261206-2046` (9.16 GB, Completed) | Done |
+| 2026-12-07 03:00 UTC | #1215 merged: vacuum on startup (evening of 2026-12-06 local) | `database.sqlite` 7.06 GB to 77 MB, PVC 7.2 GB to 237 MB; 11 active workflows unchanged; 0 restarts |
