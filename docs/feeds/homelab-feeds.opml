@@ -94,7 +94,7 @@
     <outline text="6 - MCP Servers" title="6 - MCP Servers">
       <outline type="rss" text="mcp-grafana" title="mcp-grafana" xmlUrl="https://github.com/grafana/mcp-grafana/releases.atom" htmlUrl="https://github.com/grafana/mcp-grafana/releases"/>
       <outline type="rss" text="Playwright MCP" title="Playwright MCP" xmlUrl="https://github.com/microsoft/playwright-mcp/releases.atom" htmlUrl="https://github.com/microsoft/playwright-mcp/releases"/>
-      <outline type="rss" text="ProxmoxMCP-Plus" title="ProxmoxMCP-Plus" xmlUrl="https://github.com/rekklesna/ProxmoxMCP-Plus/releases.atom" htmlUrl="https://github.com/rekklesna/ProxmoxMCP-Plus/releases"/>
+      <outline type="rss" text="ProxmoxMCP-Plus" title="ProxmoxMCP-Plus" xmlUrl="https://github.com/im-xiangda-li/ProxmoxMCP-Plus/releases.atom" htmlUrl="https://github.com/im-xiangda-li/ProxmoxMCP-Plus/releases"/>
       <outline type="rss" text="n8n-mcp" title="n8n-mcp" xmlUrl="https://github.com/czlonkowski/n8n-mcp/releases.atom" htmlUrl="https://github.com/czlonkowski/n8n-mcp/releases"/>
       <outline type="rss" text="postgres-mcp" title="postgres-mcp" xmlUrl="https://github.com/crystaldba/postgres-mcp/releases.atom" htmlUrl="https://github.com/crystaldba/postgres-mcp/releases"/>
       <outline type="rss" text="prometheus-mcp-server" title="prometheus-mcp-server" xmlUrl="https://github.com/pab1it0/prometheus-mcp-server/releases.atom" htmlUrl="https://github.com/pab1it0/prometheus-mcp-server/releases"/>
