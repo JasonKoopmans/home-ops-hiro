@@ -48,16 +48,13 @@ classical key can be copied now and read later, if a large enough quantum comput
    - Verified 2026-12-06 with throwaway keys: the pinned tooling (sops 3.13.3 and age 1.4.0, `.mise.toml`) encrypts to and decrypts
      from a post-quantum recipient, handles a file with both a post-quantum and an X25519 recipient, and drops the X25519 one with
      `sops rotate --rm-age`. SOPS's own release notes do not mention post-quantum support; the evidence is the round trip.
-   - The cluster's kustomize-controller is v1.10.2 (checked 2026-12-07); its changelog first mentions post-quantum age support in
-     1.9.0 (2026-06-17), so the version is past that point. The changelog says support was added; it does not name the bundled SOPS
-     version, so end-to-end decryption by Flux is inferred, not yet observed.
-   - **Not yet confirmed:** that Flux decrypts a file encrypted to a post-quantum recipient alone, and that the in-cluster age
-     Secret holds a post-quantum identity. The first is being tested by a throwaway Kustomization, `default/pq-sops-test`
-     (register row 29): one dummy Secret encrypted to a post-quantum recipient alone, decrypted with an identity held in a
-     hand-made Secret beside it, so the controller-level age Secret is never touched. A failed decrypt there fails only that
-     Kustomization, because `cluster-apps` has `wait: false`. A decrypt failure counts as the result only if the hand-made Secret's key name ends in `.agekey`
-     (the controller ignores other names, which looks the same as "no identity matched"). A failed Kustomization also raises
-     `FluxResourceNotReady` after about 30 minutes. **Result:** not yet recorded; write it here, then remove the app.
+   - **Verified 2026-12-07, in the cluster:** kustomize-controller v1.10.2 decrypted a file encrypted to a hybrid post-quantum
+     recipient alone (a throwaway Kustomization, since removed, read the value back correctly). Its identity sat in a hand-made
+     Secret under a key name ending `.agekey`; the controller ignores other names, and a wrong name looks like "no identity
+     matched". The controller's changelog first mentions post-quantum age support in 1.9.0 (2026-06-17).
+   - **Not exercised:** the controller-level `sops-age` Secret. The test used a per-Kustomization Secret, so adding a second
+     identity beside the existing one there is expected to work but is untested. Do that, and confirm an existing file still
+     decrypts, before any real file depends on a post-quantum recipient alone.
 4. **No Cilium transparent encryption for the post-quantum question.** Its WireGuard mode uses the same class of key exchange, so it
    would not answer the concern, and it costs CPU on the 2- and 3-CPU nodes, adds MTU overhead and would also wrap Longhorn replica
    traffic. For a single-owner LAN the better returns are Cilium network policy (limit what a compromised pod can reach) and TLS on
@@ -73,9 +70,9 @@ Tracked as row 28 in [revisit-register.md](revisit-register.md).
 - NIST, CISA, the IETF or a major library names RSA, P-256 or X25519 as practically broken, or sets a migration deadline that
   reaches homelab-class systems.
 - Let's Encrypt or cert-manager announces a change to default key types or to what is accepted.
-- The cluster's age Secret holds a post-quantum identity and Flux has decrypted a test file encrypted to it alone: then decide
-  whether newly written secrets use a hybrid recipient (the pinned tooling and kustomize-controller v1.10.2 already support one,
-  checked 2026-12-07).
+- You are ready to decide whether newly written secrets use a hybrid recipient: the tooling and Flux are verified (2026-12-07).
+  What remains is the decision, then adding a post-quantum identity next to the existing one in the controller-level age
+  Secret before any file is encrypted to a post-quantum recipient alone.
 - March 2027: the Chrome elliptic-curve change takes effect. Confirm the ingress certificate still validates in a current Chrome.
 - An untrusted device joins the LAN (decision 4).
 
