@@ -256,6 +256,17 @@
       automerge: false,
     },
     {
+      // n8n 3.4.1 (2026-11-26) is the first stable 3.x; n8n flags 3.5.x as
+      // GitHub pre-releases (the "next" channel). Renovate cannot see that flag
+      // on an image tag, so it had retargeted #1019 at 3.5.3. Stay on the stable
+      // line until 3.5 is promoted, then remove this cap (checked 2026-12-06).
+      // The upgrade itself is a runbook, not a merge: docs/runbook-n8n-3-upgrade.md.
+      description: "Keep n8n on the stable 3.x line, below the 3.5 pre-release channel",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/n8n-io/n8n"],
+      allowedVersions: "<3.5.0",
+    },
+    {
       // The CRDs lead and the stack follows, so the CRDs soak on the running
       // operator before the chart that needs them rolls. That is why this is
       // not a Renovate group: a group is one commit, and Flux would apply both

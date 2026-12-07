@@ -64,7 +64,7 @@ classical key can be copied now and read later, if a large enough quantum comput
 
 ## Revisit when
 
-Tracked as row 27 in [revisit-register.md](revisit-register.md).
+Tracked as row 28 in [revisit-register.md](revisit-register.md).
 
 - NIST, CISA, the IETF or a major library names RSA, P-256 or X25519 as practically broken, or sets a migration deadline that
   reaches homelab-class systems.

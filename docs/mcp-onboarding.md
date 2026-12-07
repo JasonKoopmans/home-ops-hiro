@@ -94,6 +94,18 @@ then `tools/list` returned 16 tools; a request without the key got `401`;
 (`Authorization: Bearer` or `X-API-Key`). `--stateful` means one child process
 per session and `replicas: 1` is a real constraint.
 
+**Live sessions are what fill this pod's memory.** Each session's child adds
+~26-30Mi on a ~68Mi baseline. supergateway 4.2.2 pings every session every 5 min
+and closes it after 30 min idle (`--sessionTimeout`, default), but a client that
+keeps answering the ping is never idle, so one that opens sessions and never sends
+`DELETE` holds them for good. On 2026-12-06 four, then six, such sessions stepped
+memory to 381Mi (Loki: ~144 answered ping POSTs per 3h) and the old 384Mi limit
+OOMKilled the container; the limit is now 768Mi (~25 sessions). `--stateful` stays:
+`mark_articles` confirmation tokens live in the child, so a
+stateless per-request child would lose them between the two calls. A cap on stream
+lifetime at Envoy would not help: the ping bytes count as activity, and the session
+survives a reconnect. The fix is the client that never closes its sessions.
+
 ### Check for an HTTP mode before assuming `stdio`
 
 "The README shows `docker run -i`" is not evidence that a server is stdio-only —
