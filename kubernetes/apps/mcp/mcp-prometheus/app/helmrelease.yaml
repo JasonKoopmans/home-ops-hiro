@@ -25,7 +25,7 @@ spec:
           app:
             image:
               repository: ghcr.io/pab1it0/prometheus-mcp-server
-              tag: 1.6.2
+              tag: 1.6.2@sha256:3c3921301229618d0b00a46a06e3b0c25745b31855f16919cf7b4fa040d47ec6
             env:
               # Points at Thanos Query, not at Prometheus itself. Thanos serves
               # the same Prometheus HTTP API but fronts the local TSDB *and* the

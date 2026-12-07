@@ -36,7 +36,7 @@ spec:
           copy-supergateway:
             image:
               repository: ghcr.io/supercorp-ai/supergateway
-              tag: 4.2.2
+              tag: 4.2.2@sha256:5fd78fb79ffce27812313e5da9b3b3d0bc034267e131961f1140f4a4e0179d3a
             command: ["sh", "-c"]
             args:
               - cp -R /usr/local/lib/node_modules/supergateway /sg/
@@ -54,7 +54,7 @@ spec:
           app:
             image:
               repository: ghcr.io/ni-c/freshrss-mcp
-              tag: 0.3.2
+              tag: 0.3.2@sha256:a142384190ee5bd38a59ca9d642ac2e424ec05b6ef6fed6c8daa62d4ac2619a3
             command: ["node", "/sg/supergateway/dist/index.js"]
             args:
               - --stdio
