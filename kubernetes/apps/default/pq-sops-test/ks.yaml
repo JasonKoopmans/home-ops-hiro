@@ -1,0 +1,36 @@
+---
+# TEMPORARY throwaway (added 2026-12-07, docs/revisit-register.md #29): proves that this
+# cluster's kustomize-controller decrypts a SOPS file encrypted to a post-quantum age
+# recipient ALONE. Remove the whole directory in its own PR once the result is recorded in
+# docs/crypto-posture.md.
+#
+# This is the one place a `decryption.secretRef` is set on an app Kustomization. It points at
+# a throwaway Secret that is created by hand in this namespace (never committed), so the test
+# never touches the controller-level `sops-age` Secret. A failed decrypt makes only this
+# Kustomization Ready=False; `cluster-apps` has `wait: false` and is unaffected.
+#
+# Create the Secret with a key NAME ending in `.agekey` (kustomize-controller ignores any other
+# name, and the error then reads like "no identity matched"):
+#   kubectl -n default create secret generic pq-sops-test-age --from-file=pq-test.agekey=<identity-file>
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: pq-sops-test
+spec:
+  decryption:
+    provider: sops
+    secretRef:
+      name: pq-sops-test-age
+  interval: 1h
+  path: ./kubernetes/apps/default/pq-sops-test/app
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: default
+  wait: false
