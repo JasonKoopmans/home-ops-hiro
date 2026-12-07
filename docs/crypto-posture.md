@@ -51,9 +51,11 @@ classical key can be copied now and read later, if a large enough quantum comput
    - The cluster's kustomize-controller is v1.10.2 (checked 2026-12-07); its changelog first mentions post-quantum age support in
      1.9.0 (2026-06-17), so the version is past that point. The changelog says support was added; it does not name the bundled SOPS
      version, so end-to-end decryption by Flux is inferred, not yet observed.
-   - **Not yet confirmed:** that the in-cluster age Secret holds a post-quantum identity, and that Flux decrypts a file encrypted
-     to a post-quantum recipient alone. Prove it on a throwaway, isolated Kustomization before any real secret depends on it: a
-     failed decrypt there fails only that Kustomization, not `cluster-apps`.
+   - **Not yet confirmed:** that Flux decrypts a file encrypted to a post-quantum recipient alone, and that the in-cluster age
+     Secret holds a post-quantum identity. The first is being tested by a throwaway Kustomization, `default/pq-sops-test`
+     (register row 29): one dummy Secret encrypted to a post-quantum recipient alone, decrypted with an identity held in a
+     hand-made Secret beside it, so the controller-level age Secret is never touched. A failed decrypt there fails only that
+     Kustomization, because `cluster-apps` has `wait: false`. **Result:** not yet recorded; write it here, then remove the app.
 4. **No Cilium transparent encryption for the post-quantum question.** Its WireGuard mode uses the same class of key exchange, so it
    would not answer the concern, and it costs CPU on the 2- and 3-CPU nodes, adds MTU overhead and would also wrap Longhorn replica
    traffic. For a single-owner LAN the better returns are Cilium network policy (limit what a compromised pod can reach) and TLS on

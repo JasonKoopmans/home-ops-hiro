@@ -33,3 +33,4 @@ resources:
   - ./gotenberg/ks.yaml
   - ./metube/ks.yaml
   - ./ollama/ks.yaml
+  - ./pq-sops-test/ks.yaml
