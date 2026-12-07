@@ -8,6 +8,10 @@
 # a throwaway Secret that is created by hand in this namespace (never committed), so the test
 # never touches the controller-level `sops-age` Secret. A failed decrypt makes only this
 # Kustomization Ready=False; `cluster-apps` has `wait: false` and is unaffected.
+#
+# Create the Secret with a key NAME ending in `.agekey` (kustomize-controller ignores any other
+# name, and the error then reads like "no identity matched"):
+#   kubectl -n default create secret generic pq-sops-test-age --from-file=pq-test.agekey=<identity-file>
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

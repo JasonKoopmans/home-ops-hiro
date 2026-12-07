@@ -55,7 +55,9 @@ classical key can be copied now and read later, if a large enough quantum comput
      Secret holds a post-quantum identity. The first is being tested by a throwaway Kustomization, `default/pq-sops-test`
      (register row 29): one dummy Secret encrypted to a post-quantum recipient alone, decrypted with an identity held in a
      hand-made Secret beside it, so the controller-level age Secret is never touched. A failed decrypt there fails only that
-     Kustomization, because `cluster-apps` has `wait: false`. **Result:** not yet recorded; write it here, then remove the app.
+     Kustomization, because `cluster-apps` has `wait: false`. A decrypt failure counts as the result only if the hand-made Secret's key name ends in `.agekey`
+     (the controller ignores other names, which looks the same as "no identity matched"). A failed Kustomization also raises
+     `FluxResourceNotReady` after about 30 minutes. **Result:** not yet recorded; write it here, then remove the app.
 4. **No Cilium transparent encryption for the post-quantum question.** Its WireGuard mode uses the same class of key exchange, so it
    would not answer the concern, and it costs CPU on the 2- and 3-CPU nodes, adds MTU overhead and would also wrap Longhorn replica
    traffic. For a single-owner LAN the better returns are Cilium network policy (limit what a compromised pod can reach) and TLS on
