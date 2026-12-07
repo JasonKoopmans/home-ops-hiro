@@ -48,9 +48,12 @@ classical key can be copied now and read later, if a large enough quantum comput
    - Verified 2026-12-06 with throwaway keys: the pinned tooling (sops 3.13.3 and age 1.4.0, `.mise.toml`) encrypts to and decrypts
      from a post-quantum recipient, handles a file with both a post-quantum and an X25519 recipient, and drops the X25519 one with
      `sops rotate --rm-age`. SOPS's own release notes do not mention post-quantum support; the evidence is the round trip.
-   - **Not yet confirmed:** the cluster's kustomize-controller version (its changelog first mentions post-quantum age support in
-     1.9.0, 2026-06-17) and whether the in-cluster age Secret holds a post-quantum identity. Do not commit a file that only a
-     post-quantum identity can decrypt until both are confirmed, or `cluster-apps` fails to decrypt it.
+   - The cluster's kustomize-controller is v1.10.2 (checked 2026-12-07); its changelog first mentions post-quantum age support in
+     1.9.0 (2026-06-17), so the version is past that point. The changelog says support was added; it does not name the bundled SOPS
+     version, so end-to-end decryption by Flux is inferred, not yet observed.
+   - **Not yet confirmed:** that the in-cluster age Secret holds a post-quantum identity, and that Flux decrypts a file encrypted
+     to a post-quantum recipient alone. Prove it on a throwaway, isolated Kustomization before any real secret depends on it: a
+     failed decrypt there fails only that Kustomization, not `cluster-apps`.
 4. **No Cilium transparent encryption for the post-quantum question.** Its WireGuard mode uses the same class of key exchange, so it
    would not answer the concern, and it costs CPU on the 2- and 3-CPU nodes, adds MTU overhead and would also wrap Longhorn replica
    traffic. For a single-owner LAN the better returns are Cilium network policy (limit what a compromised pod can reach) and TLS on
@@ -66,8 +69,9 @@ Tracked as row 27 in [revisit-register.md](revisit-register.md).
 - NIST, CISA, the IETF or a major library names RSA, P-256 or X25519 as practically broken, or sets a migration deadline that
   reaches homelab-class systems.
 - Let's Encrypt or cert-manager announces a change to default key types or to what is accepted.
-- The cluster's kustomize-controller is confirmed at 1.9.0 or later and its age Secret holds a post-quantum identity: then decide
-  whether newly written secrets use a hybrid recipient (the pinned tooling already supports one, checked 2026-12-06).
+- The cluster's age Secret holds a post-quantum identity and Flux has decrypted a test file encrypted to it alone: then decide
+  whether newly written secrets use a hybrid recipient (the pinned tooling and kustomize-controller v1.10.2 already support one,
+  checked 2026-12-07).
 - March 2027: the Chrome elliptic-curve change takes effect. Confirm the ingress certificate still validates in a current Chrome.
 - An untrusted device joins the LAN (decision 4).
 
