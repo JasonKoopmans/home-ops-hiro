@@ -174,8 +174,9 @@
       pinDigests: true,
     },
     {
-      // mcp-proxmox holds a full-privilege PVE token: its 48 tools include
-      // `delete_vm` and `execute_vm_command`, and the VMs it can reach include the
+      // mcp-proxmox holds a full-privilege PVE token: the server serves 53 of 65
+      // tools (MCP_TOOL_ALLOWLIST; `delete_vm` and `execute_vm_command` are off), but
+      // the token itself can do anything, and the VMs it can reach include the
       // five nodes of this cluster. As for Silo, no PR opens until the box is
       // ticked on the Dependency Dashboard, so nothing sits mergeable next to a
       // routine merge. Before merging a bump, check the image provenance as in
