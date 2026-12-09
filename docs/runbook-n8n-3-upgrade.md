@@ -1,8 +1,8 @@
-# Runbook: upgrading n8n from 2.50.7 to 3.4.4
+# Runbook: upgrading n8n from 2.50.7 to 3.4.5
 
-> **Status:** in progress. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7` (live) and the target `3.4.4`. Phase 1b (shrink the
-> database) is done and the Migration Report is triaged; the rehearsal and cutover are not run. The *Log* at the bottom says what has
-> happened; fill it in as you go and fix what turns out wrong.
+> **Status:** in progress. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7` (live). The target was `3.4.4` and is now `3.4.5`.
+> Phase 1b (shrink the database), the Migration Report triage and the offline rehearsal are done; the cutover is not run. The *Log* at
+> the bottom says what has happened; fill it in as you go and fix what turns out wrong.
 > Renovate PR #1019 is the 2.x ➔ 3.x bump. It floats (it pointed at `3.5.3` on 2026-12-06), so read the version in its title, not in this
 > doc, before merging.
 
@@ -12,7 +12,8 @@ Why this is a deliberate act and not a Saturday merge: every workflow and creden
 
 ## Target and why
 
-- **Target `3.4.4`** (2026-12-04), the newest release on n8n's stable channel. n8n's 3.0 breaking-changes page says *"n8n 3.0 is the
+- **Target `3.4.5`** (2026-12-07, not a GitHub pre-release, checked 2026-12-09). It adds two bug fixes and a report export to 3.4.4 and
+  turns on native expression evaluation, lazy isolate acquisition and the compile cache by default. n8n's 3.0 breaking-changes page says *"n8n 3.0 is the
   stable release from n8n 3.4.1, released on November 26, 2026. Earlier 3.x versions were beta releases."* (checked 2026-12-06).
 - **Not `3.5.x`.** n8n marks 3.5.0 to 3.5.3 as GitHub pre-releases (the "next" channel). Renovate does not see that flag, so
   `.renovaterc.json5` caps n8n below `3.5.0` until 3.5 is promoted. Remove the cap when it is (see *After the upgrade*).
@@ -46,11 +47,13 @@ Why this is a deliberate act and not a Saturday merge: every workflow and creden
    every HelmRelease with `upgrade.strategy: RemediateOnFailure` and `upgrade.remediation: {remediateLastFailure: true, retries: 2}`
    (`kubernetes/flux/cluster/ks.yaml`), and that patch is applied after the HelmRelease's own values, so it overrides the `retries: 3`
    in `n8n/app/helmrelease.yaml` and a value set there cannot turn rollback off (same trap as Longhorn and Silo, `.renovaterc.json5`).
-   If 3.4.4 migrates the file and then fails readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7 against a newer schema.
+   If 3.4.5 migrates the file and then fails readiness (or Helm times out mid-migration), Flux reinstalls 2.50.7 against a newer schema.
    Expect n8n 2.x to refuse to start on it (not verified). The fix is a per-release patch applied before the cutover (Phase 2, step 5);
    the manual suspend in *Cutover* step 5 stays as a second line. **`remediateLastFailure: false` alone does not do it**: the
    HelmRelease CRD says remediation "is performed between each attempt", so with `retries: 2` only the last failure would be spared.
-2. **The migration outruns Helm's wait.** Much less likely since the database went to 77 MB (*Phase 1b*), but not timed. A `timeout` above 10m also needs
+2. **The rollout outruns Helm's wait.** The migration is no longer the risk: in the rehearsal 3.4.5 was ready 17 seconds after start,
+   four migrations included (*Phase 3*). The image pull is: on 2026-12-09 a restart that moved to `hiro-cmp-05` spent 2m32s pulling the
+   2.50.7 image, against Helm's 5m default. `timeout: 10m` on the HelmRelease would give room (not applied). A `timeout` above 10m also needs
    `waitStrategy: {name: legacy}` ([instructions](../.github/copilot-instructions.md), *How Flux Works*). Set it from the rehearsal's
    measured time, not a guess.
 3. **Not enough disk.** SQLite migrations that rebuild a table can need roughly the database's size in free space, and the WAL grows too.
@@ -74,6 +77,12 @@ against the live instance, read-only.
 | `chat-hub-deprecated-v3` | One session (4 messages, last 2026-04-13) and one agent. The owner does not want it | None. `News Follow-up Chat` is a hosted Chat Trigger, not Chat Hub; check it in the rehearsal |
 | `workflow-import-url-removed-v3` | The owner does not use it | None |
 | `unverified-packages-v3` | `n8n-nodes-readwise` 0.1.0 (one author, only release 2025-06-23, not found on n8n's verified list) | Set `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` |
+
+**Rehearsal correction (2026-12-09).** The rule text and n8n's breaking-changes page say installed unverified packages stop loading.
+On `3.4.5` that did not happen: with `N8N_UNVERIFIED_PACKAGES_ENABLED` unset (default `false`), the already-installed Readwise node and
+credential type still loaded and ran. In the 3.4.5 code the setting was only seen gating install and update. So the line in the
+HelmRelease is probably not needed to keep the workflows running; it does still decide whether the package can be reinstalled or
+updated. It stays until the owner decides.
 
 **Why the community package stays.** It supplies two things: a Reader node, used only for its `list` operation by
 `Readwise Inbox Processing` and `Todoist Todos from Readwise Tag`, and the `readwiseApi` **credential type**. HTTP Request nodes in
@@ -244,27 +253,44 @@ Steps 1 to 4 are in `kubernetes/apps/default/n8n/` and `.renovaterc.json5` (one 
 
 ## Phase 3: rehearse on a copy
 
-Use the Docker recipe in [n8n](n8n.md) (*Testing a workflow offline*), with `ghcr.io/n8n-io/n8n:3.4.4` and **a copy of the real data
-directory** instead of `--tmpfs`. The copy holds credentials and execution text, so keep it on the laptop, outside the repo, and delete it
-afterwards.
+> **The copy must have no way out.** It holds your real workflows, credentials and encryption key, and n8n activates every published
+> workflow on start. With network access it would run the digests, the Todoist and Gmail flows and the Telegram alerts for real. Use a
+> Docker network created with `--internal` and prove it is closed before the first start: from a container on it, a TCP connect to
+> `1.1.1.1:443` and to a LAN address must fail, and `api.telegram.org` must not resolve.
 
-1. **Take the copy from a Longhorn backup, never from the live pod.** Restore the latest `n8n` backup to a new, throwaway Longhorn
-   volume, mount it in a throwaway pod (not the n8n pod), and copy the directory out with `kubectl cp` or `tar`. Do not run a backup
-   inside the live pod: the image has no `sqlite3` binary (checked 2026-12-06: only the Node `sqlite3` module that n8n bundles), and any
-   output written to the `n8n` PVC competes with the live database for 7.3G of free space, while output in `/tmp` lands on node
-   ephemeral storage that has no limit. Delete the restored volume afterwards. Do this **after Phase 1b**, so the copy is small
-   (a fraction of a GB) and the timing in step 2 is the one the real cutover will see; a pre-cleanup copy is about 7 GB, so check
-   Docker's disk first. Include `config` (the encryption key) and `binaryData`.
-2. Start 3.4.4 on the copy with the same env as the HelmRelease. **Time the start-to-ready.** That number sets the Helm `timeout` and
-   decides whether `waitStrategy: legacy` is needed (*What can go wrong*, 2).
-3. Read the startup log: the `binaryData` ➔ `storage` rename, migrations, any workflow that failed to activate (that is your removed-node
-   list, without the report).
-   Then check that the Readwise node and the `readwiseApi` credential load, and that the `News Follow-up Chat` page still answers.
-   One extra start **without** `N8N_UNVERIFIED_PACKAGES_ENABLED` shows whether the setting is really needed; if the package loads
-   anyway, drop the line from the HelmRelease.
-4. Open the editor through a browser and click through an expression-heavy workflow (QuickJS is the new default engine).
-5. Run the workflows that call `ollama`, `gotenberg` and the warehouse Postgres through the SSRF guard. In Docker the targets differ, so
-   this only proves the guard does not block the private ranges you use; the real test is *Verify*, step 6.
+1. **Copy from a Longhorn backup, never from the live pod.** Create a throwaway `Volume` in `storage` with `spec.fromBackup` set to the
+   backup's `status.url` and one replica, wait for `status.restoreRequired: false`, then a `PersistentVolume`, claim and busybox pod in
+   a throwaway namespace. Stream it straight into a Docker volume, so no credential file lands in a host folder:
+   `kubectl exec <pod> -- tar cf - -C /data . | docker run --rm -i --user 0 -v <volume>:/d --entrypoint sh <n8n image> -c 'tar xf - -C /d && chown -R 1000:1000 /d'`.
+   Delete the namespace, the `PersistentVolume` and the Longhorn volume afterwards.
+2. Start the target image on that volume with the HelmRelease's env, except `N8N_PORT=5678`, `N8N_PROTOCOL=http` and
+   `N8N_SECURE_COOKIE=false`, and `N8N_LOG_LEVEL=info` to see the migrations. Time it until `/healthz/readiness` answers.
+3. Compare counts before and after (workflows, active, credentials, executions), and read `workflow_publication_trigger_status` for
+   triggers that did not activate. A scheduled run that fails on DNS is the sign that triggers fire.
+4. Import a small probe workflow and run it with `n8n execute --id=...` (with the server running, give the CLI its own
+   `N8N_PORT` and `N8N_RUNNERS_BROKER_PORT`; `--rawOutput` prints nothing at `N8N_LOG_LEVEL=error`). A Code node, a few expressions, the
+   Readwise node and an HTTP Request using `readwiseApi` cover the task runner, the expression engine and the community package. A DNS
+   error from the last two means they loaded and reached the request.
+5. For the editor, publish the port through a forwarder: a second container on the default bridge, published to `127.0.0.1` only, then
+   connected to the internal network. Ports published directly on an internal network do not work.
+6. Remove the containers, volumes and network. The Docker volume holds the encryption key.
+
+**Result (2026-12-09 UTC, backup `backup-1912ceac9a0d4c94`, `3.4.5` on arm64; the cluster is amd64):**
+
+| Check | Result |
+|---|---|
+| Start to ready | 17 s, 4 migrations, no restart, about 470 MiB in use after one scheduled run |
+| Counts before and after | Same: 36 workflows, 11 active, 19 credentials, 2,309 executions |
+| `binaryData` ➔ `storage` | Renamed (12.5 MB) |
+| Triggers | 32 activated, no errors; the 10-minute puller fired and failed on DNS, which started the Error Workflow |
+| Code node and expressions | Correct, including luxon time zones and `$jmespath` |
+| Readwise node and `readwiseApi` | Loaded, with and without `N8N_UNVERIFIED_PACKAGES_ENABLED` |
+| Metrics | `n8n_workflow_info`, `n8n_active_workflow_info` and the per-workflow event counters present |
+| `News Follow-up Chat` | Unauthenticated page redirects to `/mcp-oauth/authorize`, the same as live 2.50.7 |
+| Log errors | Only failed lookups of `api.n8n.io` and telemetry, as expected offline |
+
+**Not covered:** any call that leaves the container (so credentials were not proved against their services), the SSRF guard on cluster
+addresses, the Content Security Policy behind the real proxy, and clicking through the editor.
 
 ## Phase 4: cutover
 
@@ -275,7 +301,7 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
    `kubectl -n default get hr n8n -o jsonpath='{.spec.upgrade.strategy}'` must show `"name":"RetryOnFailure"`. If it shows
    `RemediateOnFailure`, the patch from Phase 2 step 5 is not live: stop. Without it, a 3.x start that fails readiness gets 2.50.7 reinstalled over
    the migrated file before the manual `suspend` in step 5 can win the race.
-1. **Check #1019's title.** It must read `2.50.7 ➔ 3.4.4`. If it names another version, rebase it from the Dependency Dashboard (issue
+1. **Check #1019's title.** It must read `2.50.7 ➔ 3.4.5`. If it names another version, rebase it from the Dependency Dashboard (issue
    #1) after the cap in `.renovaterc.json5` is on `main`.
 2. **Fresh backup.** Trigger a Longhorn backup of the `n8n` volume and wait for `Completed`
    (`kubectl -n storage get backups.longhorn.io -l backup-volume=n8n`). The daily one is up to 24 hours old.
@@ -302,7 +328,7 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
 6. **Outbound calls to cluster addresses** (the SSRF guard): the Ollama call, Gotenberg, the Postgres warehouse writes, and the MCP
    servers. If a call is blocked, add the host to `N8N_SSRF_ALLOWED_HOSTNAMES` or its range to `N8N_SSRF_ALLOWED_IP_RANGES`, and keep
    `default` in `N8N_SSRF_BLOCKED_IP_RANGES`.
-7. **Claude's n8n MCP server** (`mcp/mcp-n8n`) lists and reads workflows against 3.4.4.
+7. **Claude's n8n MCP server** (`mcp/mcp-n8n`) lists and reads workflows against 3.4.5.
 8. Dependents that call n8n or are called by it: `default/gotenberg`, `default/ollama`, `default/pocket-bridge`,
    `default/hermes-ai-agent`, the calendar and warehouse flows ([lifeos-calendar](lifeos-calendar.md),
    [lifeos-warehouse](lifeos-warehouse.md)) and the queue puller ([event-gateway](event-gateway.md)). Their NetworkPolicies allow only
@@ -314,7 +340,7 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
   from `kubernetes/flux/cluster/ks.yaml` and revisit-register row 27 (move it to *Closed*), in their own PR, then check
   `kubectl get hr -A -o custom-columns=NAME:.metadata.name,STRATEGY:.spec.upgrade.strategy.name` shows `RemediateOnFailure` for
   `n8n` again. Put the cutover date in the *Log* so the 14 days can be counted.
-- **Docs.** Update the status line and the *n8n 2.x gotchas* in [n8n](n8n.md) (re-check each on 3.4.4: the CLI `execute` and
+- **Docs.** Update the status line and the *n8n 2.x gotchas* in [n8n](n8n.md) (re-check each on 3.4.5: the CLI `execute` and
   `publish:workflow` behaviour, the Code node `require`, the HTTP Request `sendBody` quirk), and change the offline recipe's tag.
 - **Renovate.** When 3.5 (or later) is promoted to stable (a GitHub release without the pre-release flag, and no `release-prerelease`
   marker in its body), remove the `< 3.5.0` cap so the line moves again. Keep `automerge: false` for n8n until you trust the cadence.
@@ -334,3 +360,5 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
 | 2026-12-06 | `Readwise Flows` disabled, execution history deleted, hour's wait, Longhorn backup `n8n-pre-vacuum-20261206-2046` (9.16 GB, Completed) | Done |
 | 2026-12-07 03:00 UTC | #1215 merged: vacuum on startup (evening of 2026-12-06 local) | `database.sqlite` 7.06 GB to 77 MB, PVC 7.2 GB to 237 MB; 11 active workflows unchanged; 0 restarts |
 | 2026-12-07 | Migration Report on 2.50.7, workflow findings fixed by the owner, instance rules triaged | 0 affected workflows; one setting needed (`N8N_UNVERIFIED_PACKAGES_ENABLED`) |
+| 2026-12-09 | Longhorn volume trimmed ([gotchas-storage](gotchas-storage.md)), then backup `backup-1912ceac9a0d4c94` | Volume 9.3 GB to 1.25 GB; backup 9.16 GB to 1.34 GB |
+| 2026-12-09 | Offline rehearsal on `3.4.5` (*Phase 3*) | Passed; editor click-through left to the owner |

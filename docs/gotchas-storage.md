@@ -33,6 +33,18 @@ number. The class table and the rules every PVC follows are in the Storage secti
   planned right-sizing never happened until the PVC was recreated at 15Gi on 2026-08-21. Manifest and live state had drifted;
   check the live volume.
 
+## Shrinking a volume after its files shrank (n8n, 2026-12-09)
+
+`database.sqlite` went from 7 GB to 77 MB and `actualSize` stayed near 9 GB. Three things, in the order they bite:
+
+- **Deleting a snapshot does not discard its blocks.** Longhorn merges them into the next one, so the size moves along the chain. A
+  snapshot taken after the cleanup grew from 14 MB to 9.1 GB when the older ones were deleted. All of them have to go; the one just
+  behind the volume head stays as a hidden "removed" snapshot, which trim can reach. S3 backups are not affected.
+- **A pod restart does not remount the filesystem.** Deleting the pod left the CSI staging mount in place (only
+  `NodeUnpublishVolume` and `NodePublishVolume`), and ext4 appears to skip block groups it already trimmed since mounting, so the next
+  trim freed about 90 MB. Scale the Deployment to zero, wait for the volume to read `detached`, scale back, then trim once.
+- Result: 9.3 GB to 1.25 GB, and the next backup 1.34 GB instead of 9.16 GB.
+
 ## Growing a volume is rejected against scheduled, not free, space
 
 Longhorn's expansion webhook compares `new size + StorageScheduled` with
