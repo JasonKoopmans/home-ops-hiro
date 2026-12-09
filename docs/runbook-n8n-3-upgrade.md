@@ -53,7 +53,7 @@ Why this is a deliberate act and not a Saturday merge: every workflow and creden
    HelmRelease CRD says remediation "is performed between each attempt", so with `retries: 2` only the last failure would be spared.
 2. **The rollout outruns Helm's wait.** The migration is no longer the risk: in the rehearsal 3.4.5 was ready 17 seconds after start,
    four migrations included (*Phase 3*). The image pull is: on 2026-12-09 a restart that moved to `hiro-cmp-05` spent 2m32s pulling the
-   2.50.7 image, against Helm's 5m default. `timeout: 10m` on the HelmRelease would give room (not applied). A `timeout` above 10m also needs
+   2.50.7 image, against Helm's 5m default. `timeout: 10m` on the HelmRelease gives room (set in the cutover prep PR). A `timeout` above 10m also needs
    `waitStrategy: {name: legacy}` ([instructions](../.github/copilot-instructions.md), *How Flux Works*). Set it from the rehearsal's
    measured time, not a guess.
 3. **Not enough disk.** SQLite migrations that rebuild a table can need roughly the database's size in free space, and the WAL grows too.
@@ -76,13 +76,15 @@ against the live instance, read-only.
 | `storage-path-rename-v3` | `~/.n8n/binaryData` holds only temporary files of the retired `Readwise Flows`; `~/.n8n/storage` does not exist | None; the rehearsal confirms the rename |
 | `chat-hub-deprecated-v3` | One session (4 messages, last 2026-04-13) and one agent. The owner does not want it | None. `News Follow-up Chat` is a hosted Chat Trigger, not Chat Hub; check it in the rehearsal |
 | `workflow-import-url-removed-v3` | The owner does not use it | None |
-| `unverified-packages-v3` | `n8n-nodes-readwise` 0.1.0 (one author, only release 2025-06-23, not found on n8n's verified list) | Set `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` |
+| `unverified-packages-v3` | `n8n-nodes-readwise` 0.1.0 (one author, only release 2025-06-23, not found on n8n's verified list) | None: the setting was dropped (see *Rehearsal correction*) |
 
 **Rehearsal correction (2026-12-09).** The rule text and n8n's breaking-changes page say installed unverified packages stop loading.
 On `3.4.5` that did not happen: with `N8N_UNVERIFIED_PACKAGES_ENABLED` unset (default `false`), the already-installed Readwise node and
 credential type still loaded and ran. In the 3.4.5 code the setting was only seen gating install and update. So the line in the
 HelmRelease is probably not needed to keep the workflows running; it does still decide whether the package can be reinstalled or
-updated. It stays until the owner decides.
+updated. **Decision (owner, 2026-12-09): leave it off.** #1221 added it; the cutover prep PR removed it again, so 3.4.5 starts
+with the default. If the Readwise node or credential type fails to load after the cutover, set it back to `"true"` (that is the
+fix) and check the log for the package.
 
 **Why the community package stays.** It supplies two things: a Reader node, used only for its `list` operation by
 `Readwise Inbox Processing` and `Todoist Todos from Readwise Tag`, and the `readwiseApi` **credential type**. HTTP Request nodes in
@@ -234,8 +236,8 @@ These are safe on 2.x (the variables are read now or ignored), so each can merge
 Steps 1 to 4 are in `kubernetes/apps/default/n8n/` and `.renovaterc.json5` (one PR); step 5 is in `kubernetes/flux/` (its own PR).
 
 1. **PVC growth: not needed.** *Phase 1b* shrank the database well below the free space, so `pvc.yaml` is unchanged.
-2. **Pin only the default that matters here:** `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"`. On 2.50.7 it is already the default, so it
-   changes nothing until 3.x. The task timeout and the Compression limits are left at the 3.x defaults (*Migration Report triage*).
+2. **Pin nothing.** The task timeout, the Compression limits and `N8N_UNVERIFIED_PACKAGES_ENABLED` are left at the 3.x defaults
+   (*Migration Report triage*; the package setting was added in #1221 and removed again before the cutover).
 3. **Shrinking the database** is Phase 1b, ahead of this phase.
 4. **Renovate guard.** Add an n8n `automerge: false` rule to `.renovaterc.json5` (as for Longhorn, Silo and Cilium minors), with a
    comment: n8n's migrations and re-encryption are one-way, so no unattended Saturday merge. Without it, 3.x minors and patches
