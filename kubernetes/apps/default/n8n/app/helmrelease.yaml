@@ -6,6 +6,10 @@ metadata:
   name: &app n8n
 spec:
   interval: 1h
+  # Default is 5m. A restart that lands on a node without the image spent 2m32s on the
+  # pull alone (checked 2026-12-09, hiro-cmp-05), before the volume attach and boot.
+  # Stays under 10m, so no waitStrategy is needed.
+  timeout: 10m
   chartRef:
     kind: OCIRepository
     name: n8n
@@ -42,12 +46,6 @@ spec:
               # without a budget longer than the slowest vacuum. Cost follows live data,
               # not file size: keep history small. Design: docs/runbook-n8n-3-upgrade.md.
               DB_SQLITE_VACUUM_ON_STARTUP: "true"
-              # n8n 3.0 changes this default to false, and installed unverified community
-              # nodes then stop loading. n8n-nodes-readwise needs it: it supplies a Reader
-              # node and also the readwiseApi credential type that the HTTP Request nodes
-              # of four active workflows authenticate with (checked 2026-12-07). Drop this
-              # only after those workflows use a built-in credential type instead.
-              N8N_UNVERIFIED_PACKAGES_ENABLED: "true"
               GENERIC_TIMEZONE: ${TIMEZONE}
               N8N_METRICS: "true"
               # N8N_METRICS alone only serves the endpoint with process/default
