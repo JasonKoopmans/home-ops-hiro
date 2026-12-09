@@ -1,7 +1,8 @@
 # Runbook: upgrading n8n from 2.50.7 to 3.4.4
 
-> **Status:** in progress. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7` (live) and the target `3.4.4`. Nothing below has been
-> run except the read-only checks marked *(checked 2026-12-06)*; fill in the *Log* at the bottom as you go and fix what turns out wrong.
+> **Status:** in progress. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7` (live) and the target `3.4.4`. Phase 1b (shrink the
+> database) is done and the Migration Report is triaged; the rehearsal and cutover are not run. The *Log* at the bottom says what has
+> happened; fill it in as you go and fix what turns out wrong.
 > Renovate PR #1019 is the 2.x ➔ 3.x bump. It floats (it pointed at `3.5.3` on 2026-12-06), so read the version in its title, not in this
 > doc, before merging.
 
@@ -49,16 +50,37 @@ Why this is a deliberate act and not a Saturday merge: every workflow and creden
    Expect n8n 2.x to refuse to start on it (not verified). The fix is a per-release patch applied before the cutover (Phase 2, step 5);
    the manual suspend in *Cutover* step 5 stays as a second line. **`remediateLastFailure: false` alone does not do it**: the
    HelmRelease CRD says remediation "is performed between each attempt", so with `retries: 2` only the last failure would be spared.
-2. **The migration outruns Helm's wait.** A 6.6 GB SQLite file may take minutes. A `timeout` above 10m also needs
+2. **The migration outruns Helm's wait.** Much less likely since the database went to 77 MB (*Phase 1b*), but not timed. A `timeout` above 10m also needs
    `waitStrategy: {name: legacy}` ([instructions](../.github/copilot-instructions.md), *How Flux Works*). Set it from the rehearsal's
    measured time, not a guess.
 3. **Not enough disk.** SQLite migrations that rebuild a table can need roughly the database's size in free space, and the WAL grows too.
-   7.3G free against a 6.6 GB file is too tight. Grow the PVC before the cutover.
+   This was a real risk with a 7 GB file and 7.3G free. After *Phase 1b* the PVC holds 237 MB, so it no longer is.
 4. **Removed nodes fail at run time and stop activating.** A published workflow that uses one never starts its triggers. The Migration
    Report finds them, and **it only exists on 2.x**: from 3.5.0 a 3.x instance does not show it. Run it before the merge, not after.
 5. **Quiet behaviour changes** (no error at upgrade): the Code node task timeout drops from 300s to 60s; the Compression node limits
    fall (2 GiB to 256 MiB, 5000 to 1000 entries); the larger SSRF block list; a Content Security Policy is enforced by default; the
    community node above may not load. Each has a step below.
+
+## Migration Report triage (2026-12-07)
+
+Run on 2.50.7 after the owner fixed the workflow findings: 30 workflows, **0 affected**, six instance-level rules. Each was checked
+against the live instance, read-only.
+
+| Rule | Evidence here | Action |
+|---|---|---|
+| `compression-node-limits-v3` | No workflow has a Compression node | None |
+| `task-runner-task-timeout-v3` | In a sample of recent retained runs (not every Code-node workflow), the slowest Code node took 158 ms. The longest retained run was 71 s, in a workflow with no Code node | None; do not pin the timeout |
+| `storage-path-rename-v3` | `~/.n8n/binaryData` holds only temporary files of the retired `Readwise Flows`; `~/.n8n/storage` does not exist | None; the rehearsal confirms the rename |
+| `chat-hub-deprecated-v3` | One session (4 messages, last 2026-04-13) and one agent. The owner does not want it | None. `News Follow-up Chat` is a hosted Chat Trigger, not Chat Hub; check it in the rehearsal |
+| `workflow-import-url-removed-v3` | The owner does not use it | None |
+| `unverified-packages-v3` | `n8n-nodes-readwise` 0.1.0 (one author, only release 2025-06-23, not found on n8n's verified list) | Set `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` |
+
+**Why the community package stays.** It supplies two things: a Reader node, used only for its `list` operation by
+`Readwise Inbox Processing` and `Todoist Todos from Readwise Tag`, and the `readwiseApi` **credential type**. HTTP Request nodes in
+those two and in the `Sports` and `Tech News` digests authenticate with that type, so if the package stops loading, four active
+workflows are expected to break, not two. Replacing it means a Header Auth credential (the owner types the token), repointing those
+HTTP nodes and replacing the two list nodes. That is an optional cleanup after the upgrade, not a blocker; the owner chose to keep the
+package (2026-12-07).
 
 ## Memory limit: does it need to grow?
 
@@ -91,8 +113,8 @@ after the upgrade as well.
 4. **Export workflows and credentials to a place outside Git** (an export carries credential ids; the repo is public and holds no app
    state, see *What NOT to Do* in the instructions). Credentials stay encrypted with the instance key in `~/.n8n/config`, so keep that file
    with the export.
-5. **Read the Readwise community node's status.** If `n8n-nodes-readwise` is not on n8n's verified list, plan to set
-   `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` (Phase 2), or replace the node.
+5. **Read the Readwise community node's status.** Done: see *Migration Report triage*. The package stays, with
+   `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` (Phase 2).
 6. **Check for a proxy that touches the UI.** 3.x enforces a Content Security Policy that blocks scripts a proxy or CDN injects. n8n is
    served through Cloudflare, so make sure Rocket Loader and similar script injection are off for the n8n hostnames, and that no extra
    `Content-Security-Policy` header is added in front. If the editor misbehaves after the upgrade, `N8N_CONTENT_SECURITY_POLICY: "{}"`
@@ -113,7 +135,7 @@ needed to make room for it.
    execution history and deactivate it (suspend, then archive or delete once nothing needs it). Nothing else in the instance is near the
    problem. Two knock-on effects:
    - The community node `n8n-nodes-readwise` is **still used** by `Readwise Inbox Processing` and `Todoist Todos from Readwise Tag`
-     (both active, checked 2026-12-06), so Phase 1 step 5 still applies. Decide whether those two stay too.
+     (both active, checked 2026-12-06), and it also supplies the credential type the two digests use (*Migration Report triage*).
    - `Readwise Flows` is the workflow with the Ollama Text Classifier, so [n8n](n8n.md)'s *Calling local Ollama* section and the `ollama`
      NetworkPolicy allowance lose their only known caller. The `Sports` and `Tech News` digests call Anthropic, not Ollama. Re-check
      before removing anything in `default/ollama`.
@@ -166,7 +188,7 @@ What has to go with it, or it does harm:
   free ephemeral storage before the first run, and do not merge the switch until step 3 is done.
 - **A limit on the damage.** If a workflow starts storing huge payloads again, the next restart would spend minutes vacuuming, and
   nothing bounds it (there is no probe), so the early warning has to come from the volume: the stock `KubePersistentVolumeFillingUp` rules
-  (`kubernetes-storage` group, present in Prometheus on 2026-12-06) fire only when the PVC is nearly full, and `n8n` is at 48%.
+  (`kubernetes-storage` group, present in Prometheus on 2026-12-06) fire only when the PVC is nearly full, far past that point.
   Add an n8n-specific rule on `kubelet_volume_stats_used_bytes{persistentvolumeclaim="n8n"}` (for example above 5 GB, `severity:
   warning`) in a follow-up change, through the promtool route in `kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md`.
 - **Keep the pruning settings** (`EXECUTIONS_DATA_MAX_AGE: 336`, `EXECUTIONS_DATA_PRUNE_MAX_COUNT: 10000`), and for any workflow that
@@ -202,12 +224,9 @@ checking it:
 These are safe on 2.x (the variables are read now or ignored), so each can merge ahead of the upgrade and soak. No image bump.
 Steps 1 to 4 are in `kubernetes/apps/default/n8n/` and `.renovaterc.json5` (one PR); step 5 is in `kubernetes/flux/` (its own PR).
 
-1. **Grow the PVC** from 15Gi to 30Gi in `pvc.yaml`, unless Phase 1b step 5 shrank the database well below the free space. Read *Growing a PVC* in [gotchas-flux-helm](gotchas-flux-helm.md) and *Growing a volume is rejected
-   against scheduled, not free, space* in [gotchas-storage](gotchas-storage.md) first. Growing is online and one-way.
-2. **Pin the defaults that change**, with a comment saying why:
-   - `N8N_RUNNERS_TASK_TIMEOUT` to the value you want (the 2.x value is `300`; 3.x defaults to `60`).
-   - `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"` only if step 5 above says the Readwise node needs it.
-   - Compression limits only if a workflow decompresses large archives (none known).
+1. **PVC growth: not needed.** *Phase 1b* shrank the database well below the free space, so `pvc.yaml` is unchanged.
+2. **Pin only the default that matters here:** `N8N_UNVERIFIED_PACKAGES_ENABLED: "true"`. On 2.50.7 it is already the default, so it
+   changes nothing until 3.x. The task timeout and the Compression limits are left at the 3.x defaults (*Migration Report triage*).
 3. **Shrinking the database** is Phase 1b, ahead of this phase.
 4. **Renovate guard.** Add an n8n `automerge: false` rule to `.renovaterc.json5` (as for Longhorn, Silo and Cilium minors), with a
    comment: n8n's migrations and re-encryption are one-way, so no unattended Saturday merge. Without it, 3.x minors and patches
@@ -240,6 +259,9 @@ afterwards.
    decides whether `waitStrategy: legacy` is needed (*What can go wrong*, 2).
 3. Read the startup log: the `binaryData` ➔ `storage` rename, migrations, any workflow that failed to activate (that is your removed-node
    list, without the report).
+   Then check that the Readwise node and the `readwiseApi` credential load, and that the `News Follow-up Chat` page still answers.
+   One extra start **without** `N8N_UNVERIFIED_PACKAGES_ENABLED` shows whether the setting is really needed; if the package loads
+   anyway, drop the line from the HelmRelease.
 4. Open the editor through a browser and click through an expression-heavy workflow (QuickJS is the new default engine).
 5. Run the workflows that call `ollama`, `gotenberg` and the warehouse Postgres through the SSRF guard. In Docker the targets differ, so
    this only proves the guard does not block the private ranges you use; the real test is *Verify*, step 6.
@@ -275,7 +297,8 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
    `PrometheusRule-n8n` series are not empty ([n8n](n8n.md), the Error Workflow section; the `N8N_METRICS_*` variables are not covered by
    the 3.0 breaking-changes page, so this is a real check).
 4. One production webhook (through `workflow-hook`), one scheduled run, and the Error Workflow (force a failure).
-5. The Readwise node still loads.
+5. The Readwise node still loads, and one HTTP Request that uses the `readwiseApi` credential succeeds (a digest's `Save To Reader`).
+   Open the `News Follow-up Chat` page and send one message.
 6. **Outbound calls to cluster addresses** (the SSRF guard): the Ollama call, Gotenberg, the Postgres warehouse writes, and the MCP
    servers. If a call is blocked, add the host to `N8N_SSRF_ALLOWED_HOSTNAMES` or its range to `N8N_SSRF_ALLOWED_IP_RANGES`, and keep
    `default` in `N8N_SSRF_BLOCKED_IP_RANGES`.
@@ -299,7 +322,9 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
   separate change and check one production webhook; not a 3.0 break.
 - **Task runner mode.** 2.x already warns that the internal runner mode (`N8N_RUNNERS_MODE`) is deprecated. Not a 3.0 break; read
   n8n's task-runner page before a later 3.x removes it.
-- **Chat Hub** is off by default in 3.x and removed in 4.0. Nothing here uses it.
+- **Chat Hub** is off by default in 3.x and removed in 4.0. The owner does not want it (*Migration Report triage*).
+- **Readwise package (optional).** Replacing `n8n-nodes-readwise` with HTTP Request nodes and a Header Auth credential would let
+  `N8N_UNVERIFIED_PACKAGES_ENABLED` go back to the default.
 - Move this doc's status to **historical** and fill in the log.
 
 ## Log
@@ -308,3 +333,4 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
 |---|---|---|
 | 2026-12-06 | `Readwise Flows` disabled, execution history deleted, hour's wait, Longhorn backup `n8n-pre-vacuum-20261206-2046` (9.16 GB, Completed) | Done |
 | 2026-12-07 03:00 UTC | #1215 merged: vacuum on startup (evening of 2026-12-06 local) | `database.sqlite` 7.06 GB to 77 MB, PVC 7.2 GB to 237 MB; 11 active workflows unchanged; 0 restarts |
+| 2026-12-07 | Migration Report on 2.50.7, workflow findings fixed by the owner, instance rules triaged | 0 affected workflows; one setting needed (`N8N_UNVERIFIED_PACKAGES_ENABLED`) |
