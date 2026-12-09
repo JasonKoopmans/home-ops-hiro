@@ -1,8 +1,8 @@
 # Runbook: upgrading n8n from 2.50.7 to 3.4.5
 
-> **Status:** in progress. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7` (live). The target was `3.4.4` and is now `3.4.5`.
-> Phase 1b (shrink the database), the Migration Report triage and the offline rehearsal are done; the cutover is not run. The *Log* at
-> the bottom says what has happened; fill it in as you go and fix what turns out wrong.
+> **Status:** cut over 2026-12-09 (04:27 UTC); soaking. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7`; the target was `3.4.4`
+> and became `3.4.5`. Remaining: the 14-day soak, then remove the rollback patch (*After the upgrade*). The *Log* at the bottom says what
+> has happened; fill it in as you go and fix what turns out wrong.
 > Renovate PR #1019 is the 2.x ➔ 3.x bump. It floats (it pointed at `3.5.3` on 2026-12-06), so read the version in its title, not in this
 > doc, before merging.
 
@@ -317,6 +317,12 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
       so read it before the day), and set the image back to `2.50.7` in Git.
    3. Resume the HelmRelease only once Git and the volume agree.
 
+**Result (2026-12-09 UTC).** #1019 merged 04:27:30. Flux applied it within a minute; the pod pulled the image in 1m18s (the
+10m timeout from #1223 was not needed) and n8n answered `/healthz` at 04:30:53, so the outage was about 2.5 minutes. No rollback and no
+restore. Counts, triggers and metrics matched the rehearsal. **Do not run the `n8n` CLI inside the live pod:** an
+`n8n export:credentials` there hung for over three minutes (probably a second n8n process starting up against the live file with
+`DB_SQLITE_VACUUM_ON_STARTUP`; not confirmed) and had to be killed. Run CLI checks on a copy (*Phase 3*).
+
 ## Verify
 
 1. Pod Ready, no restarts; the log shows the storage rename once and no activation errors.
@@ -364,3 +370,5 @@ Longhorn maintenance window. Have `kubectl` working and `task cluster:health` gr
 | 2026-12-07 | Migration Report on 2.50.7, workflow findings fixed by the owner, instance rules triaged | 0 affected workflows; one setting needed (`N8N_UNVERIFIED_PACKAGES_ENABLED`) |
 | 2026-12-09 | Longhorn volume trimmed ([gotchas-storage](gotchas-storage.md)), then backup `backup-1912ceac9a0d4c94` | Volume 9.3 GB to 1.25 GB; backup 9.16 GB to 1.34 GB |
 | 2026-12-09 | Offline rehearsal on `3.4.5` (*Phase 3*) | Passed; editor click-through left to the owner |
+| 2026-12-09 04:27 UTC | Prep #1223 merged (package setting dropped, 10m timeout, no Renovate automerge); backup `n8n-pre-cutover-20261209` (1.35 GB, Completed); #1019 merged at 04:27:30 | 3.4.5 live at 04:30:53, 0 restarts, 36 workflows / 11 active / 19 credentials unchanged, 32 triggers activated, Health inbox puller succeeded at 04:34:33 |
+| 2026-12-09 | **Cutover date for the 14-day rule: remove the rollback patch on or after 2026-12-23** | Pending |
