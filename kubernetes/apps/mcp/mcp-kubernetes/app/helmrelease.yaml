@@ -32,7 +32,7 @@ spec:
           app:
             image:
               repository: flux159/mcp-server-kubernetes
-              tag: v4.2.4@sha256:e1a1d2b85801b3fdfc3d19c80973cab5683fcae3484e7c60c5568ceb0e3b5c97
+              tag: v4.2.5@sha256:8eefbd8973f6ac122c84798e9376bf4577f15f28923155a1b869fff34f1e18ae
             env:
               # Upstream labels the HTTP transports "unsafe" because the server
               # ships no authn. Internal-only and unauthenticated is the phase-1
