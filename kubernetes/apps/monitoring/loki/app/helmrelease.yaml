@@ -196,11 +196,41 @@ spec:
       enabled: true
       replicas: 1
       allocatedCPU: 100m
+      # 14d peak 12Mi (checked 2026-12-12). The chart's default allocatedMemory is
+      # 1024, so memcached could grow past any sane limit once filled; cap it at
+      # 256 and the pod at 512Mi.
+      allocatedMemory: 256
       resources:
         requests:
           cpu: 100m
+          memory: 64Mi
         limits:
           cpu: 500m
+          memory: 512Mi
+
+    # Sidecars and the nginx gateway, sized from 14d peaks (checked 2026-12-12):
+    # loki-sc-rules 72Mi, memcached exporter 19Mi, gateway nginx 12Mi. Limit ~2x.
+    sidecar:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 192Mi
+    memcachedExporter:
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+        limits:
+          memory: 64Mi
+    gateway:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 64Mi
 
     # Top-level in chart 7.x and ON by default. This used to sit under
     # `monitoring.lokiCanary`, a key the chart no longer has; Helm ignored it

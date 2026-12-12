@@ -48,6 +48,15 @@ spec:
           memory: 128Mi
         limits:
           memory: 512Mi
+    # The chart's default sets a request only (10m / 50Mi). 14d peak 47Mi
+    # (checked 2026-12-12); limit ~2x and above the request.
+    configReloader:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 50Mi
+        limits:
+          memory: 128Mi
     controller:
       type: daemonset
       tolerations:

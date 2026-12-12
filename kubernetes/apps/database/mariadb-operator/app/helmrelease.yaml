@@ -30,3 +30,26 @@ spec:
   values:
     metrics:
       enabled: false
+    # UNMEASURED: the operator is scaled to 0 (checked 2026-12-12), so there is no
+    # data. Informed guesses; size from max_over_time(container_memory_working_set_bytes)
+    # once it runs again.
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+    webhook:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+    certController:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi

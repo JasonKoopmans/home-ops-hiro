@@ -12,14 +12,19 @@ spec:
     controllers:
       test:
         strategy: Recreate
-        annotations:
-          ignore-check.kube-linter.io/unset-memory-requirements: "committed scratch/smoke-test app, not production (see AGENTS.md); tracked in security/kubescape-exceptions.json"
         containers:
           app:
             image:
               repository: alpine
               tag: latest
             command: ["/bin/sh", "-c", "while true; do echo $(date) > /data/file.txt; sleep 60; done"]
+            # 14d peak 2Mi (checked 2026-12-12); limit is a floor, not 2x.
+            resources:
+              requests:
+                cpu: 5m
+                memory: 8Mi
+              limits:
+                memory: 64Mi
 
     persistence:
       data:

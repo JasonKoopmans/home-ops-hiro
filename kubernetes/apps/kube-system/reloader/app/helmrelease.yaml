@@ -12,6 +12,14 @@ spec:
     fullnameOverride: reloader
     reloader:
       readOnlyRootFileSystem: true
+      deployment:
+        # 14d peak 125Mi (checked 2026-12-12); limit ~2x.
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
       podMonitor:
         enabled: true
         namespace: "{{ .Release.Namespace }}"
