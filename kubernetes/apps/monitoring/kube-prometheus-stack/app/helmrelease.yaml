@@ -32,6 +32,13 @@ spec:
       retries: 3
   values:
     prometheusOperator:
+      # 14d peak 52Mi (checked 2026-12-12); limit ~2x.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
       admissionWebhooks:
         # Covers both the admission-create and admission-patch hook Jobs —
         # kube-webhook-certgen, one-shot per install/upgrade.
@@ -478,9 +485,25 @@ spec:
       # Kept as a secondary datasource for debugging sidecar/upload issues directly
       # against local Prometheus, bypassing Thanos Query's fan-out.
       sidecar:
+        # Both sidecars (dashboards, datasources) share this block. 14d peaks 90Mi
+        # and 81Mi (checked 2026-12-12); limit ~2x.
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 192Mi
         datasources:
           name: "Prometheus Local"
           isDefaultDatasource: false
+      # One-shot chown at pod start; too short to measure, so the limit is judgment.
+      initChownData:
+        resources:
+          requests:
+            cpu: 5m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
       additionalDataSources:
         - name: Thanos
           type: prometheus

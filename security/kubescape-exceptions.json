@@ -28,22 +28,9 @@
     ]
   },
   {
-    "name": "C-0271-scratch-test-workloads",
-    "reviewBy": "2026-11-01",
-    "reason": "Committed scratch/smoke-test workloads (AGENTS.md: default/test is explicitly not a pattern to extend or replicate). Not production, low priority.",
-    "policyType": "postureExceptionPolicy",
-    "actions": ["alertOnly"],
-    "resources": [
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "test", "namespace": "default" } }
-    ],
-    "posturePolicies": [
-      { "controlID": "C-0271" }
-    ]
-  },
-  {
     "name": "C-0271-cni-dataplane-daemons",
-    "reviewBy": "2026-11-01",
-    "reason": "Deferred: Cilium CNI/dataplane and multus install DaemonSets. Upstream-chart-owned, node-critical hot path; sizing needs vendor guidance plus measured data before overriding, not yet done.",
+    "reviewBy": "2027-03-01",
+    "reason": "Deferred: Cilium CNI/dataplane and multus install DaemonSets. Upstream-chart-owned, node-critical hot path; sizing needs vendor guidance before overriding. Measured 14d peaks (checked 2026-12-12): cilium-agent 502Mi, cilium-operator 219Mi, cilium-envoy 95Mi, multus 87Mi. A limit on the agent that is too tight OOM-kills the CNI and drops pod networking on that node, so this is a deliberate, node-at-a-time change, not a drive-by.",
     "policyType": "postureExceptionPolicy",
     "actions": ["alertOnly"],
     "resources": [
@@ -58,8 +45,8 @@
   },
   {
     "name": "C-0271-longhorn-and-spegel",
-    "reviewBy": "2026-11-01",
-    "reason": "Deferred: Longhorn storage daemons/one-shot upgrade-uninstall Jobs and spegel image-mirror cleanup. Upstream-owned; the upgrade/uninstall Jobs run too briefly for cadvisor to ever sample, so limits here are judgment, not measurement -- needs a deliberate pass, not a default.",
+    "reviewBy": "2027-03-01",
+    "reason": "Deferred: Longhorn storage daemons/one-shot upgrade-uninstall Jobs and spegel image-mirror cleanup. Upstream-owned; the upgrade/uninstall Jobs run too briefly for cadvisor to ever sample, so limits here are judgment, not measurement -- needs a deliberate pass, not a default. Checked 2026-12-12: the longhorn chart (1.13.0) has no `resources` value for longhornUI, longhornDriver, the hook Jobs or the manager pre-pull sidecar, and spegel (0.8.3) has none for its cleanup hook, so they cannot be bounded from values; it would take a Flux postRenderer patch.",
     "policyType": "postureExceptionPolicy",
     "actions": ["alertOnly"],
     "resources": [
@@ -71,31 +58,6 @@
       { "designatorType": "Attributes", "attributes": { "kind": "Job", "name": "longhorn-uninstall", "namespace": "storage" } },
       { "designatorType": "Attributes", "attributes": { "kind": "DaemonSet", "name": "spegel-cleanup", "namespace": "kube-system" } },
       { "designatorType": "Attributes", "attributes": { "kind": "Pod", "name": "spegel-cleanup-wait", "namespace": "kube-system" } }
-    ],
-    "posturePolicies": [
-      { "controlID": "C-0271" }
-    ]
-  },
-  {
-    "name": "C-0271-monitoring-stack-sidecars",
-    "reviewBy": "2026-11-01",
-    "reason": "Deferred: kube-prometheus-stack/grafana/loki/alloy sidecars and operators, k8s-gateway, reloader, mariadb-operator. Upstream-chart-owned; needs the same measured-peak treatment as thanos/homepage (PR #401) before setting real limits.",
-    "policyType": "postureExceptionPolicy",
-    "actions": ["alertOnly"],
-    "resources": [
-      { "designatorType": "Attributes", "attributes": { "kind": "DaemonSet", "name": "alloy", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "kube-prometheus-stack-grafana", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "kube-prometheus-stack-operator", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "DaemonSet", "name": "loki-canary", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "loki-gateway", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "StatefulSet", "name": "loki-chunks-cache", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "StatefulSet", "name": "loki-results-cache", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "StatefulSet", "name": "loki", "namespace": "monitoring" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "k8s-gateway" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "reloader", "namespace": "kube-system" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "mariadb-operator" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "mariadb-operator-cert-controller" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "mariadb-operator-webhook" } }
     ],
     "posturePolicies": [
       { "controlID": "C-0271" }
