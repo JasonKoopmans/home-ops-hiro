@@ -60,7 +60,7 @@ spec:
           app:
             image:
               repository: grafana/mcp-grafana
-              tag: 2.5.0
+              tag: 2.5.0@sha256:fcdba8b0cbab05b26699f4d22747d44616da3e5258fb4d8a47342d73fdd95ebd
             # The image's ENTRYPOINT hardcodes `--transport sse --address
             # 0.0.0.0:8000` (see upstream Dockerfile) with no CMD, so `args:`
             # alone would just append to that fixed list rather than replace
