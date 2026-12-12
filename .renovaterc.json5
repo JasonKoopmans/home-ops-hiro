@@ -151,6 +151,24 @@
       automergeType: "pr",
     },
     {
+      // Opt-in allowlist, not a blanket rule: these images track a floating
+      // `latest` tag pinned by digest, so every update is a `digest` update, which
+      // no minor/patch rule matches. Add a package here only if an unattended
+      // bump is acceptable: a digest has no release date, so the cooldown does not
+      // apply and the PR merges as soon as Flux Local Success passes (and Flux
+      // Local never runs the image). Both are low-stakes apps (checked 2026-12-12:
+      // audacity and metube, namespace default, no credentials).
+      description: "Auto-merge digest updates for opted-in images only",
+      matchDatasources: ["docker"],
+      matchUpdateTypes: ["digest"],
+      matchPackageNames: [
+        "lscr.io/linuxserver/audacity",
+        "ghcr.io/alexta69/metube",
+      ],
+      automerge: true,
+      automergeType: "pr",
+    },
+    {
       // Placed after the global minor/patch automerge above so it wins. Every image
       // under kubernetes/apps/mcp/ is a third-party MCP server that holds a
       // credential (a PVE API token, a kube ServiceAccount, an n8n or Grafana key,
