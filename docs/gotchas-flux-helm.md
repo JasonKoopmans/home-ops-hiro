@@ -49,7 +49,7 @@ To override remediation for one app, add a second scoped patch in `cluster-apps`
   Flux records a failure and stops retrying, so a plain `flux reconcile` does nothing. Unstick with
   `flux -n <ns> reconcile hr <name> --reset --force`. `retries: 2` (#468) keeps automatic recovery without any rollback.
 - **No `kubernetes/flux/` edit needed:** `spec.upgrade.disableWait: true` on the HelmRelease (used for the MinIO to Silo swap,
-  #899/#900). The cluster patch sets only `install.{crds,strategy}`, `rollback.{cleanupOnFail,recreate}` and
+  #899/#900). The cluster patch sets only `install.{crds,strategy}`, `rollback.cleanupOnFail` and
   `upgrade.{cleanupOnFail,crds,strategy,remediation}`, so `disableWait` survives. With the wait off Helm never times out and
   `remediateLastFailure` has nothing to act on. Cost: the HelmRelease reads Ready while the pod is broken, so judge by
   pod, imageID and logs. Remove it after the soak; a spec-only change leaves the release InSync, so removing it rolls nothing.
