@@ -66,28 +66,39 @@ export KUBECONFIG="<main checkout>/kubeconfig"
 scripts/flux-rollout-check.sh ready
 ```
 
-Exit 0 means every Flux resource that is not suspended is Ready and observed. It does not look at the rest, so also check:
+Exit 0 means every Flux resource (FluxInstance included) is Ready and every Deployment, StatefulSet, DaemonSet and operator-owned
+pod is fully rolled out; suspended resources are listed, not checked. A lone
+`Progressing` Kustomization is usually its hourly reconcile: run it again. It knows nothing about the following, so also check:
 
 - no other rollout, node work, backup or restore drill is running (`kubectl get jobs -A`), and no related PR is about to merge
 - firing alerts, and etcd commit latency on hiro-cmp-05 (about 60 ms p99 at rest on 2026-12-13):
   `histogram_quantile(0.99, sum by (le, instance) (rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])))`
 - the way back: can it be rolled back, or is it one-way and needs a backup?
 
-Take the snapshot first, then merge (only with the owner's go-ahead for this PR):
+Take the snapshot and read its output: a suspended app will not receive the update, and `watch` does not wait for workloads that were
+already unhealthy. Note the path it prints.
 
 ```sh
-scripts/flux-rollout-check.sh snapshot "$SCRATCH/before.json"
+scripts/flux-rollout-check.sh snapshot "$(mktemp -d)/before.json"
+```
+
+Only if that succeeded, and only with the owner's go-ahead for this PR, merge:
+
+```sh
 gh pr merge <n> --squash --match-head-commit <reviewed sha>
 ```
 
 ## 6. Watch it settle
 
 ```sh
-git fetch origin && scripts/flux-rollout-check.sh watch "$SCRATCH/before.json" <merge commit>
+scripts/flux-rollout-check.sh watch <snapshot path> <merge commit>
 ```
 
-It waits until Flux has fetched and applied that commit and everything has stayed Ready for a minute, then lists the Helm releases
-that changed, releases with failures, pods that started, containers that restarted and controller errors since the snapshot.
+It waits until Flux has applied that commit and Flux and the workloads have been healthy for four polls in a row (about a minute), riding
+out API errors. Then, or after `WATCH_TIMEOUT` (900 seconds; raise it for Longhorn or Cilium), it reports the Helm releases that changed
+or failed on the way, pods created, containers restarted or stuck (init containers too) and controller errors. Exit 1: settled, but a
+release failed on the way. Exit 3: timed out, read the report. A controller that was replaced only shows its new pod's log; the output
+says so, and Loki has the old one. A failure that came and went between two polls can be missed; "more than one revision" is the hint.
 **Everything is also Ready in the minute before Flux notices the merge,** so a plain "all Ready" check right after merging proves
 nothing; pass the commit.
 
