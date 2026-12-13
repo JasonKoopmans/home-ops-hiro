@@ -10,15 +10,15 @@ trusting the tag below.
 ## Render everything, as CI does
 
 ```sh
-docker run --rm -v "$MAIN:$MAIN" -v "$OUT:/out" -w "$MAIN" \
-  ghcr.io/allenporter/flux-local:v8.0.1 \
+docker run --rm -e HOME=/tmp -v "$MAIN:$MAIN" -v "$OUT:/out" -w "$MAIN" \
+  ghcr.io/allenporter/flux-local:v8.4.0 \
   build all --enable-helm --output-file /out/rendered.yaml kubernetes/flux/cluster
 ```
 
 - **From a git worktree this fails** with `fatal: not a git repository: .../.git/worktrees/<name>`: the worktree's `.git` file holds
   an absolute path into the main repository's gitdir. Mount the main checkout at its **own absolute path** (`-v "$MAIN:$MAIN"`)
   and set `-w` to the worktree path inside it.
-- Pass `HELM_CACHE_HOME`, `HELM_CONFIG_HOME` and `HELM_DATA_HOME` (any writable path) when the run calls `helm show values`, or it
+- `HOME=/tmp` is required from v8.4.0 (Helm 4): without it every render dies on `mkdir /.cache: permission denied`. On older tags pass `HELM_CACHE_HOME`, `HELM_CONFIG_HOME` and `HELM_DATA_HOME` (any writable path) when the run calls `helm show values`, or it
   dies on `mkdir /.cache: permission denied`.
 
 ## Render one HelmRelease and diff it against main

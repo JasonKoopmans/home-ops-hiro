@@ -6,7 +6,7 @@ Flux Local is the only real gate. The rest report and never fail the build.
 
 | Workflow | Purpose |
 |---|---|
-| **Flux Local** | **The primary (and only real) CI gate.** Runs `flux-local test` and posts `flux-local diff` for HelmReleases and Kustomizations on every PR touching `kubernetes/**`. |
+| **Flux Local** | **The primary (and only real) CI gate.** Runs `flux-local test` and posts `flux-local diff` for HelmReleases and Kustomizations on every PR touching `kubernetes/**`, `.mise.toml` or the workflow itself. The test job renders with the Helm pinned in `.mise.toml`, mounted over the older one in the flux-local image; the diff job still uses the bundled one. |
 | **Security Scan** | Report-only. Runs KubeLinter (manifest misconfigurations) and Kubescape (NSA framework compliance score) against Helm-rendered manifests, plus gitleaks (accidental plaintext secrets) against the raw repo. On PRs touching `kubernetes/**` and weekly (for score-over-time tracking). Findings never fail the build — they post to the run's **step summary**, not a PR comment. The *render* step can: it retries 3 times (20s, 40s), then the job goes red and no findings are produced. It is not a required check (the `protect-main` ruleset requires only `Flux Local Success`), so a red Security Scan alone does not block a merge. |
 | **CRD Upgrade Check** | Report-only. Runs on PRs touching `**/helmrelease-crds.yaml` (the CRD charts that version independently of their operator image). Compares the old and new chart's CRDs for removals, dropped served/storage versions and schema deltas, then dry-runs every rendered CR against a disposable kind cluster running the new CRDs. Posts to the step summary and a PR comment; never fails the build. See `docs/crd-upgrade-check.md`, including the list of things it deliberately does not verify. Local equivalent: `task crd:check`. |
 | **Image Vulnerability Scan** | Report-only. Trivy CVE scan of every container image referenced in the rendered manifests. Weekly + manual dispatch only (not per-PR — image CVEs don't change with unrelated PRs). Results in the step summary. |
@@ -51,6 +51,6 @@ It prints on every run, passing ones included, and is not the failure.
 
 Every chart source is a dependency of every PR's CI: ghcr.io, quay.io (cert-manager, cilium), mirror.gcr.io (envoy-gateway),
 codeberg.org (k8s-gateway) and the ten classic `HelmRepository` hosts. Checked 2026-11-07. Neither workflow has a registry
-cache or a mirror, and Flux Local Test has no retry (it is a `docker://` step); only Security Scan retries, and its 3 tries
+cache or a mirror, and Flux Local Test has no retry; only Security Scan retries, and its 3 tries
 span about a minute, shorter than this outage. A CI-time outage does not touch the cluster; `docs/k8s-gateway.md` covers the
 runtime exposure.
