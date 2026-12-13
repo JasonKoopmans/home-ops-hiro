@@ -46,7 +46,7 @@ This file holds the rules that apply to every change. Rules for one area sit bes
 | `kubernetes/apps/lifeos/` | its `AGENTS.md`: the one app whose PVC holds state Git lacks |
 | `.devcontainer/` | `.devcontainer/AGENTS.md`: arm64 container, mise, rebuild rules |
 | `.github/workflows/` | `.github/workflows/AGENTS.md`: what each workflow does and does not gate |
-| a task, not a place | `docs/runbook-add-app.md`, `docs/runbook-remove-app.md`, `docs/runbook-renovate-prs.md`; everything else is mapped in `docs/README.md` |
+| a task, not a place | `docs/runbook-add-app.md`, `docs/runbook-remove-app.md`, `docs/runbook-renovate-prs.md`, `docs/runbook-review-dependency-pr.md`; everything else is mapped in `docs/README.md` |
 
 ## How Flux Works in This Repo
 
