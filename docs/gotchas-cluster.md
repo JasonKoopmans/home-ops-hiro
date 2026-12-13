@@ -143,6 +143,26 @@ kube-system/cilium-l2announce-*` and `leaseClient.List: the server was unable to
 - The root cause was never found: the restart cleared a stale or wedged datapath. A recurrence, on any node, is the next
   diagnostic signal. When a workload on one node fails with in-cluster connectivity errors, run this check before debugging the workload.
 
+## A Cilium upgrade times out with one agent stuck in `Init`
+
+2026-12-13: the upgrade that added memory limits (#1252) failed after 5 minutes with `timeout waiting for:
+[DaemonSet/kube-system/cilium status: 'InProgress']`. Four agents rolled normally. The one on `hiro-cmp-05` stayed in its first init
+container, `config`, for 4m43s. That container runs `cilium-dbg`, a 99 MB binary, and had a 64Mi limit. Cached file pages count toward
+the limit, so the binary did not fit. The likely mechanism is that the kernel kept evicting and re-reading it from the node's slow
+system disk. The limit is now 256Mi (#1255).
+
+- **There is no OOM kill and no log line.** Compare `container_memory_usage_bytes` with the limit (it sat at 67 MB throughout) and look
+  at `container_fs_reads_bytes_total` (16.9 GB). Do not use the working set: it moved between 14 and 58 MB.
+- **It hurts the node as well.** etcd p99 WAL fsync on cmp-05 went from about 30 ms to about 1 s, its kube-apiserver failed liveness,
+  and its control-plane static pods restarted.
+- **A retry that passes proves nothing.** Flux's second attempt used the same 64Mi and succeeded in about 1 minute, probably because
+  the rollback pod in between, which had no limit, had just cached the binary.
+- **A longer `timeout` is not the fix.** A normal roll takes about 1 minute with cached images. `timeout: 10m` (#1254) is there for image
+  pulls, and it also means a stuck agent waits 10 minutes for the rollback.
+- **Decision: automatic rollback stays on for Cilium**, unlike Longhorn and n8n (`kubernetes/flux/cluster/ks.yaml`). Theirs is off
+  because an upgrade migrates state that the older version refuses. Here the rollback is what recovered the node, and if a bad CNI
+  release breaks pod networking, Flux may not be able to fetch a fix from Git. Read Cilium's downgrade notes before a minor bump.
+
 ## CoreDNS `autopath` breaks Cilium `toFQDNs` (removed in #853)
 
 The agent-pipeline pods' first live run (2026-10-17, #837) could not reach `api.github.com` although their
