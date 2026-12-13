@@ -62,7 +62,15 @@ jobs:
               -v "${helm_bin}:/usr/local/bin/helm:ro" "$@"
           }
           image="ghcr.io/allenporter/flux-local:${FLUX_LOCAL_VERSION}"
-          flux_local --entrypoint helm "${image}" version --short
+          # Without this, a mount that stops taking effect would fall back to the
+          # bundled Helm and the job would stay green.
+          want="$("${helm_bin}" version --short)"
+          got="$(flux_local --entrypoint helm "${image}" version --short)"
+          echo "Helm from .mise.toml: ${want}, Helm in flux-local: ${got}"
+          if [ "${want}" != "${got}" ]; then
+            echo "::error::flux-local is not using the Helm pinned in .mise.toml"
+            exit 1
+          fi
           flux_local "${image}" \
             test --enable-helm --all-namespaces --path /workspace/kubernetes/flux/cluster -v
 
