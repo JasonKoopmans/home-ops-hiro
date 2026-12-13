@@ -28,22 +28,6 @@
     ]
   },
   {
-    "name": "C-0271-cni-dataplane-daemons",
-    "reviewBy": "2027-03-01",
-    "reason": "Deferred: Cilium CNI/dataplane and multus install DaemonSets. Upstream-chart-owned, node-critical hot path; sizing needs vendor guidance before overriding. Measured 14d peaks (checked 2026-12-12): cilium-agent 502Mi, cilium-operator 219Mi, cilium-envoy 95Mi, multus 87Mi. A limit on the agent that is too tight OOM-kills the CNI and drops pod networking on that node, so this is a deliberate, node-at-a-time change, not a drive-by.",
-    "policyType": "postureExceptionPolicy",
-    "actions": ["alertOnly"],
-    "resources": [
-      { "designatorType": "Attributes", "attributes": { "kind": "DaemonSet", "name": "cilium", "namespace": "kube-system" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "DaemonSet", "name": "cilium-envoy", "namespace": "kube-system" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "Deployment", "name": "cilium-operator", "namespace": "kube-system" } },
-      { "designatorType": "Attributes", "attributes": { "kind": "DaemonSet", "name": "kube-multus-ds", "namespace": "network" } }
-    ],
-    "posturePolicies": [
-      { "controlID": "C-0271" }
-    ]
-  },
-  {
     "name": "C-0271-longhorn-and-spegel",
     "reviewBy": "2027-03-01",
     "reason": "Deferred: Longhorn storage daemons/one-shot upgrade-uninstall Jobs and spegel image-mirror cleanup. Upstream-owned; the upgrade/uninstall Jobs run too briefly for cadvisor to ever sample, so limits here are judgment, not measurement -- needs a deliberate pass, not a default. Checked 2026-12-12: the longhorn chart (1.13.0) has no `resources` value for longhornUI, longhornDriver, the hook Jobs or the manager pre-pull sidecar, and spegel (0.8.3) has none for its cleanup hook, so they cannot be bounded from values; it would take a Flux postRenderer patch.",

@@ -29,7 +29,30 @@ spec:
       enabled: true
     endpointRoutes:
       enabled: true
+    # Memory limits (no CPU limit, per repo convention). Sized ~2x the 14d peak
+    # working set, per node, checked 2026-12-12: cilium-agent 503Mi (cmp-05, the
+    # busiest; others <=373Mi), cilium-envoy 96Mi, cilium-operator 220Mi. The agent
+    # is the CNI: a limit too tight OOM-kills pod networking on that node, so it
+    # stays at ~2x the busiest node's peak. Revisit if any of these OOM-kills.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    # All agent init containers (config, mount-cgroup, apply-sysctl-overwrites,
+    # mount-bpf-fs, clean-cilium-state) are short shell/cp steps that never show
+    # in cadvisor: 64Mi is a judgment value, not a measurement.
+    initResources:
+      limits:
+        memory: 64Mi
     envoy:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
       rollOutPods: true
       prometheus:
         serviceMonitor:
@@ -52,6 +75,12 @@ spec:
       mode: "dsr"
     localRedirectPolicy: true
     operator:
+      resources:
+        requests:
+          cpu: 25m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
       dashboards:
         enabled: true
       prometheus:
