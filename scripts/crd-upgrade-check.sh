@@ -530,7 +530,7 @@ build_rendered_manifest() {
   elif have docker; then
     for attempt in $(seq 1 "$FLUX_LOCAL_ATTEMPTS"); do
       msg "   flux-local build all (${FLUX_LOCAL_IMAGE}, attempt ${attempt}/${FLUX_LOCAL_ATTEMPTS})"
-      if docker run --rm \
+      if docker run --rm -e HOME=/tmp \
            -v "${work}:/workspace" -v "${TMP}/flux-local-out:/out" -w /workspace \
            "$FLUX_LOCAL_IMAGE" \
            build all --enable-helm --output-file /out/rendered.yaml \

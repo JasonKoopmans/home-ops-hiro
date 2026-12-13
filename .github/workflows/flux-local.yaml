@@ -23,7 +23,12 @@ jobs:
         id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
-          files: kubernetes/**
+          # .mise.toml pins the Helm version the test job renders with, so a Helm
+          # bump (auto-merged by Renovate) has to pass this gate as well.
+          files: |
+            kubernetes/**
+            .mise.toml
+            .github/workflows/flux-local.yaml
 
   test:
     name: Flux Local Test
@@ -34,10 +39,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Run flux-local test
-        uses: docker://ghcr.io/allenporter/flux-local:v8.4.0
+      - name: Setup Helm
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          args: test --enable-helm --all-namespaces --path /github/workspace/kubernetes/flux/cluster -v
+          cache: false
+          install_args: "aqua:helm/helm"
+
+      # The flux-local image bundles Helm 4.2.2 and upstream is sunset, so it will
+      # not move. helm-controller is ahead of it, and Helm 4.3.3 rejects charts that
+      # 4.2.2 accepts (docs/gotchas-flux-helm.md). Mount the Helm from .mise.toml
+      # over the bundled one, so such a chart fails here and not in the cluster.
+      # HOME: the image's user has no home directory, and Helm 4 needs a cache dir.
+      - name: Run flux-local test
+        env:
+          # renovate: datasource=docker depName=ghcr.io/allenporter/flux-local
+          FLUX_LOCAL_VERSION: v8.4.0
+        run: |
+          helm_bin="$(mise which helm)"
+          flux_local() {
+            docker run --rm -e HOME=/tmp \
+              -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace \
+              -v "${helm_bin}:/usr/local/bin/helm:ro" "$@"
+          }
+          image="ghcr.io/allenporter/flux-local:${FLUX_LOCAL_VERSION}"
+          flux_local --entrypoint helm "${image}" version --short
+          flux_local "${image}" \
+            test --enable-helm --all-namespaces --path /workspace/kubernetes/flux/cluster -v
 
   diff:
     name: Flux Local Diff

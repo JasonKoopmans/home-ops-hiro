@@ -103,6 +103,30 @@ retried, and both releases reached `RetriesExceeded` (minio restarted four times
   live 0 because the manifest's replica count did not change) and the new PVC has the right class. A PVC that holds data needs a
   Longhorn backup or restore first.
 
+## Helm 4.3.3 rejects a chart schema that references an external document
+
+From Flux 2.10.2 (helm-controller v1.7.3, Helm v4.3.3) a chart whose `values.schema.json` has a `$ref` to an `http(s)://` or
+`file://` document fails validation, so its install or upgrade fails. Same-document references (`#/...`) still work. It is a
+security fix ([GHSA-93vf-7wpc-3qjq](https://github.com/helm/helm/security/advisories/GHSA-93vf-7wpc-3qjq)): a chart could make the
+controller fetch any URL. Subchart schemas count too.
+
+- **Only the Flux Local *test* job catches it,** because it mounts the Helm from `.mise.toml` over the one in the `flux-local`
+  image. That image (v8.4.0, the last release: upstream is sunset) bundles Helm 4.2.2, which follows such references. Proven
+  2026-12-13 with a deliberately bad chart: it passes on 4.2.2 and fails on 4.3.3. Keep the `.mise.toml` Helm at or above the
+  version helm-controller embeds.
+- **An absolute `$id` is not a problem.** app-template 5.3.0 has one (a `raw.githubusercontent.com` URL) but inlines its
+  definitions, and it renders on 4.3.3. Look at `$ref`, not `$id` or `$schema`.
+- **Checked 2026-12-13, all clear:** the 29 chart versions then in the repo, subcharts included, have no external `$ref`, and
+  `flux-local test` passes for every HelmRelease on Helm 4.3.3 with this repo's values.
+- **To test a chart bump,** render it with the Helm version the live helm-controller embeds (its changelog names it):
+
+  ```sh
+  docker run --rm -v "$DIR:/c:ro" alpine/helm:4.3.3 template x /c/<chart>.tgz -f /c/values.yaml
+  ```
+
+- **If a chart fails:** stay on the previous version and ask upstream to inline the definitions. The escape hatch is
+  `disableSchemaValidation: true` under both `spec.install` and `spec.upgrade`, which drops all values checking for that app.
+
 ## Growing a PVC
 
 Check how the PVC is created before saying a manual resize is needed.

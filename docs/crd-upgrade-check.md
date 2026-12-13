@@ -283,7 +283,7 @@ Everything the default path needs is already pinned in `.mise.toml`: `helm`, `yq
 Two tools are resolved at run time instead:
 
 - **flux-local** ships as a container image, not a binary; the script uses a native
-  `flux-local` if one is on `PATH`, else `docker run ghcr.io/allenporter/flux-local:v8.0.1`
+  `flux-local` if one is on `PATH`, else `docker run -e HOME=/tmp ghcr.io/allenporter/flux-local:v8.4.0`
   (the same image and tag the Security Scan workflow uses).
 - **kind** is only needed for `--mode=apiserver`, which is not the local default. CI
   gets it from the pinned `helm/kind-action`. Locally, install it yourself or stay on

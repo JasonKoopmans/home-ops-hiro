@@ -31,13 +31,17 @@ jobs:
         # a single connection reset there (seen 2026-09-15 on #592) fails the whole
         # run for reasons unrelated to the change under test. A genuine render
         # error fails identically on every attempt, so it still goes red.
+        env:
+          # renovate: datasource=docker depName=ghcr.io/allenporter/flux-local
+          FLUX_LOCAL_VERSION: v8.4.0
         run: |
           for attempt in 1 2 3; do
             rm -f rendered.yaml
-            if docker run --rm \
+            # HOME: the image's user has no home directory, and Helm 4 needs a cache dir.
+            if docker run --rm -e HOME=/tmp \
               -v "${{ github.workspace }}:/workspace" \
               -w /workspace \
-              ghcr.io/allenporter/flux-local:v8.0.1 \
+              "ghcr.io/allenporter/flux-local:${FLUX_LOCAL_VERSION}" \
               build all --enable-helm --output-file /workspace/rendered.yaml kubernetes/flux/cluster; then
               exit 0
             fi
