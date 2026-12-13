@@ -40,12 +40,14 @@ spec:
         memory: 512Mi
       limits:
         memory: 1Gi
-    # All agent init containers (config, mount-cgroup, apply-sysctl-overwrites,
-    # mount-bpf-fs, clean-cilium-state) are short shell/cp steps that never show
-    # in cadvisor: 64Mi is a judgment value, not a measurement.
+    # Applies to the agent init containers (except install-cni-binaries, which the
+    # chart sizes itself). `config` runs cilium-dbg, a 99MB binary (1.20.5, checked
+    # 2026-12-13), and its page cache counts toward this limit. At 64Mi the binary did
+    # not fit: on hiro-cmp-05 the container re-read it from disk for almost 5 minutes
+    # and the upgrade timed out (2026-12-13). Keep this well above the binary's size.
     initResources:
       limits:
-        memory: 64Mi
+        memory: 256Mi
     envoy:
       resources:
         requests:
