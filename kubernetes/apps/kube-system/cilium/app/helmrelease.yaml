@@ -8,6 +8,11 @@ spec:
     kind: OCIRepository
     name: cilium
   interval: 1h
+  # The agents roll in three waves (5 nodes, maxUnavailable 2). With images cached
+  # that takes about 1m (2026-12-13); a version bump also pulls images, slowly on
+  # hiro-cmp-05. 10m leaves room for that, and is the most that applies without
+  # `waitStrategy: legacy`. It is also how long a stuck agent waits for rollback.
+  timeout: 10m
   values:
     autoDirectNodeRoutes: true
     bpf:
