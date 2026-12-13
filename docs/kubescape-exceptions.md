@@ -33,10 +33,9 @@ for the full spec. Two conventions on top of the standard schema:
 |---|---|---|
 | `C-0270-cpu-limits-repo-convention` | C-0270 | Repo-wide: CPU is compressible, not a security boundary; see PR #401 |
 | `C-0012-credential-pattern-false-positives` | C-0012 | `operator-webhook`, `cilium-config`, `loki` — key names containing "secret", not secret material |
-| `C-0271-cni-dataplane-daemons` | C-0271 | Cilium + multus: node-critical, an agent limit set too tight OOM-kills pod networking on that node; measured peaks in the exception's `reason` (checked 2026-12-12). Needs a node-at-a-time change |
 | `C-0271-longhorn-and-spegel` | C-0271 | Longhorn UI/driver-deployer/hook Jobs/manager pre-pull sidecar and spegel's cleanup hook: the charts expose no `resources` value for them (checked 2026-12-12) |
 
-The other `C-0271-*` exceptions (scratch `default/test`, reloader, alloy, loki, kube-prometheus-stack, mariadb-operator) were removed on 2026-12-12 after real limits went into their HelmReleases, sized at ~2x the 14d peak. The mariadb-operator limits are guesses (the operator is scaled to 0, so there is no data).
+The other `C-0271-*` exceptions (scratch `default/test`, reloader, alloy, loki, kube-prometheus-stack, mariadb-operator, and the Cilium + multus CNI daemons) were removed on 2026-12-12 after real limits went into their HelmReleases, sized at ~2x the 14d peak (Cilium: agent 1Gi vs 503Mi peak on cmp-05, envoy 256Mi vs 96Mi, operator 512Mi vs 220Mi, agent init containers 64Mi; multus init containers 64Mi, its daemon already had 256Mi). The mariadb-operator limits are guesses (the operator is scaled to 0, so there is no data).
 
 ## KubeLinter is a separate tool — not covered by this file
 
@@ -48,9 +47,9 @@ config-level equivalent of "exclude this check for resources X, Y, Z"; the
 config-file `checks.exclude` is repo-wide.
 
 That annotation is only addable for resources whose manifest we author
-directly: `network/kube-multus-ds` carries it. The other resources still
+directly; none carries it now (`network/kube-multus-ds` dropped it on 2026-12-12 once every container had a limit). The resources still
 covered by the `C-0271-*` Kubescape exceptions are templated by upstream charts
-(cilium, longhorn, spegel) — whether their chart exposes an `annotations` values
+(longhorn, spegel) — whether their chart exposes an `annotations` values
 hook hasn't been checked chart-by-chart, and a blanket `checks.exclude` would also
 silence the check for future workloads that genuinely forget memory limits.
 So KubeLinter's raw output for those remains unfiltered by design — treat

@@ -132,7 +132,6 @@ metadata:
     app: multus
     name: multus
   annotations:
-    ignore-check.kube-linter.io/unset-memory-requirements: "vendored multus quickstart manifest; needs vendor guidance before sizing the CNI hot path, tracked in security/kubescape-exceptions.json"
 spec:
   selector:
     matchLabels:
@@ -206,6 +205,13 @@ spec:
           command:
             - "/install-cni.sh"
           image: ghcr.io/siderolabs/install-cni:v1.9.0  # adapt to your talos version
+          # Short copy step, never sampled by cadvisor: 64Mi is a judgment value (2026-12-12).
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "15Mi"
+            limits:
+              memory: "64Mi"
           securityContext:
             privileged: true
           volumeMounts:
@@ -224,6 +230,8 @@ spec:
             requests:
               cpu: "10m"
               memory: "15Mi"
+            limits:
+              memory: "64Mi"
           securityContext:
             privileged: true
           terminationMessagePolicy: FallbackToLogsOnError
