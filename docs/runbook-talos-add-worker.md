@@ -46,12 +46,14 @@ Check the disks the node sees before you apply anything (maintenance mode answer
 talosctl -n <boot-ip> -e <boot-ip> get disks --insecure
 ```
 
-`sda` should be the install disk and `sdb` the Longhorn disk, both by `dev_path`. **Check the SIZE column: `sdb` must be the 300 GB
+`sda` should be the install disk and `sdb` the Longhorn disk, both by `dev_path`. If a `serial` is shown, select by `disk.serial` (else `disk.bus_path`) in `talos/node/hiro-cmp-06/` instead of trusting slot order (revisit-register row 33); a node-level patch must restate `minSize` and `grow` (see the note under *First apply*). **Check the SIZE column: `sdb` must be the 300 GB
 disk.** The selector in `all/05-machine-volumes.yaml` matches `/dev/sdb` and nothing about size (`minSize: 10GiB`, `grow: true`), so it
 will happily claim whichever disk Proxmox attached second. Disk order follows the VM's SCSI slots, so fix it in Proxmox, not in Talos. If they come up in another order, stop: both
 selectors are `disk.dev_path` matches and would pick the wrong disk.
 
 ## 2. First apply
+
+**Per-node disk selectors** (`talos/node/hiro-cmp-06/`, applied after `worker/`; not yet written, it waits for the real serials from `talosctl get disks`). Tested 2026-12-18 with placeholder serials, no node contacted: the override replaces the selector for `hiro-cmp-06` only (cmp-05 renders unchanged), but **a node-level `UserVolumeConfig` `longhorn` patch must restate `minSize: 10GiB` and `grow: true`**: with only `diskSelector` in it, `talosctl validate` failed with `UserVolumeConfig/longhorn: min size or max size is required`. Restated, validate passes. The `UnattendedInstallConfig` override needs only `provisioning.diskSelector.match`. Check the rendered values per document without printing the config (`yq` the selector only).
 
 `task talos:apply-node` **cannot do this one**: its precondition `talosctl --nodes {{.IP}} get machineconfig` needs a node that already
 has a machine config, and a node in maintenance mode has none. Render the config and apply it by hand:
