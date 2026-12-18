@@ -2,11 +2,11 @@
 
 Symptom this addresses: a Telegram warning `NodeSystemDiskWriteLatencyHigh` with `instance: 192.168.25.2x:9100`. The alert
 (`kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusrule-node-disk.yaml`) fires when the average write
-latency of `sda` over 10 minutes stays above 100 ms for 5 minutes. `sda` is the Talos system disk on every node: `/var`,
+latency of the system disk (`sda`, or `vda` on `hiro-cmp-06`) over 10 minutes stays above 100 ms for 5 minutes. The system disk is the Talos disk on every node: `/var`,
 which holds containerd's image store, kubelet's ephemeral storage and the etcd data. Longhorn's data disks are not
 watched. It resolves on its own, about 8 minutes after the load ends (the 10-minute window has to drain).
 
-`instance` is the node's IP: `hiro-cmp-01` to `-05` are `192.168.25.21` to `.25`.
+`instance` is the node's IP: `hiro-cmp-01` to `-06` are `192.168.25.21` to `.26`.
 
 ## What normal looks like
 
