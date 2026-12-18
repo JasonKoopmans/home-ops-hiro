@@ -4,9 +4,9 @@
 > `talos/topf.yaml`. Nothing here has been run against a node. Anything marked **UNVERIFIED** is read from docs or inferred; fix this
 > page the first time it is wrong and fill in the log at the bottom.
 
-The VM is a Proxmox guest, 3 vCPU / 16 GiB, with disks addressed **only by device path** (this repo is public; no hypervisor names,
-addresses or storage names go in it): `/dev/sda` is the Talos install disk (`talos/all/11-install-disk.yaml`), `/dev/sdb` is the
-Longhorn user volume (`talos/all/05-machine-volumes.yaml`). A `/dev/sdc` is not configured: see *Open questions*.
+The VM is a Proxmox guest, 3 vCPU / 16 GiB, a **virtio-blk** machine whose disks are addressed by **serial**, never by hypervisor name
+(this repo is public; no hypervisor names, addresses or storage names go in it): serial `OS` (`/dev/vda`, ~150 GB) is the Talos install disk
+(`talos/node/hiro-cmp-06/11-install-disk.yaml`), serial `LONGHORN` (`/dev/vdb`, ~268 GB, about 250 GiB) is the Longhorn user volume (`talos/node/hiro-cmp-06/05-machine-volumes.yaml`). The other nodes use `/dev/sda` and `/dev/sdb` from `talos/all/`. A third disk is not configured: see *Open questions*.
 
 What a worker is, here: topf applies `talos/all/` then `talos/worker/` (not `control-plane/`). So it has no etcd, no apiserver,
 controller-manager or scheduler, no VIP (`Layer2VIPConfig` is only valid on control-plane nodes), and no `NoSchedule` taint to
@@ -33,8 +33,7 @@ Every new Talos VM gets a Proxmox `serial=` on each disk, named for the disk's *
 exact length limit was not confirmed. Serials need to be unique only within a VM, so the same three names repeat on every node, which
 is what lets one selector (`disk.serial == 'LONGHORN' && !system_disk`) live in `talos/all/` later. A VM that lacks a serial matches
 nothing, so the volume does not provision and nothing claims the wrong disk. The fleet (hiro-cmp-01 to -05) is not converted yet:
-revisit-register row 33. Until then `hiro-cmp-06` carries its selectors in `talos/node/hiro-cmp-06/` (to be written from the VM's
-real `talosctl get disks` output), and the existing nodes keep `/dev/sdX`.
+revisit-register row 33. `hiro-cmp-06` carries its selectors in `talos/node/hiro-cmp-06/` (written from the VM's real `talosctl get disks` output, 2026-12-18), and the existing nodes keep `/dev/sdX`.
 
 ## 1. Build the boot media
 
@@ -71,14 +70,15 @@ Check the disks the node sees before you apply anything (maintenance mode answer
 talosctl -n <boot-ip> -e <boot-ip> get disks --insecure
 ```
 
-`sda` should be the install disk and `sdb` the Longhorn disk, both by `dev_path`. If a `serial` is shown, select by `disk.serial` (else `disk.bus_path`) in `talos/node/hiro-cmp-06/` instead of trusting slot order (revisit-register row 33); a node-level patch must restate `minSize` and `grow` (see the note under *First apply*). **Check the SIZE column: `sdb` must be the 300 GB
-disk.** The selector in `all/05-machine-volumes.yaml` matches `/dev/sdb` and nothing about size (`minSize: 10GiB`, `grow: true`), so it
-will happily claim whichever disk Proxmox attached second. Disk order follows the VM's SCSI slots, so fix it in Proxmox, not in Talos. If they come up in another order, stop: both
-selectors are `disk.dev_path` matches and would pick the wrong disk.
+On the booted VM (2026-12-18, Talos v1.14.7) `get disks` showed `vda` ~150 GB serial `OS` and `vdb` ~268 GB serial `LONGHORN`, so the
+selectors in `talos/node/hiro-cmp-06/` match `disk.serial == "OS"` (install) and `disk.serial == 'LONGHORN' && !system_disk` (volume).
+**Re-check the SERIAL and SIZE columns before applying**: `vdb` must be the ~268 GB `LONGHORN` disk. A disk without a serial matches
+nothing, so the volume does not provision rather than claiming the wrong disk. This VM is virtio-blk because Talos did not report serials for
+`scsi-hd`; the other nodes' `/dev/sdX` paths from `all/` do not match it, which is why the node override exists.
 
 ## 2. First apply
 
-**Per-node disk selectors** (`talos/node/hiro-cmp-06/`, applied after `worker/`; not yet written, it waits for the real serials from `talosctl get disks`). Tested 2026-12-18 with placeholder serials, no node contacted: the override replaces the selector for `hiro-cmp-06` only (cmp-05 renders unchanged), but **a node-level `UserVolumeConfig` `longhorn` patch must restate `minSize: 10GiB` and `grow: true`**: with only `diskSelector` in it, `talosctl validate` failed with `UserVolumeConfig/longhorn: min size or max size is required`. Restated, validate passes. The `UnattendedInstallConfig` override needs only `provisioning.diskSelector.match`. Check the rendered values per document without printing the config (`yq` the selector only).
+**Per-node disk selectors** (`talos/node/hiro-cmp-06/`, applied after `worker/`, written from the real serials 2026-12-18). Rendered and `task talos:validate`'s script passed for all six nodes, with no node contacted: `hiro-cmp-06` renders the serial selectors, `hiro-cmp-05` still renders `/dev/sda` and `/dev/sdb`. **A node-level `UserVolumeConfig` `longhorn` patch must restate `minSize: 10GiB` and `grow: true`**: with only `diskSelector`, `talosctl validate` fails with `UserVolumeConfig/longhorn: min size or max size is required`. The `UnattendedInstallConfig` override needs only `provisioning.diskSelector.match`. Check rendered values per document without printing the config (`yq` the selector only).
 
 `task talos:apply-node` **cannot do this one**: its precondition `talosctl --nodes {{.IP}} get machineconfig` needs a node that already
 has a machine config, and a node in maintenance mode has none. Render the config and apply it by hand:
@@ -90,7 +90,7 @@ talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp
 ```
 
 - `--insecure` is required because the node has no client certificates yet. No `--mode`: a new node installs and reboots.
-- `<boot-ip>` is the DHCP address from step 1. After the config applies, the node installs to `/dev/sda`, reboots and comes
+- `<boot-ip>` is the DHCP address from step 1. After the config applies, the node installs to the `OS` disk (`/dev/vda`), reboots and comes
   back on `192.168.25.26`. If you gave the VM a DHCP reservation for `.26` the two are the same.
 - **No bootstrap.** A worker joins the existing cluster; `task bootstrap:talos` and `--auto-bootstrap` are for a new cluster and must
   not be run here.
@@ -180,7 +180,7 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
   talosctl -n 192.168.25.26 -e 192.168.25.21 service
   ```
 
-  `volumemountstatus` must list the `longhorn` user volume mounted at `/var/mnt/longhorn` on `/dev/sdb`, and `EPHEMERAL` on `/dev/sda`.
+  `volumemountstatus` must list the `longhorn` user volume mounted at `/var/mnt/longhorn` on `/dev/vdb`, and `EPHEMERAL` on `/dev/vda`.
   On 1.14 the user volume is mounted `noexec`: that is expected and only replica data lives there (`talos/AGENTS.md`).
   `service` must show no `etcd`, `apid` and `kubelet` running.
 - **Longhorn.** The node object exists, the disk is `Ready`, scheduling is what you chose, and the instance-manager and manager
@@ -200,7 +200,7 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
 
 - Delete `talos/clusterconfig/hiro-cmp-06.yaml`, and any `node/hiro-cmp-06/` override you do not intend to keep.
 - Detach the ISO in Proxmox so a reboot does not boot maintenance mode. **UNVERIFIED** whether a boot-order change is needed: Talos
-  installed to `/dev/sda` should be ahead of an empty optical drive; check on the first reboot.
+  installed to `/dev/vda` should be ahead of an empty optical drive; check on the first reboot.
 - Update the node tables in `.github/copilot-instructions.md` (done in the PR with the Git change, but the CPU and memory numbers
   there are the VM's spec, not measured) and the roll order in `docs/runbook-talos-rolling-upgrade.md`, which puts the worker first.
 - Day-two changes to it use the normal path: `task talos:apply-node IP=192.168.25.26 MODE=try TIMEOUT=5m` (it has a machine
@@ -236,11 +236,7 @@ It was not added or run: `task` is not available where this was written. Say if 
 
 ## Open questions
 
-- **`/dev/sdc`.** The plan mentions a 300 GB Longhorn disk striped from two SAS disks (presented to the VM as `/dev/sdb`) and a
-  single-SAS-drive "local volume" disk. There is no consumer for a local volume in this cluster today: `local-path` is not a storage
-  class here, and the `local-hostpath` `UserVolumeConfig` in `talos/all/05-machine-volumes.yaml` is commented out (and as written
-  it selects `/dev/sda`, the install disk). So no `/dev/sdc` volume is configured. Decide which disk is `sdc`, and what mounts it,
-  before adding one. A fourth, unallocated disk belongs to other VMs and Talos must not see it.
+- **A third disk (`LOCAL-HP`).** The plan is a single-drive disk for `local-hostpath`. It is not on this VM yet and no volume is configured for it: there is no consumer in this cluster today (`local-path` is not a storage class, and the `local-hostpath` `UserVolumeConfig` in `talos/all/05-machine-volumes.yaml` is commented out and selects `/dev/sda`, the install disk). When it is added, select it by `disk.serial == 'LOCAL-HP'` in `talos/node/hiro-cmp-06/`, in the separate local-hostpath PR. A further unallocated disk belongs to other VMs and Talos must not see it.
 - **Whether the disk should be schedulable on day one**: see *Keeping the Longhorn disk unschedulable*.
 - **Where Postgres instances may run.** CloudNativePG's `podAntiAffinityType: required` spreads three instances over distinct nodes
   and nothing pins them to control planes, so one can land on the worker (and its node's longhorn disk is single). Decide whether

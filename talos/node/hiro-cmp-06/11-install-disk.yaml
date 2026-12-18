@@ -1,0 +1,9 @@
+# Install disk by serial: this VM is virtio-blk (/dev/vda), so all/11's
+# /dev/sda selector matches nothing. Serial OS is the ~150 GB system disk
+# (checked on the booted VM 2026-12-18, by-id /dev/disk/by-id/virtio-OS).
+---
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+provisioning:
+  diskSelector:
+    match: disk.serial == "OS"

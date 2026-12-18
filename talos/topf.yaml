@@ -48,9 +48,9 @@ nodes:
     role: control-plane
     data:
       mac: "bc:24:11:8e:69:d9"
-  # First worker: no etcd, no apiserver, no VIP. Disks by device path only:
-  # /dev/sda installs Talos (all/11-install-disk.yaml), /dev/sdb is the Longhorn
-  # user volume (all/05-machine-volumes.yaml). Adding it: docs/runbook-talos-add-worker.md.
+  # First worker: no etcd, no apiserver, no VIP. A virtio-blk VM, so its disks are
+  # selected by serial (OS installs Talos, LONGHORN is the Longhorn user volume)
+  # in node/hiro-cmp-06/, not by /dev/sdX. Adding it: docs/runbook-talos-add-worker.md.
   - host: hiro-cmp-06
     ip: 192.168.25.26
     role: worker
