@@ -119,12 +119,12 @@ talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp
 and disk config is in Git*). So a plain first apply registers `hiro-cmp-06` with a schedulable disk, and Longhorn can place or
 rebalance replicas on it at once.
 
-**Open decision (the owner said on 2026-12-18 that schedulable on first join is acceptable, before the next point was raised).**
-Schedulable on join is not passive: `replicaAutoBalance: best-effort` is set on the Longhorn HelmRelease and on every StorageClass
-(checked 2026-12-18), so as soon as the node registers Longhorn may start moving **existing** replicas onto its single disk, with no gate
-and nothing in Git to stop it. This node also has a different layout from the other five and a Postgres instance may land on it. If that
-move is wanted, do nothing here. If it is not wanted yet, use option A **before** the first apply (B has a race window, and the
-first rebalance can start inside it). Either way, confirm the size check in step 1 passed first. Two ways to keep it out; prefer A.
+**Decision (owner, 2026-12-18, after the auto-balance point was raised): accept schedulable on join.** It is not passive:
+`replicaAutoBalance: best-effort` is set on the Longhorn HelmRelease and on every StorageClass (checked 2026-12-18), so as soon as the
+node registers Longhorn may start moving **existing** replicas onto its single disk, with no gate. Expect that after the first apply:
+watch replica rebuilds and node load (`docs/gotchas-storage.md`), and expect a Postgres instance may land on the node. The options
+below are kept only for the case the decision is reversed before the apply. To keep the disk out instead, use option A **before** the first apply (B has a race window,
+and the first rebalance can start inside it). Either way, confirm the size check in step 1 passed first. Two ways to keep it out; prefer A.
 
 - **A. Register it unschedulable.** Before the first apply, add a temporary per-node override that sets the same annotation with
   `allowScheduling: false`, as `talos/node/hiro-cmp-06/08-longhorn-nodeconfig.yaml` (topf applies `node/<host>/` last, per
@@ -230,7 +230,7 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
 ## Open questions
 
 - **A third disk (`LOCAL-HP`).** The plan is a single-drive disk for `local-hostpath`. It is not on this VM yet and no volume is configured for it: there is no consumer in this cluster today (`local-path` is not a storage class, and the `local-hostpath` `UserVolumeConfig` in `talos/all/05-machine-volumes.yaml` is commented out and selects `/dev/sda`, the install disk). When it is added, select it by `disk.serial == 'LOCAL-HP'` in `talos/node/hiro-cmp-06/`, in the separate local-hostpath PR. A further unallocated disk belongs to other VMs and Talos must not see it.
-- **Whether the disk should be schedulable on day one**: see *Keeping the Longhorn disk unschedulable*.
+- **Schedulable on day one**: decided yes (2026-12-18), see *Keeping the Longhorn disk unschedulable*.
 - **Where Postgres instances may run.** CloudNativePG's `podAntiAffinityType: required` spreads three instances over distinct nodes
   and nothing pins them to control planes, so one can land on the worker (and its node's longhorn disk is single). Decide whether
   that is wanted before opening the disk.
