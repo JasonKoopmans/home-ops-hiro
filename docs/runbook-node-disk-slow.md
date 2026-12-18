@@ -152,6 +152,6 @@ iowait, not CPU), and GC tuning for cmp-05 (137 GiB `/var` at 60%, while the oth
 
 ## What the alert cannot see
 
-- Any device other than `sda`, including Longhorn's data disks.
+- Any device other than the system disk (`sda`, or `vda` on `hiro-cmp-06`), including Longhorn's data disks (`sdb`, `vdb`).
 - Latency below the VM (the hypervisor's own disks are `job="integrations/unix"` and are not covered).
 - A node whose node-exporter is down: the series vanish and the alert cannot fire (`NodeExporterDown` covers that).
