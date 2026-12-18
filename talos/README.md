@@ -10,6 +10,7 @@ talos/
 ├── secrets.sops.yaml    # the cluster's Talos secrets bundle, SOPS-encrypted. It must exist, see below
 ├── all/                 # patches for every node
 ├── control-plane/       # patches for control-plane nodes
+├── worker/              # patches for worker nodes (hiro-cmp-06): its network, without the control-plane VIP
 └── clusterconfig/       # rendered output, gitignored: plaintext secrets
 ```
 

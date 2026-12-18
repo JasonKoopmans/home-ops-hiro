@@ -47,7 +47,8 @@ New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spik
 | [runbook-n8n-3-upgrade](runbook-n8n-3-upgrade.md) | Upgrading n8n from 2.50.7 to 3.4.5: what was checked live (the 7 GB SQLite was compacted to 77 MB on 2026-12-07 UTC), the removed nodes, the Flux rollback trap, rehearsal on a copy, cutover and rollback | cut over 2026-12-09, soaking |
 | [runbook-local-render](runbook-local-render.md) | Rendering or schema-checking manifests with flux-local and kubeconform in Docker, including from a worktree; sizing a memory limit | live |
 | [runbook-alert-rule-testing](runbook-alert-rule-testing.md) | Writing or changing a PrometheusRule: promtool unit tests, mutation testing, listing what already alerts and verifying a merged rule | live |
-| [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) | Rolling a Talos release across the five nodes: node order (etcd leader, API VIP, Postgres primary), what to run before the first node, per node and after the last, Longhorn maintenance mode, the slow cmp-05; first roll not yet logged | live |
+| [runbook-talos-add-worker](runbook-talos-add-worker.md) | Adding `hiro-cmp-06`, the first worker: ISO from the schematic, first `apply-config --insecure` (`apply-node` cannot), post-join checks, keeping its Longhorn disk unschedulable; not yet executed | draft |
+| [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) | Rolling a Talos release across the six nodes (five control-plane, one worker, which goes first): node order (etcd leader, API VIP, Postgres primary), what to run before the first node, per node and after the last, Longhorn maintenance mode, the slow cmp-05; first roll not yet logged | live |
 
 ## An alert fired or something is broken
 

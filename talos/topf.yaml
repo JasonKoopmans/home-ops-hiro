@@ -21,7 +21,7 @@ schematicId: "@schematic.yaml"
 # below checks for it first.
 secretsPath: secrets.sops.yaml
 
-# `mac` is the node's NIC, used by control-plane/01-network.yaml.tpl.
+# `mac` is the node's NIC, used by control-plane/01-network.yaml.tpl and worker/01-network.yaml.tpl.
 nodes:
   - host: hiro-cmp-01
     ip: 192.168.25.21
@@ -48,3 +48,11 @@ nodes:
     role: control-plane
     data:
       mac: "bc:24:11:8e:69:d9"
+  # First worker: no etcd, no apiserver, no VIP. Disks by device path only:
+  # /dev/sda installs Talos (all/11-install-disk.yaml), /dev/sdb is the Longhorn
+  # user volume (all/05-machine-volumes.yaml). Adding it: docs/runbook-talos-add-worker.md.
+  - host: hiro-cmp-06
+    ip: 192.168.25.26
+    role: worker
+    data:
+      mac: "bc:24:11:bf:51:9d"
