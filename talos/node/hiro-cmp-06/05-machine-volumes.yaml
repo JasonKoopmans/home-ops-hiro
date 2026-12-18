@@ -1,0 +1,15 @@
+# hiro-cmp-06 is a virtio-blk VM, so its disks are /dev/vda and /dev/vdb, not
+# /dev/sda and /dev/sdb as on the other nodes (all/05-machine-volumes.yaml).
+# Select by serial, which the VM's disk config names by role (checked on the
+# booted VM 2026-12-18: serial LONGHORN is ~268 GB, by-id
+# /dev/disk/by-id/virtio-LONGHORN). A node-level patch must restate minSize
+# and grow, or validate fails with "min size or max size is required".
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: longhorn
+provisioning:
+  diskSelector:
+    match: disk.serial == 'LONGHORN' && !system_disk
+  minSize: 10GiB
+  grow: true

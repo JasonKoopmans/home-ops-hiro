@@ -44,8 +44,9 @@ kind: KubeAdmissionControlConfig
 name: PodSecurity
 $patch: delete
 ---
-# cluster.allowSchedulingOnControlPlanes: true. All five nodes are control
-# plane, so workloads run on them: remove the NoSchedule taint.
+# cluster.allowSchedulingOnControlPlanes: true. All five control-plane
+# nodes run workloads, so remove the NoSchedule taint (the worker, hiro-cmp-06,
+# gets none).
 apiVersion: v1alpha1
 kind: KubeNodeConfig
 taints:

@@ -36,6 +36,16 @@ if [[ ! -f "${config}" ]]; then
   exit 1
 fi
 
+# A worker runs no kube-apiserver: it has no encryptionconfig.yaml to read and its
+# config carries no key to compare, so the check has nothing to say. Skipping on
+# machine.type (not on a missing key) keeps a control-plane config that lost its
+# key a hard error.
+machine_type="$(yq 'select(.machine.type != null) | .machine.type' "${config}")"
+if [[ "${machine_type}" == "worker" ]]; then
+  echo "etcd encryption key check skipped: ${config} is a worker config (no kube-apiserver)"
+  exit 0
+fi
+
 # "<name> <secret>" per secretbox key, one line each.
 live_pairs="$(talosctl --nodes "${node}" read "${live_path}" |
   yq '.resources[].providers[].secretbox.keys[] | .name + " " + .secret')"

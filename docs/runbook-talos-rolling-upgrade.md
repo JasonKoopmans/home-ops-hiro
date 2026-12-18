@@ -1,4 +1,4 @@
-# Runbook: rolling a Talos release across the five nodes
+# Runbook: rolling a Talos release across the six nodes
 
 For a `talosVersion` bump in `talos/topf.yaml` (first written for v1.14.5 ➔ v1.14.7, 2026-11-25), rolled one node at a time with
 `task talos:upgrade-node`. A Kubernetes bump is `task talos:upgrade-k8s` and is not covered here; step 1 of *Before the first node*
@@ -11,8 +11,10 @@ whatever turns out wrong. The statements about `topf upgrade` come from reading 
 
 ## What a roll does to the cluster
 
-- **All five nodes are control-plane nodes and etcd members.** Quorum is 3, so one node out is safe and two out is the limit.
-  Never start a node while another is still out.
+- **Five nodes are control-plane nodes and etcd members; `hiro-cmp-06` is a worker.** Quorum is 3 of the five members, so one
+  control-plane node out is safe and two out is the limit. Never start a control-plane node while another is still out. The worker
+  has no etcd member, no apiserver and no VIP, so it does not count toward quorum and cannot be the etcd leader or VIP holder; it can
+  hold Longhorn replicas and, if one is ever scheduled there, a Postgres instance (check `task pg:status`).
 - **`topf upgrade` on one node** (topf docs, defaults): pulls the installer image from Image Factory (the node needs egress),
   installs it, cordons and drains the Kubernetes node (`--drain` is `true`, `--drain-timeout` is `5m`), reboots with kexec, waits
   `--stabilization-duration` (`30s`) for the node to stay ready, then uncordons. It asks for confirmation per node. It skips a node
@@ -42,7 +44,11 @@ whatever turns out wrong. The statements about `topf upgrade` come from reading 
 
 Read the three roles live before every node (commands under *For each node*). Then:
 
-1. Nodes with **none** of the three roles (etcd leader, API VIP holder, a Postgres instance) go first, lightest Longhorn load first.
+0. **`hiro-cmp-06` (the worker) first**, once it has joined and is healthy. It has none of the three roles, and nothing about its
+   reboot touches etcd, so it is the cheapest rehearsal of the sequence. Skip this step until it exists in the cluster
+   ([runbook-talos-add-worker](runbook-talos-add-worker.md)); a node that is in `topf.yaml` but not yet joined makes the commands
+   below fail against `192.168.25.26`.
+1. Control-plane nodes with **none** of the three roles (etcd leader, API VIP holder, a Postgres instance) go next, lightest Longhorn load first.
 2. Then the VIP holder and nodes with a Postgres **replica**.
 3. The Postgres **primary's** node after at least one replica node is done, and move the primary yourself first (step B2), onto an
    instance on an already-upgraded node, so it moves once. Left to the drain it would go to whichever replica is most advanced,
@@ -50,7 +56,7 @@ Read the three roles live before every node (commands under *For each node*). Th
 4. The **etcd leader last**, so leadership changes once, onto an upgraded node.
 
 The three roles cannot all be last, so the leader gets that place and the VIP (a few seconds of API blips, retry) and the primary
-(one switchover) take the rest. Node names map to IPs: `hiro-cmp-01` to `-05` are `192.168.25.21` to `.25`.
+(one switchover) take the rest. Node names map to IPs: `hiro-cmp-01` to `-06` are `192.168.25.21` to `.26` (`-06` is the worker).
 
 **Example, 2026-11-25** (a snapshot, not a rule; re-read before using): etcd leader cmp-03, VIP cmp-02, Postgres primary cmp-05
 with replicas on cmp-02 and cmp-03, so cmp-01, cmp-04, cmp-02, cmp-05, cmp-03. Replicas / attached Longhorn volumes per node that
@@ -68,7 +74,8 @@ kubelet or delete pods to speed it up. Measurements and what is under it: [runbo
 Once, from a shell with the repo's mise environment (`KUBECONFIG`, `TALOSCONFIG`, `SOPS_AGE_KEY_FILE` set; tools on the PATH):
 
 ```bash
-export IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.24,192.168.25.25
+export IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.24,192.168.25.25,192.168.25.26
+export CP_IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.24,192.168.25.25   # etcd commands: a worker has no etcd
 ```
 
 **1. The target is merged and the versions are what you think.**
@@ -80,8 +87,8 @@ talosctl -n $IPS version --short | grep -E 'NODE|Tag' | paste - - | awk '{print 
 kubectl get nodes -o wide
 ```
 
-Every node should print the old Talos tag, and the kubelet version in `kubectl get nodes` should equal `kubernetesVersion`. If it
-does not, `task talos:upgrade-k8s` is a separate job: do it after the Talos roll, not interleaved. On 2026-11-25 all five nodes were
+Every node (six, once `hiro-cmp-06` has joined) should print the old Talos tag, and the kubelet version in `kubectl get nodes` should equal `kubernetesVersion`. If it
+does not, `task talos:upgrade-k8s` is a separate job: do it after the Talos roll, not interleaved. On 2026-11-25 all five nodes (there was no worker yet) were
 on v1.14.5 and the kubelets already on v1.37.2, so only Talos needed rolling.
 
 **2. Read the release notes** for every release between the running tag and the target (method and traps:
@@ -172,11 +179,17 @@ window, and in particular no Longhorn chart bump while maintenance is on.
 
 Take `<name>` and `<ip>` from the order you settled on (`hiro-cmp-01` is `192.168.25.21`, and so on).
 
+**For `hiro-cmp-06` (the worker):** skip A (it holds no role), run B (`task node:predrain node=hiro-cmp-06`; the script treats a
+non-control-plane node as having no etcd to check), skip B2 unless `task pg:status` shows an instance there, then C and D. In D
+the `readyz` curl does not apply (there is no apiserver on a worker); `etcd status` against `$CP_IPS` should still show the same five
+members.
+
 **A. Re-read the three roles.** Any of them can have moved since the last node.
 
 ```bash
-talosctl -n $IPS etcd status | awk 'NR>1 && $2==$8 {print "etcd leader:", $1}'
-for ip in 21 22 23 24 25; do talosctl -n 192.168.25.$ip get addresses | grep -q '192.168.25.20/32' && echo "API VIP: 192.168.25.$ip"; done
+talosctl -n $CP_IPS etcd status | awk 'NR>1 && $2==$8 {print "etcd leader:", $1}'
+for ip in 21 22 23 24 25; do   # control-plane nodes only: the VIP is never on a worker
+  talosctl -n 192.168.25.$ip get addresses | grep -q '192.168.25.20/32' && echo "API VIP: 192.168.25.$ip"; done
 task pg:status
 ```
 
@@ -236,7 +249,7 @@ task talos:upgrade-node IP=<ip>
 kubectl get node <name>
 talosctl -n <ip> version --short | grep -E 'NODE|Tag'
 curl -sk -o /dev/null -w '%{http_code}\n' https://<ip>:6443/readyz
-talosctl -n $IPS etcd status
+talosctl -n $CP_IPS etcd status
 ```
 
 The node must be `Ready` and not `SchedulingDisabled`, on the new tag, `readyz` must answer 200 or 401, and `etcd status` must show five
@@ -278,13 +291,13 @@ read `replica-auto-balance` in particular ([the task's notes](../Taskfile.yaml) 
 ```bash
 talosctl -n $IPS version --short | grep -E 'NODE|Tag' | paste - - | awk '{print $2, $4}'
 kubectl get nodes
-talosctl -n $IPS etcd status
+talosctl -n $CP_IPS etcd status
 task cluster:health
 task pg:status
 kubectl get kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io -A --no-headers | grep -v True
 ```
 
-All five on the target tag, all `Ready` and schedulable, five etcd members on one leader (it will not be the one that led before),
+All six on the target tag, all `Ready` and schedulable, five etcd members on one leader (it will not be the one that led before),
 cluster health clean, Postgres 3/3, and the last command printing nothing. Compare the Longhorn spread with step 5; with
 `replica-auto-balance` back on, a little movement afterwards is it catching up, not a fault.
 
