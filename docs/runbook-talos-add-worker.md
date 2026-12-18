@@ -1,8 +1,9 @@
 # Runbook: adding a Talos worker node (`hiro-cmp-06`)
 
-> **Status: not yet executed.** Written 2026-12-18 with the Git change that adds `hiro-cmp-06` (the cluster's first worker) to
-> `talos/topf.yaml`. Nothing here has been run against a node. Anything marked **UNVERIFIED** is read from docs or inferred; fix this
-> page the first time it is wrong and fill in the log at the bottom.
+> **Status: in progress.** `hiro-cmp-06` was added on 2026-12-18 by following this page (first apply with `topf apply`, owner-run); the
+> first-join checks are in the Log. The ISO build step is the owner's and the other session's, and what auto-balance does to replicas over the
+> next day is not yet recorded. Anything marked **UNVERIFIED** is read from docs or inferred; fix this page the first time it is wrong and
+> keep the log at the bottom current.
 
 The VM is a Proxmox guest, 3 vCPU / 16 GiB, a **virtio-blk** machine whose disks are addressed by **serial**, never by hypervisor name
 (this repo is public; no hypervisor names, addresses or storage names go in it): serial `OS` (`/dev/vda`, ~150 GB) is the Talos install disk
@@ -239,4 +240,9 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
 
 | Date | What | Notes |
 |---|---|---|
+| 2026-12-18 | Disks checked on the booted VM (virtio-blk, so `vda`/`vdb`, not `sda`/`sdb`); `talos/node/hiro-cmp-06/` written with serial selectors | `OS` ~150 GB, `LONGHORN` ~268 GB (~250 GiB). Dry-run of `topf apply` against the node in maintenance mode: it detected maintenance, showed the full config, applied nothing. |
+| 2026-12-18 | First apply: `topf apply --nodes-filter '^hiro-cmp-06$'` (owner ran it) | Owner accepted the Longhorn disk schedulable on join. |
+| 2026-12-18 | First-join baseline, read about 3 minutes after the node joined | Node Ready, no control-plane label. Cilium, cilium-envoy, Spegel, Alloy, node-exporter and Multus Running, 0 restarts. Longhorn `instance-manager` up in ~2 min; Longhorn node and its one disk Ready and Schedulable (268 GB, 263 GB free). 0 replicas moved onto it yet, 23 volumes healthy. No stuck pods. |
+| 2026-12-18 | `longhorn-manager` on the node restarted once about 2 min after starting | Last log line was a fatal on the `default-replica-count` setting: "the object has been modified" (two writers on one Longhorn setting at first start). It recovered on the restart. Seen once; not yet a known pattern. Worth a look if it repeats on the next new node. |
+| 2026-12-18 | Disk write latency right after boot | `vda` ~51 ms, `vdb` ~5.6 ms (5-minute mean, during image unpacking). A boot burst, not a baseline. Compare: cmp-05 15.8 ms is its normal; the fast nodes are 0.6 to 1.5 ms. **Re-read `vda` after a day or two** (`rate(node_disk_write_time_seconds_total{device="vda",instance="192.168.25.26:9100"}[1h]) / rate(node_disk_writes_completed_total{...}[1h])`). `NodeSystemDiskWriteLatencyHigh` covers `vda` once #1263 merges. |
 | | | |
