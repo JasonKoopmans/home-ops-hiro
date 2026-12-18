@@ -105,8 +105,12 @@ talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp
 and disk config is in Git*). So a plain first apply registers `hiro-cmp-06` with a schedulable disk, and Longhorn can place or
 rebalance replicas on it at once.
 
-**Decision 2026-12-18: the disk may become schedulable on first join, so neither option below is needed**, provided the size check in step 1
-passed. They stay here for the case where that changes. Two ways to keep it out; prefer A.
+**Open decision (the owner said on 2026-12-18 that schedulable on first join is acceptable, before the next point was raised).**
+Schedulable on join is not passive: `replicaAutoBalance: best-effort` is set on the Longhorn HelmRelease and on every StorageClass
+(checked 2026-12-18), so as soon as the node registers Longhorn may start moving **existing** replicas onto its single disk, with no gate
+and nothing in Git to stop it. This node also has a different layout from the other five and a Postgres instance may land on it. If that
+move is wanted, do nothing here. If it is not wanted yet, use option A **before** the first apply (B has a race window, and the
+first rebalance can start inside it). Either way, confirm the size check in step 1 passed first. Two ways to keep it out; prefer A.
 
 - **A. Register it unschedulable.** Before the first apply, add a temporary per-node override that sets the same annotation with
   `allowScheduling: false`, as `talos/node/hiro-cmp-06/08-longhorn-nodeconfig.yaml` (topf applies `node/<host>/` last, per
