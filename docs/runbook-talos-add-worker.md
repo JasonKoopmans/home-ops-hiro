@@ -15,7 +15,8 @@ remove. `talos/worker/01-network.yaml.tpl` carries its static address and gatewa
 ## Before you start
 
 1. **Merge the PR, then `git pull --ff-only`.** Flux runs `origin/main`, and the tasks below read `talos/topf.yaml` from your tree.
-2. **`task talos:validate`** (renders every node, runs `talosctl validate --mode metal`). It needs `topf` and `talosctl` on the PATH,
+2. **`task talos:validate`** (renders every node, runs `talosctl validate --mode metal`; all six passed on 2026-12-18, run in the repo's
+   devcontainer image `jdxcode/mise:2026.12.6-debian` with the tools from `.mise.toml`). It needs `topf` and `talosctl` on the PATH,
    `talos/secrets.sops.yaml` and the age key. Never print or diff a rendered config (`talos/AGENTS.md`, *Never print a rendered config*).
 3. **The address is free and the MAC is the VM's.** `192.168.25.26` is in no manifest and did not answer ping on 2026-12-18. Cilium's
    LB pool (`kubernetes/apps/kube-system/cilium/app/networks.yaml`) is the whole `192.168.25.0/24`, so `.26` is inside it, exactly as
@@ -171,8 +172,8 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
 - Day-two changes to it use the normal path: `task talos:apply-node IP=192.168.25.26 MODE=try TIMEOUT=5m` (it has a machine
   config now, so the precondition passes) and `task talos:upgrade-node IP=192.168.25.26`. `apply-node` runs
   `scripts/talos-check-etcd-encryption.sh` first; it reads the apiserver's `encryptionconfig.yaml` from the node, which a worker does
-  not have, so the script now skips when the rendered config's `machine.type` is `worker`. That skip is **untested**
-  (`yq` and `topf` were not installed where it was written; only `bash -n` was run): run `DRY_RUN=1` first and read what it prints.
+  not have, so the script now skips when the rendered config's `machine.type` is `worker`. Checked 2026-12-18 against a
+  freshly rendered worker config (topf 0.6.2, no node contacted): it printed the skip line and exited 0. Still run `DRY_RUN=1` first.
 
 ## A task for the first apply (proposal, not added)
 
