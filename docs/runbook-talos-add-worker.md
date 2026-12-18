@@ -46,7 +46,9 @@ Check the disks the node sees before you apply anything (maintenance mode answer
 talosctl -n <boot-ip> -e <boot-ip> get disks --insecure
 ```
 
-`sda` should be the install disk and `sdb` the Longhorn disk, both by `dev_path`. If they come up in another order, stop: both
+`sda` should be the install disk and `sdb` the Longhorn disk, both by `dev_path`. **Check the SIZE column: `sdb` must be the 300 GB
+disk.** The selector in `all/05-machine-volumes.yaml` matches `/dev/sdb` and nothing about size (`minSize: 10GiB`, `grow: true`), so it
+will happily claim whichever disk Proxmox attached second. Disk order follows the VM's SCSI slots, so fix it in Proxmox, not in Talos. If they come up in another order, stop: both
 selectors are `disk.dev_path` matches and would pick the wrong disk.
 
 ## 2. First apply
@@ -76,7 +78,8 @@ talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp
 and disk config is in Git*). So a plain first apply registers `hiro-cmp-06` with a schedulable disk, and Longhorn can place or
 rebalance replicas on it at once.
 
-Two ways to keep it out. Prefer A.
+**Decision 2026-12-18: the disk may become schedulable on first join, so neither option below is needed**, provided the size check in step 1
+passed. They stay here for the case where that changes. Two ways to keep it out; prefer A.
 
 - **A. Register it unschedulable.** Before the first apply, add a temporary per-node override that sets the same annotation with
   `allowScheduling: false`, as `talos/node/hiro-cmp-06/08-longhorn-nodeconfig.yaml` (topf applies `node/<host>/` last, per
