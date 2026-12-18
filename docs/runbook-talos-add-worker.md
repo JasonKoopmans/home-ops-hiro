@@ -46,6 +46,21 @@ The VM needs a Talos ISO in maintenance mode. Use the same schematic and version
 - ISO URL shape: `https://factory.talos.dev/image/<schematic-id>/<talosVersion>/metal-<arch>.iso`. **UNVERIFIED:** use the
   architecture the Proxmox VM runs (the other nodes' `talosctl -n <ip> version` shows it).
 
+**Derive the URL when you need it; do not copy one from this page or from a prompt.** Version, schematic and architecture all change
+(a Talos bump, an edited `talos/schematic.yaml`, a different VM type), and a stale ISO gives a node the wrong version or missing
+extensions (Longhorn needs `iscsi-tools` and `util-linux-tools`). Derivation, in this order:
+
+```bash
+ver=$(yq '.talosVersion' talos/topf.yaml)
+id=$(curl -sX POST --data-binary @talos/schematic.yaml https://factory.talos.dev/schematics | jq -r .id)
+arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')   # amd64 on 2026-12-18
+echo "https://factory.talos.dev/image/${id}/${ver}/metal-${arch}.iso"
+curl -sI "https://factory.talos.dev/image/${id}/${ver}/metal-${arch}.iso" | head -1   # expect 200
+```
+
+Dated example only (2026-12-18: v1.14.7, amd64, schematic `c23d1653...4fe8d6a`): it is not an instruction. After the node boots,
+`talosctl -n <boot-ip> -e <boot-ip> version --insecure` must report the tag you derived.
+
 Attach the ISO to the VM and boot it. The console should show the Talos maintenance screen with an address from DHCP.
 **It will not have `192.168.25.26` yet**: the static address arrives with the config. Note the DHCP address it shows (`<boot-ip>`),
 or find it in the router's lease table by the MAC.
