@@ -26,6 +26,16 @@ remove. `talos/worker/01-network.yaml.tpl` carries its static address and gatewa
    Confirm the MAC in the VM's hardware tab against `data.mac` for `hiro-cmp-06`.
 4. **Quiet things first** if you are cautious: `task cluster:health` for a baseline. Adding a node touches nothing on the other five.
 
+## Disk serial convention
+
+Every new Talos VM gets a Proxmox `serial=` on each disk, named for the disk's **role, never the node**: `OS` (Talos install disk),
+`LONGHORN` (the Longhorn user volume), `LOCAL-HP` (the future `local-hostpath` volume). Short, uppercase, hyphens allowed; Proxmox's
+exact length limit was not confirmed. Serials need to be unique only within a VM, so the same three names repeat on every node, which
+is what lets one selector (`disk.serial == 'LONGHORN' && !system_disk`) live in `talos/all/` later. A VM that lacks a serial matches
+nothing, so the volume does not provision and nothing claims the wrong disk. The fleet (hiro-cmp-01 to -05) is not converted yet:
+revisit-register row 33. Until then `hiro-cmp-06` carries its selectors in `talos/node/hiro-cmp-06/` (to be written from the VM's
+real `talosctl get disks` output), and the existing nodes keep `/dev/sdX`.
+
 ## 1. Build the boot media
 
 The VM needs a Talos ISO in maintenance mode. Use the same schematic and version as the other nodes, so the extensions match:
