@@ -81,7 +81,22 @@ nothing, so the volume does not provision rather than claiming the wrong disk. T
 **Per-node disk selectors** (`talos/node/hiro-cmp-06/`, applied after `worker/`, written from the real serials 2026-12-18). Rendered and `task talos:validate`'s script passed for all six nodes, with no node contacted: `hiro-cmp-06` renders the serial selectors, `hiro-cmp-05` still renders `/dev/sda` and `/dev/sdb`. **A node-level `UserVolumeConfig` `longhorn` patch must restate `minSize: 10GiB` and `grow: true`**: with only `diskSelector`, `talosctl validate` fails with `UserVolumeConfig/longhorn: min size or max size is required`. The `UnattendedInstallConfig` override needs only `provisioning.diskSelector.match`. Check rendered values per document without printing the config (`yq` the selector only).
 
 `task talos:apply-node` **cannot do this one**: its precondition `talosctl --nodes {{.IP}} get machineconfig` needs a node that already
-has a machine config, and a node in maintenance mode has none. Render the config and apply it by hand:
+has a machine config, and a node in maintenance mode has none. `topf apply` can: it detects maintenance mode itself. Verified
+2026-12-18 with `topf apply --dry-run` against the booted VM (topf 0.6.2): it logged `all nodes are in maintenance stage. ignoring the
+post-apply checks`, showed the full config as a diff against nothing, and applied nothing. topf reaches the node at the `ip` in
+`talos/topf.yaml` (`192.168.25.26`), so the VM must already answer there; if it is still on a DHCP address, give it the reservation first.
+
+```bash
+cd talos
+topf apply --dry-run --nodes-filter '^hiro-cmp-06$'
+topf apply --nodes-filter '^hiro-cmp-06$'
+```
+
+The first command is the read-only check; the second asks for confirmation and applies. Leave `--auto-bootstrap` off (a worker
+joins an existing cluster). Do not paste the dry-run diff anywhere: it holds the discovery cluster ID, and everything else it
+redacts is only as safe as topf's redaction.
+
+Fallback if `topf apply` misbehaves on a maintenance-mode node (the manual route, not needed so far):
 
 ```bash
 cd talos
@@ -89,12 +104,11 @@ topf render --nodes-filter '^hiro-cmp-06$' --output clusterconfig
 talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp-06.yaml
 ```
 
-- `--insecure` is required because the node has no client certificates yet. No `--mode`: a new node installs and reboots.
-- `<boot-ip>` is the DHCP address from step 1. After the config applies, the node installs to the `OS` disk (`/dev/vda`), reboots and comes
-  back on `192.168.25.26`. If you gave the VM a DHCP reservation for `.26` the two are the same.
+- `--insecure` (fallback only) is required because the node has no client certificates yet. No `--mode`: a new node installs and reboots.
+- After the config applies, the node installs to the `OS` disk (`/dev/vda`), reboots and comes back on `192.168.25.26`.
 - **No bootstrap.** A worker joins the existing cluster; `task bootstrap:talos` and `--auto-bootstrap` are for a new cluster and must
   not be run here.
-- The rendered file holds the cluster secrets in plaintext. Do not print it. Delete `talos/clusterconfig/hiro-cmp-06.yaml` when
+- A rendered file (fallback route) holds the cluster secrets in plaintext. Do not print it. Delete `talos/clusterconfig/hiro-cmp-06.yaml` when
   the node is up (the directory is gitignored, but the file is still there).
 - Do not apply before the Longhorn step below if you want the disk kept out of scheduling from the start.
 
@@ -209,30 +223,9 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
   not have, so the script now skips when the rendered config's `machine.type` is `worker`. Checked 2026-12-18 against a
   freshly rendered worker config (topf 0.6.2, no node contacted): it printed the skip line and exited 0. Still run `DRY_RUN=1` first.
 
-## A task for the first apply (proposal, not added)
+## No task needed for the first apply
 
-If this is going to be done again, a task would save the manual two commands. It must look the node up by host, not by IP, because
-`apply-node`'s `NODE_HOST` lookup works from the IP and the precondition is what blocks it. Remember **go-task `sh:` variables ignore
-`dir:`** (`talos/AGENTS.md`, *What the topf migration taught*): `cd` inside the `sh:` body.
-
-```yaml
-  # Not in the Taskfile. First apply of a node in maintenance mode: no machine config exists, so no
-  # `get machineconfig` precondition, and --insecure instead of the talosconfig client certificate.
-  apply-new-node:
-    desc: First apply to a node in maintenance mode [HOST=required BOOT_IP=required]
-    dir: '{{.TALOS_DIR}}'
-    cmds:
-      - topf render --nodes-filter '^{{.HOST}}$' --output clusterconfig
-      - talosctl apply-config --insecure --nodes {{.BOOT_IP}} --file {{.TALOS_DIR | shellQuote}}/clusterconfig/{{.HOST}}.yaml
-    requires:
-      vars: [HOST, BOOT_IP]
-    preconditions:
-      - sh: test -f {{.TALOS_DIR | shellQuote}}/secrets.sops.yaml
-        msg: talos/secrets.sops.yaml is missing; topf would generate a new bundle instead of failing.
-      - which topf talosctl
-```
-
-It was not added or run: `task` is not available where this was written. Say if you want it in the Taskfile.
+`topf apply --nodes-filter '^hiro-cmp-06$'` already handles a node in maintenance mode (see *First apply*), so the `apply-new-node` task proposed earlier is dropped. Day-two applies keep using `task talos:apply-node`.
 
 ## Open questions
 
