@@ -84,7 +84,7 @@ nothing, so the volume does not provision rather than claiming the wrong disk. T
 has a machine config, and a node in maintenance mode has none. `topf apply` can: it detects maintenance mode itself. Verified
 2026-12-18 with `topf apply --dry-run` against the booted VM (topf 0.6.2): it logged `all nodes are in maintenance stage. ignoring the
 post-apply checks`, showed the full config as a diff against nothing, and applied nothing. topf reaches the node at the `ip` in
-`talos/topf.yaml` (`192.168.25.26`), so the VM must already answer there. **Precondition:** a router reservation for the VM's MAC at `192.168.25.26`, or the apply fails or hangs with no clear reason. The 2026-12-18 dry-run reached the node, so `.26` answered; how it got that address (reservation or otherwise) was not recorded. If the booted VM shows a different address, use the fallback below.
+`talos/topf.yaml` (`192.168.25.26`), so the VM must already answer there. **Precondition:** a router reservation for the VM's MAC at `192.168.25.26`, or the apply fails or hangs with no clear reason. On 2026-12-18 `hiro-cmp-06` got `.26` from a router reservation for its MAC (owner-confirmed), and the `topf apply` dry-run reached it there. If the booted VM shows a different address, use the fallback below.
 
 ```bash
 cd talos
