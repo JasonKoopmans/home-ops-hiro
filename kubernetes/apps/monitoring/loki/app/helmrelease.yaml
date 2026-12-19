@@ -161,6 +161,15 @@ spec:
         # tolerable here and older data lives in MinIO.
         storageClass: longhorn-tsdb
         size: 10Gi
+        # The chart default is `whenScaled: Delete`, so `kubectl scale sts/loki
+        # --replicas=0` DELETES the PVC and its Longhorn volume (reclaim policy
+        # Delete, and this class has no backups): it did on 2026-12-19 during a
+        # Talos roll, losing the unflushed WAL. Retain keeps the volume across a
+        # scale to zero. `whenDeleted` stays at the chart's Delete on purpose, so
+        # removing the app (docs/runbook-remove-app.md) still frees the volume.
+        # The retention policy is not in the pod template, so changing it rolls
+        # nothing.
+        whenScaled: Retain
       resources:
         requests:
           cpu: 50m

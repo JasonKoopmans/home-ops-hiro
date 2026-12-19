@@ -48,7 +48,7 @@ New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spik
 | [runbook-local-render](runbook-local-render.md) | Rendering or schema-checking manifests with flux-local and kubeconform in Docker, including from a worktree; sizing a memory limit | live |
 | [runbook-alert-rule-testing](runbook-alert-rule-testing.md) | Writing or changing a PrometheusRule: promtool unit tests, mutation testing, listing what already alerts and verifying a merged rule | live |
 | [runbook-talos-add-worker](runbook-talos-add-worker.md) | Adding `hiro-cmp-06`, the first worker: ISO from the schematic, first apply with `topf apply` (`apply-node` cannot), post-join checks, the Longhorn disk (schedulable on join, owner decision); executed 2026-12-18, follow-up pending | in progress |
-| [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) | Rolling a Talos release across the six nodes (five control-plane, one worker, which goes first): node order (etcd leader, API VIP, Postgres primary), what to run before the first node, per node and after the last, Longhorn maintenance mode, the slow cmp-05; first roll not yet logged | live |
+| [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) | Rolling a Talos release across the six nodes (five control-plane, one worker, which goes first): node order (etcd leader, API VIP, Postgres primary), what to run before the first node, per node and after the last, Longhorn maintenance mode, the slow cmp-05; scaling big-volume workloads to zero first (and the StatefulSet PVC-retention trap), rolling without `task`/`topf`; first roll logged 2026-12-19 | live |
 
 ## An alert fired or something is broken
 

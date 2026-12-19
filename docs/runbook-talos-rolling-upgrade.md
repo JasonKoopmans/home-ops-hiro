@@ -5,9 +5,10 @@ For a `talosVersion` bump in `talos/topf.yaml` (first written for v1.14.5 ➔ v1
 tells you whether you need one.
 
 **What has been exercised.** The read-only commands below (role lookups, `status`, dry runs) were run against the live cluster on
-2026-11-25. The roll itself has not been run with this sequence yet: fill in the *Roll log* at the bottom the first time and fix
-whatever turns out wrong. The statements about `topf upgrade` come from reading topf's docs page
-([upgrade](https://postfinance.github.io/topf/main/commands/upgrade/)), not from running it; `topf upgrade --help` is the check.
+2026-11-25. The roll itself was run once, v1.14.7 ➔ v1.14.8 on 2026-12-19 UTC, **without `topf` or `task`** (neither was installed on
+the Mac that drove it): see *Upgrading a node without `topf` or `task`*, *Scaling workloads to zero first* and the *Roll log*. The `topf upgrade` path below is still unexercised; the statements about it
+come from reading topf's docs page ([upgrade](https://postfinance.github.io/topf/main/commands/upgrade/)), not from running it;
+`topf upgrade --help` is the check.
 
 ## What a roll does to the cluster
 
@@ -278,6 +279,64 @@ Notes for particular nodes:
   node-disk alert; see *Order*. Pods may land on cmp-01, which was near 97% memory in the 2026-10-08 incident (talos/AGENTS.md).
 - **The last node**: `forfeit=true` in B, so leadership moves once, onto an upgraded node.
 
+## Upgrading a node without `topf` or `task`
+
+Used on 2026-12-19 because `mise`, `task`, `topf` and `yq` were absent on the driving Mac. The installer image is the one in the node's
+own config with the tag changed, so the schematic is unchanged. Read it without printing the config (a positive match prints only that
+string; see *Never print a rendered config* in [talos/AGENTS.md](../talos/AGENTS.md)):
+
+```bash
+talosctl -n <ip> get machineconfig -o yaml | grep -o -E 'factory\.talos\.dev/[a-z-]*/[0-9a-f]{64}:v[0-9.]+' | sort -u
+talosctl -n <ip> upgrade --image factory.talos.dev/metal-installer/<schematic-id>:<new-tag> --wait --timeout 25m
+```
+
+This `talosctl` drains and uncordons the node itself (the output ended `waiting for node to become Ready`, `uncordoning node`,
+`node uncordoned`), so a node you cordoned and drained earlier ends up uncordoned. It does not check Longhorn or Postgres.
+
+Other things that differ on a Mac with only `kubectl`, `talosctl` and Docker:
+
+- `scripts/cluster-healthcheck.sh` needs bash 4 (`local -A`) and fails on macOS bash 3.2 with `debug: unbound variable`. Run it in the
+  devcontainer; otherwise check nodes, Flux, Pending pods and volume robustness by hand.
+- `scripts/longhorn-backup-all.sh`, `longhorn-maintenance.sh`, `node-predrain-check.sh` and `alertmanager-silence.sh` run on bash 3.2.
+  `node-predrain-check.sh --node <name> --forfeit-etcd` is the script form of `task node:predrain ... forfeit=true`. The silence script
+  needs a `jq` on the PATH (a Docker-backed wrapper script worked; a shell alias does not reach scripts).
+- `kubectl cnpg` was not installed. It was downloaded for one session (`kubectl-cnpg_1.30.2_darwin_arm64.tar.gz`, 22 MB, from the
+  CloudNativePG release matching the operator) and run from a scratch directory. Installing it is still an open item (step 4).
+
+## Scaling workloads to zero first
+
+Longhorn rebuilds a replica for every volume that was attached while its node went down. A volume that is **detached** has nothing
+to rebuild: `offline-replica-rebuilding` is false (checked 2026-12-19), so its replicas just sit stopped until the volume is attached
+again. Scaling the writers of the big volumes to zero before the roll removed the biggest "replication wave" (the 99 GB MinIO
+volume), and the roll then needed only small serial rebuilds (about 1.4 GB n8n and a few tiny volumes, one at a time under the
+maintenance limit of 1, a few minutes per node).
+
+What was scaled down on 2026-12-19, in this order, with the reason. Record the original replica counts first.
+
+| Order | Workload | Volume | Why |
+|---|---|---|---|
+| 1 | `thanos-compactor`, `thanos-storegateway`, `thanos-query` | 30 GB scratch (compactor) | They only use MinIO; the compactor is batch work |
+| 2 | `loki` and its two caches | 10 GB | Loki's object store is MinIO. **See the warning below** |
+| 3 | `minio` | 120 GB (99 GB used), 2 replicas | The largest rebuild by far |
+| 4 | `ollama`, `obsidian`, `qbittorrent`, `metube` | 8 GB, 5+20 GB, 4 GB, 20 GB | Large, non-critical, 3 replicas (metube 1) |
+
+Kept running on purpose: **Postgres** (CloudNativePG handles it; step B2), **n8n** (event path, 3 replicas, small) and Prometheus
+(scaling it blinds the alerts that watch the roll).
+
+- **Check `persistentVolumeClaimRetentionPolicy` on every StatefulSet before scaling it to 0.** `loki` had `whenScaled: Delete`
+  (the chart default; the two Loki caches have `Retain`), so scaling it to 0 **deleted its PVC and the Longhorn volume**. The Loki
+  HelmRelease now sets `singleBinary.persistence.whenScaled: Retain`, but any other chart's StatefulSet may have the same default. The class is `longhorn-tsdb`:
+  no backups. Loki came back with an empty volume and lost whatever had not been flushed to MinIO (up to about 2 hours; the flush on
+  shutdown also raced MinIO going down, because MinIO was scaled to 0 seconds after Loki). Before scaling a StatefulSet:
+  `kubectl get sts -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,SCALED:.spec.persistentVolumeClaimRetentionPolicy.whenScaled'`.
+  For Loki, `POST /flush` and wait for the bucket to stop growing first, or leave it running (a 0.2 GB volume is cheap to rebuild).
+- **Wait for each StatefulSet's pod to be gone before scaling what it writes to.** Scale consumers first, then wait, then MinIO.
+- **Flux does not undo the scale.** No HelmRelease here sets `driftDetection` (checked 2026-12-19), so helm-controller leaves a
+  scaled-down Deployment alone until the release changes; this is another reason to merge nothing during the window.
+- **Restore in reverse:** `minio` first (wait for `rollout status`), then Loki and its caches, then Thanos, then the rest. Do it
+  before `mode=off` (the order used on 2026-12-19; the other order was not tried). CronJobs that depend on a scaled workload fail
+  until it is back (`pocket-bridge` failed its Obsidian preflight while `obsidian` was at 0); they recover on the next run.
+
 ## After the last node
 
 ```bash
@@ -333,6 +392,34 @@ Finally fill in the *Roll log* below and anything this runbook got wrong.
 
 Fill in on each roll: what was run, how long each node took end to end, and anything that differed from this page.
 
-| Date | Release | Node | Started | Ready again | Longhorn healthy | Notes |
-|---|---|---|---|---|---|---|
-| | | | | | | |
+**2026-12-19 UTC, v1.14.7 ➔ v1.14.8**, driven from a Mac with `kubectl`,
+`talosctl` and Docker only (no `task`, `topf` or `mise`). Prep ran about 00:05 to 00:20 UTC (backups, maintenance on, silence, scale-downs; the backup script reported 12 of 17 `default`-group
+volumes done, and the 5 that failed are the detached ones, reason not logged); the nodes took roughly the next two and a half hours. Per-node
+start and ready times were not written down, so the table has order and notes only; record them next time.
+
+Roles at the start: etcd leader cmp-03, API VIP cmp-04, Postgres primary `postgres-1` on cmp-02 (replicas cmp-01 and cmp-03). Order:
+cmp-06 (worker, rehearsal), cmp-05 (no role), cmp-01 (replica), cmp-04 (VIP), cmp-02 (primary, moved first), cmp-03 (leader and
+VIP last, leadership forfeited first). The VIP moved on each shutdown of its holder (cmp-04 ➔ cmp-02 ➔ cmp-03 ➔ cmp-05) and answered
+200 within about a minute every time.
+
+| Date | Release | Node | Notes |
+|---|---|---|---|
+| 2026-12-19 | v1.14.8 | hiro-cmp-06 | Held the only replica of the (detached) metube volume. |
+| 2026-12-19 | v1.14.8 | hiro-cmp-05 | The drain retried about 30 s on the Longhorn instance-manager PDB, then went through. |
+| 2026-12-19 | v1.14.8 | hiro-cmp-01 | `postgres-2` down for the outage (single replica). Three small volumes rebuilt one at a time afterwards. |
+| 2026-12-19 | v1.14.8 | hiro-cmp-04 | Held the API VIP. |
+| 2026-12-19 | v1.14.8 | hiro-cmp-02 | Primary moved first with `kubectl cnpg promote postgres postgres-2` (about 30 s switchover). |
+| 2026-12-19 | v1.14.8 | hiro-cmp-03 | `--forfeit-etcd` moved leadership to cmp-04. Eight small volumes rebuilt serially, a few minutes. |
+
+After the roll: all six nodes on v1.14.8, five etcd members on one leader (cmp-04), every attached volume healthy, Postgres 3/3,
+Flux all Ready, maintenance off with `600`, `best-effort` and `5` back.
+
+What went wrong, in order of cost:
+
+- **Loki's volume was deleted** by scaling the StatefulSet to 0 (see *Scaling workloads to zero first*). Loki restarted on an empty
+  10 GiB volume; up to about 2 hours of logs before the shutdown may be gone. Not yet confirmed by querying Loki.
+- **The silence vanished.** `alertmanager-silence.sh --expire` returned HTTP 404 and `--list` was empty about 2.8 hours into a 4-hour
+  silence, so it probably did not survive an Alertmanager pod move during a drain (not verified). Do not rely on a silence lasting
+  the whole roll; the `for:` windows in step 8 are the real protection.
+- **`pocket-bridge` jobs failed** (Obsidian preflight) while `obsidian` was scaled to 0. Self-healing.
+- **Tooling gaps** on the driving machine: no `task`/`topf`/`mise`, bash 3.2 for the health check, no `kubectl-cnpg`.
