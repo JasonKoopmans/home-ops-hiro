@@ -64,7 +64,7 @@ spec:
               # no command: override needed, and those three flags are never
               # repeated here.
               repository: mcr.microsoft.com/playwright/mcp
-              tag: v0.0.87@sha256:34a09f5634672531a7955a6a9ae5a4934aa014ec7afc91606c91a8c060d30c14
+              tag: v0.0.88@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3
             args:
               # The contract: HTTP on 3000, MCP at /mcp (upstream's default
               # path, not configurable — confirmed in source and README).
