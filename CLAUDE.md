@@ -22,7 +22,7 @@ There is no unit-test suite; the manifests are the code. Verify with:
 ### Cluster access
 
 - `KUBECONFIG`, `SOPS_AGE_KEY_FILE`, and `TALOSCONFIG` point at repo-local files (`kubeconfig`, `age.key`, `talos/clusterconfig/talosconfig`) via `.mise.toml` and the Taskfile. In a fresh clone or worktree these files are absent — read-only analysis still works, cluster commands don't.
-- **A Claude Code Bash call does not inherit mise's environment.** `KUBECONFIG` and `SOPS_AGE_KEY_FILE` are unset there, and `kustomize` and `yq` were not on `PATH` (checked 2026-11-07; `kubectl kustomize` renders without them). Export `KUBECONFIG` in the same command, and run a mise-managed tool with `mise exec --`.
+- **A Claude Code Bash call does not inherit mise's environment.** `KUBECONFIG` and `SOPS_AGE_KEY_FILE` are unset there, and `kustomize` and `yq` were not on `PATH` (checked 2026-11-07; `kubectl kustomize` renders without them). Export `KUBECONFIG` in the same command, and run a mise-managed tool with `mise exec --`. On the owner's Mac `mise` itself was missing too (checked 2026-12-19): use Docker, e.g. `docker run --rm -v "$PWD:/m:ro" koalaman/shellcheck:v0.11.0 /m/<script>`.
 - **In a worktree, point `KUBECONFIG` at the main checkout's `kubeconfig` by absolute path** (quote it if the path has a space) instead of `cd`-ing there, which abandons the worktree's git context. Cluster commands do not care about the working directory.
 - Read-only `kubectl`/`flux` commands are fine for diagnosis. **Never `kubectl apply`/`delete`/`edit` Flux-managed resources** — change Git instead. `task apply` exists for imperative testing but prefer letting Flux reconcile.
 - Before risky operations (node work, storage changes), run `task cluster:health`.

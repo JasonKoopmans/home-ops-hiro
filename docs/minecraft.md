@@ -50,6 +50,8 @@ Still unproven: restore test (below), Longhorn snapshot of `minecraft-pvc` befor
 - **Resources are guesses.** Heap 3G, memory request 4Gi and limit 5Gi, CPU request 500m, view distance 9, 20 players. Revisit
   with `max_over_time(container_memory_working_set_bytes{pod=~"minecraft-.*"}[14d])` (limit near 2x the peak) after a
   week of real play with several players online, and watch CPU on `hiro-cmp-03`.
+- **Startup is close to the Helm limit.** It took 3m20s from pod start to Ready on `hiro-cmp-03` (2026-12-19), against a 5 minute upgrade timeout.
+  On a busier node a good upgrade could time out and roll back. Raising `timeout` to 10m needs no `waitStrategy`.
 - **Homepage widget** on `app/tcproute.yaml` uses `udp://minecraft.default:25565`; the Java port is TCP, so the widget is
   probably wrong. Not changed.
 - **World PVC is 1Gi** and also holds the old `Kubeworld`; see Sizing.

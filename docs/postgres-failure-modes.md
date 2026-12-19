@@ -131,6 +131,14 @@ primary was down from 12:42 to 12:45Z, about 3 minutes rather than the "seconds 
 errors in its log and replication lag was 0 on all three instances afterwards. Plan about a 3-minute write gap for any change that
 rolls the pods (resources, image, parameters that need a restart).
 
+**An operator update does the same**, because it changes the bootstrap image in every instance pod. CloudNativePG 1.30.2 to 1.31.0 (2026-12-19,
+merged by Renovate) stopped the primary at 22:45:46Z and had it Ready at 22:49:06Z, 3m20s later.
+
+**Most of that gap is a setting.** The replacement pod was created 182 s after the stop and was Ready 18 s later. `smartShutdownTimeout` is 180 on the
+live cluster: Postgres waits that long for clients to disconnect by themselves, and pooled clients never do. It is not set in Git. It comes from
+the old CRD default, which 1.31 changed to 0 for new clusters only. Setting `smartShutdownTimeout: 0` in `cluster.yaml` should cut the gap to about
+20 seconds (**reasoned, not tested**); open connections are then closed at once and clients must reconnect.
+
 ### A node is lost entirely — **self-healing, but with a rebuild**
 
 This is where the storage choice bites, and it is worth being precise about.
