@@ -37,7 +37,7 @@ spec:
           app:
             image:
               repository: ghcr.io/czlonkowski/n8n-mcp
-              tag: 2.106.0@sha256:890713719a0f39cf01d07995cbfded31f97426f7f6d488b3ba923f2aead56f2b
+              tag: 2.108.0@sha256:e7c6e7e0003e677353f72698af25b1c90828d1350d5b46ec7de6d0db104f8d5f
             env:
               # Without MCP_MODE the image starts in stdio mode and nothing ever
               # listens. The cluster contract, port 3000 on /mcp, is honoured by
