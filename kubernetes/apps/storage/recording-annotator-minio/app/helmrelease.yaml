@@ -61,7 +61,7 @@ spec:
     # (runbook, post-swap step 4).
     image:
       repository: docker.io/pgsty/silo
-      tag: RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+      tag: RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
 
     # Client image the chart's hook/job containers use (bucket create, users, policies). Unused on upgrade
     # because upgrade.disableHooks is true, but it must stay pullable: a fresh install runs it. Same release
