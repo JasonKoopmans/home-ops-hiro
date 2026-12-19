@@ -111,7 +111,7 @@ talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp
   not be run here.
 - A rendered file (fallback route) holds the cluster secrets in plaintext. Do not print it. Delete `talos/clusterconfig/hiro-cmp-06.yaml` when
   the node is up (the directory is gitignored, but the file is still there).
-- Do not apply before the Longhorn step below if you want the disk kept out of scheduling from the start.
+- `hiro-cmp-06` is already applied with the disk schedulable (owner decision, below). Only for a **later** worker where that is not wanted: do not apply before the Longhorn step below.
 
 ### Keeping the Longhorn disk unschedulable until the hardware is ready
 
@@ -124,10 +124,10 @@ rebalance replicas on it at once.
 `replicaAutoBalance: best-effort` is set on the Longhorn HelmRelease and on every StorageClass (checked 2026-12-18), so as soon as the
 node registers Longhorn may start moving **existing** replicas onto its single disk, with no gate. Expect that after the first apply:
 watch replica rebuilds and node load (`docs/gotchas-storage.md`), and expect a Postgres instance may land on the node. The options
-below are kept only for the case the decision is reversed before the apply. To keep the disk out instead, use option A **before** the first apply (B has a race window,
+below are kept for a later worker where schedulable on join is not wanted; they no longer apply to `hiro-cmp-06`, which has joined. To keep a new node's disk out, use option A **before** that node's first apply (B has a race window,
 and the first rebalance can start inside it). Either way, confirm the size check in step 1 passed first. Two ways to keep it out; prefer A.
 
-- **A. Register it unschedulable.** Before the first apply, add a temporary per-node override that sets the same annotation with
+- **A. Register it unschedulable.** For a later worker, before its first apply, add a temporary per-node override that sets the same annotation with
   `allowScheduling: false`, as `talos/node/hiro-cmp-06/08-longhorn-nodeconfig.yaml` (topf applies `node/<host>/` last, per
   `talos/README.md`):
 
