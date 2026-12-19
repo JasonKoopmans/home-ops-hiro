@@ -68,7 +68,7 @@ spec:
     # string as the server (the two are published together).
     mcImage:
       repository: docker.io/pgsty/mc
-      tag: RELEASE.2026-11-12T00-00-00Z@sha256:b532278b7a3747dbab6fe45eebb40a653efa704e6758e24e9d9ec54fc96c1800
+      tag: RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
 
     # Single-node deployment dedicated to RecordingAnnotator (spec section 9) — deliberately separate from
     # the shared storage/minio instance (Thanos/Loki), which is already capacity-constrained and unrelated
