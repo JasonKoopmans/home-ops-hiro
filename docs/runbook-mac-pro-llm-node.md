@@ -1,0 +1,93 @@
+# Adding a Mac Pro 6,1 as an LLM node
+
+> **Status:** reference. Every step was done once by hand on `vm08` (2026-12-19). The scripts in `scripts/mac-pro-llm/` were then
+> generalised from the ones used there. They are linted and tested against a simulated host, but **not yet run on a real second machine**.
+
+The result is a Proxmox host with one Ubuntu VM that owns both GPUs and runs `llama-server` on port 8080. How the cluster reaches it is
+in [local-llm](local-llm.md).
+
+**The VM must stay trusted, single-purpose and off the public internet.** This Mac's firmware does not declare interrupt remapping, so
+passthrough needs `allow_unsafe_interrupts=1`. With that set, a hostile guest could attack the host.
+
+## Before buying another one
+
+| Check | Why |
+|---|---|
+| Two **D700** cards (6 GB each) | The only ones tested. D500 has 3 GB per card and D300 has 2 GB, so an 8B model does not fit, and their PCI IDs and VBIOS differ |
+| 64 GB RAM or more | Larger MoE models overflow into system RAM |
+| SSD with 150 GB free | Ubuntu, the build and a few models |
+
+The CPU has AVX but no AVX2, so prebuilt images and binaries that need AVX2 crash with "illegal instruction".
+
+A second machine is a second server, not a bigger one: one model is not spread across both. It gives room for another model, or a spare.
+
+## Settings file
+
+Each machine has one `scripts/mac-pro-llm/<host>.env`. Copy `vm08.env` and change at least `HOST`, `VMID` (free in the whole Proxmox
+cluster), `VMNAME`, and whatever step 1 shows to be different. Keep secrets out of it: this repository is public.
+
+Copy the folder to the host, and later to the VM, then name the settings file in `NODE`:
+
+```bash
+scp -r scripts/mac-pro-llm root@<host>:/root/
+```
+
+## On the Proxmox host, as root
+
+Run these from `/root/mac-pro-llm` after `export NODE=<host>`. Stop at the first step that does not pass.
+
+| # | Command | Pass |
+|---|---|---|
+| 1 | `bash host-prepare.sh inspect` | Two GPUs. Each IOMMU group holds only that GPU and its audio function. VFCT table present. Copy the addresses and root ports into the settings file |
+| 2 | `python3 vfct-extract.py` | Two images with different part numbers. Copy file names and part numbers into the settings file, matching by PCI bus |
+| 3 | `bash host-prepare.sh vfio` | `VFIO SET` |
+| 4 | `bash host-gpu.sh fix`, then reboot the host | After the reboot, `bash host-gpu.sh status` needs the VM from step 5, so check with `lspci -nnk -d 1002:`: all four functions on `vfio-pci` |
+| 5 | `bash host-prepare.sh create-vm` | `VM CREATED`, with the MAC address |
+| 6 | Reserve the address on the router, then install Ubuntu (below) | SSH to the VM works |
+| 7 | `bash host-gpu.sh attach-a` | `CHECK OK: 1 GPU(s)` |
+| 8 | `bash host-gpu.sh cycle` | `RESTART TEST PASSED`: the card survives VM restarts without a host reboot |
+| 9 | `bash host-gpu.sh attach-b`, then `cycle` again | `CHECK OK: 2 GPU(s)`, each with its own VBIOS |
+
+- **The attached screen freezes early in boot after step 4.** That is expected: the host gives up its only graphics cards. Make sure SSH
+  and the web page work before you reboot.
+- **`failed to reset PCI device` at VM start is harmless.** VFIO resets the card through its PCIe port instead.
+- **Skipping `fix` breaks passthrough.** The host mistakes the reset at VM start for a card being unplugged, and takes the GPU from the
+  VM. The card then needs a host reboot.
+
+**Ubuntu install:** use `VMNAME` as the hostname, turn on OpenSSH, and grow `ubuntu-lv` to the full volume group on the storage page.
+After the first boot, run `sudo apt update && sudo apt install -y qemu-guest-agent && sudo systemctl start qemu-guest-agent`.
+
+## In the VM, as your normal user
+
+Copy the folder to your home directory and run from inside it, after `export NODE=<host>`.
+
+| # | Command | Pass |
+|---|---|---|
+| 10 | `bash guest-build.sh setup` | `SETUP DONE`. Open a new SSH session afterwards |
+| 11 | `bash guest-build.sh bench` | Both cards reach about 850 MHz core and 1,370 MHz memory, no GPU errors, about 20 tokens/s generation on Qwen3-8B |
+| 12 | `bash guest-server.sh install` | `SERVER OK`: 401 without the key, an answer with it |
+
+Then, on the host, let the VM start at boot: `qm set <VMID> --onboot 1`.
+
+- The build is pinned to `LLAMA_COMMIT`. Change it on purpose, then repeat step 11.
+- The server names both GPUs. If a card is missing it refuses to start, because overcommitting VRAM has crashed this machine.
+- The key is generated on the VM in `/etc/llama-server/api-key`. Put it in the cluster with `sops`, never in the settings file.
+
+## In the cluster
+
+Replacing `vm08`: change the address in `kubernetes/apps/default/llm/app/service.yaml` and `llm-backend-key`.
+
+Adding a second server next to it: this needs a design choice first, since each server generates its own key and the route adds only one.
+The simplest way is to give both servers the same key, then add the second address as an endpoint. That only works when both serve
+the same model name.
+
+## Undo
+
+| To undo | Command |
+|---|---|
+| The service | `bash guest-server.sh remove` (VM) |
+| GPUs in the VM | `bash host-gpu.sh detach` (host) |
+| Hotplug fix and vfio | `bash host-gpu.sh unfix`, `bash host-prepare.sh undo-vfio`, then reboot the host |
+
+If the host is unreachable after step 4, press `e` in the GRUB menu, add `module_blacklist=vfio_pci` to the `linux` line and boot. This
+recovery path is untested.

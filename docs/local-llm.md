@@ -8,6 +8,7 @@
 | Model name | `qwen3-8b` (Qwen3-8B Q4_K_M, 16k context, one request at a time) |
 | Auth | `Authorization: Bearer <that app's own key>` |
 | Backend | `llama-server.service` in VM 113 `trashcan-ai` on `vm08`, port 8080, on two FirePro D700s through Vulkan. Address 192.168.1.33 |
+| Rebuild or add a machine | [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) |
 | Speed | about 20 tokens/s generation, 137 tokens/s prompt (`llama-bench`, 2026-12-19) |
 
 ## How it fits together
@@ -47,6 +48,17 @@ Not tried on this hardware. Flags are from the upstream `llama-server` README (2
 - `-np 2 -c 32768` would serve two requests at once with 16k context each. Estimated VRAM is about 10 of 12 GB. Measure before keeping it.
 - One 8B copy per card leaves room for only a small context. Separate servers suit smaller models.
 - Router mode (`--models-preset`, `--models-max 1`) lets one server swap models by the request's `model` field. URL and keys stay the same.
+
+## Compared with the in-cluster Ollama
+
+Measured 2026-12-19 with prompts of about 360 tokens, one run on Ollama and two here.
+
+| | Prompt, tokens/s | Generation, tokens/s |
+|---|---|---|
+| Mac Pro, `qwen3-8b`, through the gateway | 117 to 121 | 17 to 20 |
+| `default/ollama`, `qwen3:4b-instruct-2507-q4_K_M`, 2 CPU | 17 | 5 |
+
+Ollama also took 29 s to load its model on that first request, and its context is capped at 4,096 tokens.
 
 ## Keys
 
