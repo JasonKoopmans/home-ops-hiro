@@ -73,6 +73,7 @@ spec:
       # ViaVersion: Geyser imitates a newer Java client than Paper 1.21.10 speaks.
       # From Modrinth, latest release for this game version. Spiget only redirects to a
       # GitHub page for it, which stopped the server from starting (checked 2026-12-19).
+      # An update replaces the previous jar: the image tracks its Modrinth files.
       modrinth:
         projects:
           - viaversion
