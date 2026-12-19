@@ -37,7 +37,7 @@ spec:
           app:
             image:
               repository: docker.io/linuxserver/freecad
-              tag: 26.3.20261204
+              tag: 26.3.20261213
             env:
               TZ: ${TIMEZONE}
               PUID: "1000"
