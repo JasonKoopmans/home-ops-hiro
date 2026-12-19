@@ -60,6 +60,27 @@ Measured 2026-12-19 with prompts of about 360 tokens, one run on Ollama and two 
 
 Ollama also took 29 s to load its model on that first request, and its context is capped at 4,096 tokens.
 
+## Decisions and open choices
+
+Researched 2026-12-19. Nothing in this section is built unless it says so.
+
+- **Fail over, do not balance.** The two servers differ about fourfold in speed, so balancing would make random requests slow. Envoy can
+  prefer the Mac Pro and fall back to Ollama when its health check fails. That needs one model name on both, Ollama's NetworkPolicy opened
+  to Envoy, and callers that fit Ollama's 4,096-token context.
+- **Limit callers in Envoy first.** `apiKeyAuth` already forwards the app name as `x-llm-client`, so a `BackendTrafficPolicy` can apply a
+  local rate limit per app and `circuitBreaker.maxParallelRequests`, with no Redis. Both count per Envoy replica (3 here), so they are
+  approximate, and they count requests, not tokens.
+- **LiteLLM is deferred.** It adds token budgets and per-key limits, and needs Postgres. Two critical advisories were published on
+  2026-12-18, one an unauthenticated admin takeover. Look again only if token budgets are needed, and read its advisories first.
+- **Hermes needs about 64K of context.** Its docs give every recommended model at least that, and users report an error below 64,000.
+  Qwen3-8B is built for 40,960. Qwen3-4B-2507 at 64K with an 8-bit cache is calculated at about 7 of 12 GB; Qwen3-30B-A3B at about 20 GB,
+  so it would spill into RAM. Neither is measured. Long prompts are the slow part: 10 to 20k tokens take 1.5 to 3 minutes at 120 tokens/s.
+- **Images: CPU only for now.** On these cards `stable-diffusion.cpp` through Vulkan gave mirrored, wrong images; the CPU backend was correct.
+  On the Mac Pro's CPU, SD1.5 at 20 steps took about 8 minutes and SDXL at 25 steps about 53. A 4-step model is the untested way to cut that.
+  Image work on the GPUs cannot run while `llama-server` holds the VRAM.
+- **Almost nothing calls a local model yet.** Ollama's logs held one generation request in the 14 days to 2026-12-19, and it was a benchmark. The
+  n8n workflow that uses it, "Readwise Flows", is inactive.
+
 ## Keys
 
 `sops edit kubernetes/apps/default/llm/app/secret.sops.yaml`. In `llm-client-keys`, each entry is `<app name>: <key>`. Add an entry

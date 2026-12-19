@@ -81,6 +81,18 @@ Adding a second server next to it: this needs a design choice first, since each 
 The simplest way is to give both servers the same key, then add the second address as an endpoint. That only works when both serve
 the same model name.
 
+## Sharing the host with other VMs
+
+Checked on `vm08`, 2026-12-19: 126 GB RAM with about 58 GB free, 8 cores / 16 threads, and a 138 GB thin pool. The GPU VM's disk may grow to
+110 GB, so only about 28 GB can be promised to anything else. A full thin pool breaks every VM on it, so add a disk before adding a VM.
+
+A Talos worker there also needs VLAN 25 on the host's switch port, CPU type `host`, a taint, and no Longhorn disk.
+
+## Testing the scripts
+
+`bash scripts/mac-pro-llm/host-scripts.test.sh` runs the host scripts against a simulated Proxmox host in Docker. It touches no real machine.
+Run it after any change to them.
+
 ## Undo
 
 | To undo | Command |
