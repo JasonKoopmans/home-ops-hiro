@@ -365,7 +365,7 @@ Machine config lives in `talos/`, rendered by [topf](https://github.com/postfina
 | Item | Value |
 |---|---|
 | Kubernetes distribution | Talos Linux |
-| Nodes | 5 control-plane (Proxmox VMs: 192.168.25.21–25) plus one worker, `hiro-cmp-06` (192.168.25.26, 3 vCPU / 16 GiB per its spec, in Git since 2026-12-18 and not yet joined: `docs/runbook-talos-add-worker.md`). **CPU-asymmetric**: `hiro-cmp-05` has 4 CPU, `hiro-cmp-01`/`-02` have 3 CPU, `hiro-cmp-03`/`-04` have 2 CPU (memory uniform ~11.8Gi). Steer heavy stateful I/O workloads (e.g. Prometheus) to the 3- and 4-CPU nodes — on the 2-CPU nodes the Longhorn instance-manager + kernel I/O path dominates CPU, so high CPU there is usually I/O, not compute. |
+| Nodes | 5 control-plane (Proxmox VMs: 192.168.25.21–25) plus one worker, `hiro-cmp-06` (192.168.25.26, 3 vCPU / 16 GiB per its spec, in Git and joined 2026-12-18: `docs/runbook-talos-add-worker.md`). **CPU-asymmetric**: `hiro-cmp-05` has 4 CPU, `hiro-cmp-01`/`-02` have 3 CPU, `hiro-cmp-03`/`-04` have 2 CPU (memory uniform ~11.8Gi). Steer heavy stateful I/O workloads (e.g. Prometheus) to the 3- and 4-CPU nodes — on the 2-CPU nodes the Longhorn instance-manager + kernel I/O path dominates CPU, so high CPU there is usually I/O, not compute. |
 | GitOps engine | Flux CD (flux-operator + flux-instance) |
 | CNI | Cilium |
 | Pod CIDR | `10.42.0.0/16` — **not** the Talos default (`10.244.0.0/16`); confirm via `kubectl get nodes -o jsonpath='{.spec.podCIDR}'` before assuming defaults in a new NetworkPolicy |

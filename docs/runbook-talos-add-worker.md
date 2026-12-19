@@ -1,8 +1,9 @@
 # Runbook: adding a Talos worker node (`hiro-cmp-06`)
 
-> **Status: not yet executed.** Written 2026-12-18 with the Git change that adds `hiro-cmp-06` (the cluster's first worker) to
-> `talos/topf.yaml`. Nothing here has been run against a node. Anything marked **UNVERIFIED** is read from docs or inferred; fix this
-> page the first time it is wrong and fill in the log at the bottom.
+> **Status: in progress.** `hiro-cmp-06` was added on 2026-12-18 by following this page (first apply with `topf apply`, owner-run); the
+> first-join checks are in the Log. The ISO build step is the owner's and the other session's, and what auto-balance does to replicas over the
+> next day is not yet recorded. Anything marked **UNVERIFIED** is read from docs or inferred; fix this page the first time it is wrong and
+> keep the log at the bottom current.
 
 The VM is a Proxmox guest, 3 vCPU / 16 GiB, a **virtio-blk** machine whose disks are addressed by **serial**, never by hypervisor name
 (this repo is public; no hypervisor names, addresses or storage names go in it): serial `OS` (`/dev/vda`, ~150 GB) is the Talos install disk
@@ -22,7 +23,7 @@ remove. `talos/worker/01-network.yaml.tpl` carries its static address and gatewa
    LB pool (`kubernetes/apps/kube-system/cilium/app/networks.yaml`) is the whole `192.168.25.0/24`, so `.26` is inside it, exactly as
    `.21` to `.25` are. That is harmless only while every `LoadBalancer` Service pins its address with `lbipam.cilium.io/ips` (the three
    that exist do: k8s-gateway, both envoy gateways, `.100` to `.102`, checked 2026-12-18). An unpinned `LoadBalancer` Service could be
-   handed any free address in the /24, `.26` included. Also check the router's DHCP range and reservations do not cover `.26`.
+   handed any free address in the /24, `.26` included. Also check `.26` is not in the router's dynamic DHCP pool for other clients. A reservation that binds `.26` to this VM's MAC is fine and is what makes `topf apply` work (step 2).
    Confirm the MAC in the VM's hardware tab against `data.mac` for `hiro-cmp-06`.
 4. **Quiet things first** if you are cautious: `task cluster:health` for a baseline. Adding a node touches nothing on the other five.
 
@@ -61,8 +62,7 @@ Dated example only (2026-12-18: v1.14.7, amd64, schematic `c23d1653...4fe8d6a`):
 `talosctl -n <boot-ip> -e <boot-ip> version --insecure` must report the tag you derived.
 
 Attach the ISO to the VM and boot it. The console should show the Talos maintenance screen with an address from DHCP.
-**It will not have `192.168.25.26` yet**: the static address arrives with the config. Note the DHCP address it shows (`<boot-ip>`),
-or find it in the router's lease table by the MAC.
+Which address it shows decides how you apply (step 2). With a router reservation binding the MAC to `192.168.25.26`, it boots on `.26` and `topf apply` works as written. Without one it shows some other DHCP address, `<boot-ip>`: note it (or find it in the router's lease table by the MAC), and use the `--insecure` fallback in step 2, since the static address only arrives with the config.
 
 Check the disks the node sees before you apply anything (maintenance mode answers `--insecure`):
 
@@ -81,7 +81,22 @@ nothing, so the volume does not provision rather than claiming the wrong disk. T
 **Per-node disk selectors** (`talos/node/hiro-cmp-06/`, applied after `worker/`, written from the real serials 2026-12-18). Rendered and `task talos:validate`'s script passed for all six nodes, with no node contacted: `hiro-cmp-06` renders the serial selectors, `hiro-cmp-05` still renders `/dev/sda` and `/dev/sdb`. **A node-level `UserVolumeConfig` `longhorn` patch must restate `minSize: 10GiB` and `grow: true`**: with only `diskSelector`, `talosctl validate` fails with `UserVolumeConfig/longhorn: min size or max size is required`. The `UnattendedInstallConfig` override needs only `provisioning.diskSelector.match`. Check rendered values per document without printing the config (`yq` the selector only).
 
 `task talos:apply-node` **cannot do this one**: its precondition `talosctl --nodes {{.IP}} get machineconfig` needs a node that already
-has a machine config, and a node in maintenance mode has none. Render the config and apply it by hand:
+has a machine config, and a node in maintenance mode has none. `topf apply` can: it detects maintenance mode itself. Verified
+2026-12-18 with `topf apply --dry-run` against the booted VM (topf 0.6.2): it logged `all nodes are in maintenance stage. ignoring the
+post-apply checks`, showed the full config as a diff against nothing, and applied nothing. topf reaches the node at the `ip` in
+`talos/topf.yaml` (`192.168.25.26`), so the VM must already answer there. **Precondition:** a router reservation for the VM's MAC at `192.168.25.26`, or the apply fails or hangs with no clear reason. On 2026-12-18 `hiro-cmp-06` got `.26` from a router reservation for its MAC (owner-confirmed), and the `topf apply` dry-run reached it there. If the booted VM shows a different address, use the fallback below.
+
+```bash
+cd talos
+topf apply --dry-run --nodes-filter '^hiro-cmp-06$'
+topf apply --nodes-filter '^hiro-cmp-06$'
+```
+
+The first command is the read-only check; the second asks for confirmation and applies. Leave `--auto-bootstrap` off (a worker
+joins an existing cluster). Do not paste the dry-run diff anywhere: it holds the discovery cluster ID, and everything else it
+redacts is only as safe as topf's redaction.
+
+Fallback if `topf apply` misbehaves on a maintenance-mode node (the manual route, not needed so far):
 
 ```bash
 cd talos
@@ -89,14 +104,13 @@ topf render --nodes-filter '^hiro-cmp-06$' --output clusterconfig
 talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp-06.yaml
 ```
 
-- `--insecure` is required because the node has no client certificates yet. No `--mode`: a new node installs and reboots.
-- `<boot-ip>` is the DHCP address from step 1. After the config applies, the node installs to the `OS` disk (`/dev/vda`), reboots and comes
-  back on `192.168.25.26`. If you gave the VM a DHCP reservation for `.26` the two are the same.
+- `--insecure` (fallback only) is required because the node has no client certificates yet. No `--mode`: a new node installs and reboots.
+- After the config applies, the node installs to the `OS` disk (`/dev/vda`), reboots and comes back on `192.168.25.26`.
 - **No bootstrap.** A worker joins the existing cluster; `task bootstrap:talos` and `--auto-bootstrap` are for a new cluster and must
   not be run here.
-- The rendered file holds the cluster secrets in plaintext. Do not print it. Delete `talos/clusterconfig/hiro-cmp-06.yaml` when
+- A rendered file (fallback route) holds the cluster secrets in plaintext. Do not print it. Delete `talos/clusterconfig/hiro-cmp-06.yaml` when
   the node is up (the directory is gitignored, but the file is still there).
-- Do not apply before the Longhorn step below if you want the disk kept out of scheduling from the start.
+- `hiro-cmp-06` is already applied with the disk schedulable (owner decision, below). Only for a **later** worker where that is not wanted: do not apply before the Longhorn step below.
 
 ### Keeping the Longhorn disk unschedulable until the hardware is ready
 
@@ -105,14 +119,14 @@ talosctl apply-config --insecure --nodes <boot-ip> --file clusterconfig/hiro-cmp
 and disk config is in Git*). So a plain first apply registers `hiro-cmp-06` with a schedulable disk, and Longhorn can place or
 rebalance replicas on it at once.
 
-**Open decision (the owner said on 2026-12-18 that schedulable on first join is acceptable, before the next point was raised).**
-Schedulable on join is not passive: `replicaAutoBalance: best-effort` is set on the Longhorn HelmRelease and on every StorageClass
-(checked 2026-12-18), so as soon as the node registers Longhorn may start moving **existing** replicas onto its single disk, with no gate
-and nothing in Git to stop it. This node also has a different layout from the other five and a Postgres instance may land on it. If that
-move is wanted, do nothing here. If it is not wanted yet, use option A **before** the first apply (B has a race window, and the
-first rebalance can start inside it). Either way, confirm the size check in step 1 passed first. Two ways to keep it out; prefer A.
+**Decision (owner, 2026-12-18, after the auto-balance point was raised): accept schedulable on join.** It is not passive:
+`replicaAutoBalance: best-effort` is set on the Longhorn HelmRelease and on every StorageClass (checked 2026-12-18), so as soon as the
+node registers Longhorn may start moving **existing** replicas onto its single disk, with no gate. Expect that after the first apply:
+watch replica rebuilds and node load (`docs/gotchas-storage.md`), and expect a Postgres instance may land on the node. The options
+below are kept for a later worker where schedulable on join is not wanted; they no longer apply to `hiro-cmp-06`, which has joined. To keep a new node's disk out, use option A **before** that node's first apply (B has a race window,
+and the first rebalance can start inside it). Either way, confirm the size check in step 1 passed first. Two ways to keep it out; prefer A.
 
-- **A. Register it unschedulable.** Before the first apply, add a temporary per-node override that sets the same annotation with
+- **A. Register it unschedulable.** For a later worker, before its first apply, add a temporary per-node override that sets the same annotation with
   `allowScheduling: false`, as `talos/node/hiro-cmp-06/08-longhorn-nodeconfig.yaml` (topf applies `node/<host>/` last, per
   `talos/README.md`):
 
@@ -209,35 +223,14 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
   not have, so the script now skips when the rendered config's `machine.type` is `worker`. Checked 2026-12-18 against a
   freshly rendered worker config (topf 0.6.2, no node contacted): it printed the skip line and exited 0. Still run `DRY_RUN=1` first.
 
-## A task for the first apply (proposal, not added)
+## No task needed for the first apply
 
-If this is going to be done again, a task would save the manual two commands. It must look the node up by host, not by IP, because
-`apply-node`'s `NODE_HOST` lookup works from the IP and the precondition is what blocks it. Remember **go-task `sh:` variables ignore
-`dir:`** (`talos/AGENTS.md`, *What the topf migration taught*): `cd` inside the `sh:` body.
-
-```yaml
-  # Not in the Taskfile. First apply of a node in maintenance mode: no machine config exists, so no
-  # `get machineconfig` precondition, and --insecure instead of the talosconfig client certificate.
-  apply-new-node:
-    desc: First apply to a node in maintenance mode [HOST=required BOOT_IP=required]
-    dir: '{{.TALOS_DIR}}'
-    cmds:
-      - topf render --nodes-filter '^{{.HOST}}$' --output clusterconfig
-      - talosctl apply-config --insecure --nodes {{.BOOT_IP}} --file {{.TALOS_DIR | shellQuote}}/clusterconfig/{{.HOST}}.yaml
-    requires:
-      vars: [HOST, BOOT_IP]
-    preconditions:
-      - sh: test -f {{.TALOS_DIR | shellQuote}}/secrets.sops.yaml
-        msg: talos/secrets.sops.yaml is missing; topf would generate a new bundle instead of failing.
-      - which topf talosctl
-```
-
-It was not added or run: `task` is not available where this was written. Say if you want it in the Taskfile.
+`topf apply --nodes-filter '^hiro-cmp-06$'` already handles a node in maintenance mode (see *First apply*), so the `apply-new-node` task proposed earlier is dropped. Day-two applies keep using `task talos:apply-node`.
 
 ## Open questions
 
 - **A third disk (`LOCAL-HP`).** The plan is a single-drive disk for `local-hostpath`. It is not on this VM yet and no volume is configured for it: there is no consumer in this cluster today (`local-path` is not a storage class, and the `local-hostpath` `UserVolumeConfig` in `talos/all/05-machine-volumes.yaml` is commented out and selects `/dev/sda`, the install disk). When it is added, select it by `disk.serial == 'LOCAL-HP'` in `talos/node/hiro-cmp-06/`, in the separate local-hostpath PR. A further unallocated disk belongs to other VMs and Talos must not see it.
-- **Whether the disk should be schedulable on day one**: see *Keeping the Longhorn disk unschedulable*.
+- **Schedulable on day one**: decided yes (2026-12-18), see *Keeping the Longhorn disk unschedulable*.
 - **Where Postgres instances may run.** CloudNativePG's `podAntiAffinityType: required` spreads three instances over distinct nodes
   and nothing pins them to control planes, so one can land on the worker (and its node's longhorn disk is single). Decide whether
   that is wanted before opening the disk.
@@ -246,4 +239,9 @@ It was not added or run: `task` is not available where this was written. Say if 
 
 | Date | What | Notes |
 |---|---|---|
+| 2026-12-18 | Disks checked on the booted VM (virtio-blk, so `vda`/`vdb`, not `sda`/`sdb`); `talos/node/hiro-cmp-06/` written with serial selectors | `OS` ~150 GB, `LONGHORN` ~268 GB (~250 GiB). Dry-run of `topf apply` against the node in maintenance mode: it detected maintenance, showed the full config, applied nothing. |
+| 2026-12-18 | First apply: `topf apply --nodes-filter '^hiro-cmp-06$'` (owner ran it) | Owner accepted the Longhorn disk schedulable on join. |
+| 2026-12-18 | First-join baseline, read about 3 minutes after the node joined | Node Ready, no control-plane label. Cilium, cilium-envoy, Spegel, Alloy, node-exporter and Multus Running, 0 restarts. Longhorn `instance-manager` up in ~2 min; Longhorn node and its one disk Ready and Schedulable (268 GB, 263 GB free). 0 replicas moved onto it yet, 23 volumes healthy. No stuck pods. |
+| 2026-12-18 | `longhorn-manager` on the node restarted once about 2 min after starting | Last log line was a fatal on the `default-replica-count` setting: "the object has been modified" (two writers on one Longhorn setting at first start). It recovered on the restart. Seen once; not yet a known pattern. Worth a look if it repeats on the next new node. |
+| 2026-12-18 | Disk write latency right after boot | `vda` ~51 ms, `vdb` ~5.6 ms (5-minute mean, during image unpacking). A boot burst, not a baseline. Compare: cmp-05 15.8 ms is its normal; the fast nodes are 0.6 to 1.5 ms. **Re-read `vda` after a day or two** (`rate(node_disk_write_time_seconds_total{device="vda",instance="192.168.25.26:9100"}[1h]) / rate(node_disk_writes_completed_total{...}[1h])`). `NodeSystemDiskWriteLatencyHigh` covers `vda` once #1263 merges. |
 | | | |
