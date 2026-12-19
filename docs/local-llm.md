@@ -53,6 +53,9 @@ Not tried on this hardware. Flags are from the upstream `llama-server` README (2
 `sops edit kubernetes/apps/default/llm/app/secret.sops.yaml`. In `llm-client-keys`, each entry is `<app name>: <key>`. Add an entry
 to admit an app and delete it to revoke one. Envoy forwards the app name to the backend as `x-llm-client`.
 
+Store client keys bare, without `Bearer `. Envoy strips that prefix from the caller's header before comparing (tested on Envoy 1.40.2,
+2026-12-19), so a stored prefix would never match.
+
 `llm-backend-key` must match `/etc/llama-server/api-key` on the VM, with `Bearer ` in front.
 
 ## Traps
