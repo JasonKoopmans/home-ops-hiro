@@ -47,6 +47,13 @@ spec:
             configBlock: |-
               pods verified
               fallthrough in-addr.arpa ip6.arpa
+          # Pods resolve through public DNS, which does not know internal-only
+          # hostnames. This one name is answered here so pods and LAN clients
+          # share one LLM URL (docs/local-llm.md). All other names fall through.
+          - name: hosts
+            configBlock: |-
+              ${ENVOY_INTERNAL_ADDR} llm.${SECRET_DOMAIN}
+              fallthrough
           - name: forward
             parameters: . 1.1.1.1 8.8.8.8
           - name: cache

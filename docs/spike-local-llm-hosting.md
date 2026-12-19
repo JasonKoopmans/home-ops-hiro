@@ -62,6 +62,9 @@ card) before sizing for it, and treat unmeasured limits as a short-lived guess (
 
 ## Candidate: Mac Pro 6,1 as a seventh Proxmox host (2026-12-06)
 
+> **Outcome (2026-12-19):** built, as a VM with both GPUs passed through rather than the LXC in step 3. See [local-llm](local-llm.md). The
+> text below is the plan as written before any test.
+
 > **Status:** plan, nothing run. A used Mac Pro 6,1 ("trash can": Xeon E5-1680 v2 8 cores / 16 threads, 128 GB DDR3 ECC,
 > 256 GB Apple SSD, 2x FirePro D700) was bought for the lab. Every speed figure below is a guess to be measured. Facts about the
 > hardware come from its spec sheet and memory, not from a test on this unit.
