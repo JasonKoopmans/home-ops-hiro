@@ -23,7 +23,7 @@ remove. `talos/worker/01-network.yaml.tpl` carries its static address and gatewa
    LB pool (`kubernetes/apps/kube-system/cilium/app/networks.yaml`) is the whole `192.168.25.0/24`, so `.26` is inside it, exactly as
    `.21` to `.25` are. That is harmless only while every `LoadBalancer` Service pins its address with `lbipam.cilium.io/ips` (the three
    that exist do: k8s-gateway, both envoy gateways, `.100` to `.102`, checked 2026-12-18). An unpinned `LoadBalancer` Service could be
-   handed any free address in the /24, `.26` included. Also check the router's DHCP range and reservations do not cover `.26`.
+   handed any free address in the /24, `.26` included. Also check `.26` is not in the router's dynamic DHCP pool for other clients. A reservation that binds `.26` to this VM's MAC is fine and is what makes `topf apply` work (step 2).
    Confirm the MAC in the VM's hardware tab against `data.mac` for `hiro-cmp-06`.
 4. **Quiet things first** if you are cautious: `task cluster:health` for a baseline. Adding a node touches nothing on the other five.
 
@@ -62,8 +62,7 @@ Dated example only (2026-12-18: v1.14.7, amd64, schematic `c23d1653...4fe8d6a`):
 `talosctl -n <boot-ip> -e <boot-ip> version --insecure` must report the tag you derived.
 
 Attach the ISO to the VM and boot it. The console should show the Talos maintenance screen with an address from DHCP.
-**It will not have `192.168.25.26` yet**: the static address arrives with the config. Note the DHCP address it shows (`<boot-ip>`),
-or find it in the router's lease table by the MAC.
+Which address it shows decides how you apply (step 2). With a router reservation binding the MAC to `192.168.25.26`, it boots on `.26` and `topf apply` works as written. Without one it shows some other DHCP address, `<boot-ip>`: note it (or find it in the router's lease table by the MAC), and use the `--insecure` fallback in step 2, since the static address only arrives with the config.
 
 Check the disks the node sees before you apply anything (maintenance mode answers `--insecure`):
 
@@ -85,7 +84,7 @@ nothing, so the volume does not provision rather than claiming the wrong disk. T
 has a machine config, and a node in maintenance mode has none. `topf apply` can: it detects maintenance mode itself. Verified
 2026-12-18 with `topf apply --dry-run` against the booted VM (topf 0.6.2): it logged `all nodes are in maintenance stage. ignoring the
 post-apply checks`, showed the full config as a diff against nothing, and applied nothing. topf reaches the node at the `ip` in
-`talos/topf.yaml` (`192.168.25.26`), so the VM must already answer there; if it is still on a DHCP address, give it the reservation first.
+`talos/topf.yaml` (`192.168.25.26`), so the VM must already answer there. **Precondition:** a router reservation for the VM's MAC at `192.168.25.26`, or the apply fails or hangs with no clear reason. The 2026-12-18 dry-run reached the node, so `.26` answered; how it got that address (reservation or otherwise) was not recorded. If the booted VM shows a different address, use the fallback below.
 
 ```bash
 cd talos
