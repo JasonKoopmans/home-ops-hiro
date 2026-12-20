@@ -85,7 +85,10 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
 ## After an `mc` bump: the mirror dry-run
 
 Do this **before the next `:23` run**. A client or server change can make `mc mirror` decide existing objects differ; a real run then writes new
-versions into the COMPLIANCE-locked bucket, which nobody can delete for the retention period. Merge between `:24` and `:20`. Then create a
+versions into the COMPLIANCE-locked bucket, which nobody can delete for the retention period. The CronJob is in the RA Kustomization and is **not** suspended,
+so once Flux applies the `mc` merge, the next `:23` run uses the new client with a real `mc mirror --md5`, dry-run or not. Merge the `mc` PR only after the
+Silo pods are verified, and early enough that Flux has applied it and the dry-run has finished before `:23`: merge by about `:08` (the dry-run itself takes
+about a minute; 2026-12-20 merged at `:32` and finished at `:35`). If that window is gone, hold the `mc` merge until after the next `:23` run. Then create a
 one-off Job from the CronJob with the mirror line wrapped as a dry-run (this is the sanctioned way; the command is
 [runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md), M11, and the header of
 `recording-annotator-mirror-cronjob.yaml` says why):
