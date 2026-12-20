@@ -98,6 +98,17 @@ The full run downloads about 26 GB the first time and can take over an hour; a s
 full after loading. Results are added to `~/context-bench.csv`. Run on the real machine 2026-12-20 for `4b` up to 32,768 tokens. The 61K step and the `8b`
 and `30b` runs were stopped, so those paths, and the `stop` command, are unproven there.
 
+**A long run can hang a card (2026-12-20).** During the full run, card `02:00` logged `ring gfx timeout`, then two failed resets
+(`atombios stuck in loop`, `GPU reset end with ret = -22`), and the SSH session dropped. Afterwards `llama-server` started but never listened,
+with about 4 GB still held on each card. The trigger is unconfirmed; most likely the 61K step, the longest one past 32K. To recover:
+
+- Find it: `sudo dmesg | grep -iE 'amdgpu.*(timeout|reset)'` in the VM.
+- **Stop** VM 113 and **start** it again, from the Proxmox UI or with `qm stop` and `qm start`. Use Stop, not Shutdown: a guest shutdown can
+  hang on the stuck card. A reboot inside the guest or a service restart does not clear it. A fresh VM start resets both cards through their
+  PCIe ports, the same reset the `cycle` step tests.
+- Check: send a few requests through the gateway. Generation should return to about 20 tokens/s; the first one after loading is slower
+  (9 tokens/s seen, 2026-12-20).
+
 ## Sharing the host with other VMs
 
 Checked on `vm08`, 2026-12-19: 126 GB RAM with about 58 GB free, 8 cores / 16 threads, and a 138 GB thin pool. The GPU VM's disk may grow to
