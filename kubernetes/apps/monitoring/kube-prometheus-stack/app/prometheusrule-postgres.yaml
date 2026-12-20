@@ -277,15 +277,30 @@ spec:
     # different path.
     - name: postgres-restore-drill.rules
       rules:
-        # Fast signal. Keyed on the failed Job but bounded by recency so it self-clears in 14 days whether or not
-        # the Job object still exists — the latching failure mode that kept a critical firing for a week in
-        # August 2026 (see prometheusrule-recording-annotator.yaml). 14d spans two weekly cycles: long enough to
-        # be noticed across a vacation, short enough to stop nagging once it is stale.
+        # Fast signal. Fires only while the MOST RECENT finished drill Job (scheduled or `task pg:drill`) is the
+        # failed one, so the next pass clears it. The earlier shape keyed on any failed Job of the last 14d, which
+        # kept a critical firing after a passing re-run until the failed Job was deleted by hand (2026-12-20) —
+        # the latching failure mode of August 2026 (prometheusrule-recording-annotator.yaml). Only finished Jobs
+        # (Complete or Failed) count, so a re-run in progress does not clear the alert before it has proven
+        # anything. A failed latest run with no later run keeps firing until the Job's 14d TTL removes it; by
+        # then PostgresRestoreDrillNotSucceeding covers the same state.
         - alert: PostgresRestoreDrillFailed
           expr: |
-            kube_job_failed{namespace="database", job_name=~"postgres-restore-drill-.*"} > 0
+            kube_job_failed{namespace="database", job_name=~"postgres-restore-drill-.*", condition="true"} == 1
             and on (namespace, job_name)
-            (time() - kube_job_created{namespace="database", job_name=~"postgres-restore-drill-.*"} < 1209600)
+            (
+              kube_job_created{namespace="database", job_name=~"postgres-restore-drill-.*"}
+              == on (namespace) group_left ()
+              max by (namespace) (
+                kube_job_created{namespace="database", job_name=~"postgres-restore-drill-.*"}
+                and on (namespace, job_name)
+                (
+                  kube_job_complete{namespace="database", job_name=~"postgres-restore-drill-.*", condition="true"} == 1
+                  or
+                  kube_job_failed{namespace="database", job_name=~"postgres-restore-drill-.*", condition="true"} == 1
+                )
+              )
+            )
           for: 5m
           labels:
             severity: critical
