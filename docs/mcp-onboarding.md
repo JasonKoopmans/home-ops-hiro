@@ -688,6 +688,17 @@ Packaging is the [init-copy pattern](#the-init-copy-supergateway-pattern).
 - Not read-only (`FRESHRSS_READ_ONLY` unset). `ELICITATION=false`.
 - **Setup state:** FreshRSS "Allow API access" is enabled and the account is the dedicated `jake` user. `FRESHRSS_API_PASSWORD` (Settings > Profile > API management) and `SUPERGATEWAY_API_KEY` (`openssl rand -hex 32`) are in the encrypted `kubernetes/apps/mcp/mcp-freshrss/app/secret.sops.yaml`; `MCP_FRESHRSS_TOKEN` must equal the key. To rotate, set a new value, `sops --encrypt --in-place` the file, and re-export the token; reloader restarts the pod.
 - **Known caveats (from the 2026-11-19 review, left as is):** (1) `envFrom` puts `SUPERGATEWAY_API_KEY` in the environment of the stdio child too; use `--apiKeyFile` on a secret volume if that ever matters. (2) `/healthz` defaults to `--healthCheck gateway`, so the pod stays Ready even if the ni-c child cannot start; `--healthCheck server` fixes that at the cost of spawning the child on every probe. (3) The paths `/app/dist/index.js` and `/usr/local/lib/node_modules/supergateway` are image internals: smoke-test a Renovate bump of either tag with the Docker recipe above. (4) `task mcp:new archetype=stdio` still scaffolds the older npx shape, not the init-copy pattern.
+- **Tool traps found calling it from n8n (2026-12):**
+  - `list_articles` does **not** honour `since` or `until`; filter on each article's `published` in code.
+  - `mark_articles` with `read=true` is two calls, and the confirm token is held in the gateway's process memory for one session
+    (5 minutes, one use). Two MCP Client nodes each open their own session, so the second fails with "The confirmation token is
+    invalid, expired, or was issued for different arguments". An AI Agent node with only `mark_articles` attached makes both calls
+    in one session and works; it avoids storing a second FreshRSS credential in n8n.
+  - **Do not put the FreshRSS API password in a query string.** The Google Reader `ClientLogin` call (`/api/greader.php/accounts/ClientLogin?Email=...&Passwd=...`)
+    works, but FreshRSS's access log records the request line and Alloy ships it to Loki. This happened once during testing
+    (one line with `Passwd=`, 2026-11-19): **rotate the API password** (FreshRSS, Settings, Profile, API management; then the
+    encrypted `secret.sops.yaml`) and treat the old value as exposed. Rotation was not confirmed when this was written; delete this sentence once it is.
+    A `loki.process` drop rule for `Passwd=` lines would stop a repeat; test it as `kubernetes/apps/monitoring/alloy/AGENTS.md` describes.
 
 **mcp-n8n** (`czlonkowski/n8n-mcp` 2.82.1, 2026-09-06). Tiers and tool filtering are in the Catalog row.
 

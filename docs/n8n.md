@@ -71,6 +71,18 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
   expiry) never tries to refresh; the HTTP node sends `Authorization: Bearer`.
 - A new workflow that reuses an existing credential's id and name binds to it automatically on import.
 
+### Found building an AI workflow through the n8n MCP (2026-12)
+
+- **Newer Claude models return more than one content block.** The Anthropic node's output for Sonnet 5.5 had two blocks in
+  `content`; a Code node that reads `content[0].text` saw an empty string and the run failed with `briefing text is empty`. Join
+  the blocks whose `type` is `text`. Haiku 4.5 returns one block, so the bug stays hidden until the model changes.
+- **Editing a published workflow through the API changes the live version at once** (no draft step). Build the change in a copy,
+  validate it, then activate the copy and deactivate the old one; deactivate rather than delete, so there is a way back.
+- **The n8n MCP server can read and edit workflows but cannot run them.** `n8n_test_workflow` needs `N8N_MCP_ACCESS_TOKEN`
+  (Settings, Instance-level MCP, a key separate from `N8N_API_KEY`) and answers `NOT_CONFIGURED` without it. Until it is wired, a
+  test run is started by hand in n8n and the agent reads the execution afterwards (`n8n_executions`, `mode: filtered` with node
+  names; an unfiltered read of a run that carries article text exceeds the tool's size limit).
+
 ## Calling local Ollama from n8n
 
 `default/ollama` ([ollama-oom-rca](ollama-oom-rca.md), [spike-local-llm-hosting](spike-local-llm-hosting.md)) is reachable in-cluster
