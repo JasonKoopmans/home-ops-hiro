@@ -108,12 +108,16 @@ spec:
                   periodSeconds: 10
                   timeoutSeconds: 5
                   failureThreshold: 60
-            # Unmeasured starting guesses (2026-12-20), to be tuned with krr: see
-            # docs/revisit-register.md. For scale, freecad peaked at 1.25Gi and 0.24
-            # CPU over 14d. /dev/shm counts toward the memory limit.
+            # One session measured (2026-12-20): editing averaged 0.12 CPU and peaked
+            # at 0.94Gi; a 13-minute render held about 2.3 CPU, the whole of
+            # hiro-cmp-06, and peaked at 1.8Gi (1.3Gi without page cache). The CPU
+            # request sits between the two so the scheduler does not pack other pods
+            # beside an editing session; a render takes whatever is free anyway, as
+            # there is no CPU limit. Tune with krr: see docs/revisit-register.md.
+            # /dev/shm counts toward the memory limit.
             resources:
               requests:
-                cpu: 100m
+                cpu: 500m
                 memory: 1Gi
               limits:
                 memory: 6Gi
