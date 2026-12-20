@@ -1059,6 +1059,24 @@ data:
       );
 
     -- ---------------------------------------------------------------------
+    -- Planner settings
+    --
+    -- JIT off for this database. The mart views nest four or five deep, so the
+    -- planner's cost estimate lands near 4 million against the default
+    -- jit_above_cost of 100000, and every dashboard query paid ~5 s of LLVM
+    -- compile time for a plan that touches a few thousand rows: the Move panel
+    -- query took 6.4 s with JIT on and 0.97 s with it off (EXPLAIN ANALYZE on
+    -- a replica, 2026-12-20). The warehouse is tens of thousands of rows, so
+    -- JIT has nothing to win here. Revisit if a table reaches millions of rows.
+    --
+    -- Database-level rather than per-role because ALTER ROLE ... SET needs a
+    -- superuser or CREATEROLE, which lifeos_writer deliberately lacks (see
+    -- mcp-postgres-grants.yaml); the database owner can set this one. It
+    -- covers every role that connects to lifeos and only affects new
+    -- connections, so Grafana's pool picks it up as connections recycle.
+    ALTER DATABASE lifeos SET jit = off;
+
+    -- ---------------------------------------------------------------------
     -- Grants
     --
     -- Three roles, three different reaches. lifeos_writer runs this whole file
