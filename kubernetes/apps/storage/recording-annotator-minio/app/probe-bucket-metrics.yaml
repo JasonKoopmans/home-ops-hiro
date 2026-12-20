@@ -20,7 +20,7 @@
 # What this endpoint still gives us is per-bucket size and object count
 # (minio_bucket_usage_total_bytes / minio_bucket_usage_object_total), the
 # independent number to compare against the offsite copy before and after the
-# MinIO -> Silo swap (docs/runbook-minio-silo-swap-recording-annotator.md).
+# MinIO -> Silo swap (docs/event-2026-10-31-silo-swap-recording-annotator.md).
 # Silo keeps the /minio/v2/metrics/* paths and minio_* names.
 apiVersion: monitoring.coreos.com/v1
 kind: Probe

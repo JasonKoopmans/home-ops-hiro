@@ -14,7 +14,7 @@ patterns) are likely to recur elsewhere in this cluster.
 **Update 2026-08-01: the capacity half is closed too.** The `minio` PVC is 120Gi (21% used) and the bucket quotas are
 100GiB (`observability-thanos`) and 20GiB (`observability-loki`), landed in commits `8d935fb` and `6f06773`. Everything
 below about a full disk and a reverted 50Gi PVC is history; re-check `df -h /export` in the pod for current numbers.
-The shared MinIO is being swapped for Silo: [runbook-minio-silo-swap-shared.md](runbook-minio-silo-swap-shared.md).
+The shared MinIO is being swapped for Silo: [event-2026-10-31-silo-swap-shared.md](event-2026-10-31-silo-swap-shared.md).
 
 ## Timeline / root causes found and fixed
 

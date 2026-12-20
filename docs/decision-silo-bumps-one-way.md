@@ -1,7 +1,7 @@
 # Decision: Silo upgrades are one-way, merged by hand behind a snapshot
 
 **Status:** accepted 2026-11 (after the swap soak); last exercised 2026-12-20.
-**Procedure:** [silo-operations](silo-operations.md). **Evidence:** [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md)
+**Procedure:** [silo-operations](silo-operations.md). **Evidence:** [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md)
 section 9 (old binary on a Silo-written clone) and section 6 (rollback ladder).
 
 ## Decision

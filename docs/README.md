@@ -86,8 +86,8 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [silo-minio-index](silo-minio-index.md) | Entry point for everything Silo/MinIO: tasks, the four decision records (`decision-silo-*`), and where the swap history lives | reference |
 | [silo-operations](silo-operations.md) | Bumping the Silo or `mc` pin on `storage/minio` and `storage/recording-annotator-minio`: snapshot, suspend, merge, resume one at a time, verify, mirror dry-run; worked example 2026-12-20 | reference |
 | [silo-qualification](silo-qualification.md) | Evidence behind swapping both MinIO instances to Silo; re-run `scripts/silo-qualify/` after any pin change | reference |
-| [runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md) | Dedicated RecordingAnnotator instance. Done 2026-10-30/31, soak cleanup merged 2026-11-04 | historical |
-| [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md) | Shared `storage/minio` (Thanos + Loki). Done 2026-10-31 (#900), soak cleanup merged 2026-11-04 | historical |
+| [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md) | Event log: the dedicated RecordingAnnotator instance swap, 2026-10-30/31, soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
+| [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md) | Event log: the shared `storage/minio` (Thanos + Loki) swap, 2026-10-31 (#900), soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [incident-thanos-compactor-disk-pressure](incident-thanos-compactor-disk-pressure.md) | The July 2026 compactor eviction loop and MinIO ghost-block loop; resolved 2026-07-19 | historical |
 | [ephemeral-apps-keda](ephemeral-apps-keda.md) | audacity / freecad / openreel scale to zero: how, why it is not a GitOps violation, what it does not cover | design |
 

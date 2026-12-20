@@ -1,4 +1,8 @@
-# Runbook: swap the RecordingAnnotator MinIO to Silo
+# Event log: swap the RecordingAnnotator MinIO to Silo (2026-10-30/31)
+
+> **Event log, not a procedure.** This records one executed change and is kept as the evidence. The live procedure for bumping Silo is
+> [silo-operations](silo-operations.md); the decisions it rests on are indexed in [silo-minio-index](silo-minio-index.md). Do not follow the steps below for a
+> later bump: its rollback ladder (the R2/R3 procedures further down) is summarised in silo-operations, and parts of this page predate removing `upgrade.disableWait`.
 
 > **Status:** historical. Executed 2026-10-30/31; the soak cleanup merged 2026-11-04 (#960, #961). On 2026-11-05 both MinIO
 > HelmReleases were Ready on the Silo pin, no keeper pods or pre-swap PVC remained, and `upgrade.disableWait` was gone. Kept
@@ -27,7 +31,7 @@ below now reflects or that you should know:
   CORS echo, preflight 204).
 
 Instance: `kubernetes/apps/storage/recording-annotator-minio` (dedicated, holds the real recordings).
-Sibling: the shared Thanos/Loki instance has its own runbook, `runbook-minio-silo-swap-shared.md` (same section
+Sibling: the shared Thanos/Loki instance has its own runbook, `event-2026-10-31-silo-swap-shared.md` (same section
 skeleton; written by another session, so check it for anything that must be done in lockstep: the Renovate rule and
 `kubernetes/flux/cluster/ks.yaml` is shared, and this PR no longer touches it: D1 uses `upgrade.disableWait` in the HelmRelease).
 Qualification evidence: [silo-qualification.md](silo-qualification.md) (written by the `silo-qualify` session).
@@ -660,7 +664,7 @@ recording-annotator-minio` to recreate the scoped user and policy on the empty i
 | (a) Accept the default | After 5 min Flux rolls back to the old image on a random node (works only on `-03`/`-05`), possibly onto a volume Silo already touched | none; the least safe for this data |
 | (b) `flux suspend hr` before merge, `flux resume hr` at M7 | The upgrade starts on your command, but remediation is unchanged: it still rolls back by itself | adds a manual trigger only |
 | **(c) Temporary scoped patch in `ks.yaml`** | A failed upgrade **stays failed in place** and Flux reports it truthfully (HelmRelease not Ready). Flux still retries twice. Recover with `flux reconcile hr recording-annotator-minio --reset --force` after fixing | one extra PR on `kubernetes/flux/cluster/ks.yaml` (a file the repo normally forbids touching, owner approval needed) and a revert PR after the soak. Pick this if you want Flux to report the failure |
-| **(d) `upgrade.disableWait: true` in the HelmRelease (recommended; in this PR)** | The upgrade is "done" once the Deployment is applied, so there is no failed action and nothing to remediate: a broken Silo pod stays broken **in place** (logs intact, the old binary never touches the volume) and you choose the rung. Same guard `runbook-minio-silo-swap-shared.md` uses for the shared instance (PR #900) | the HelmRelease reads Ready even if the pod is not (the Deployment has no probes anyway, so Ready was never proof): watch the pod, M8 and `RecordingAnnotatorMinioDown`. No `kubernetes/flux/` change. Remove the two lines after the soak |
+| **(d) `upgrade.disableWait: true` in the HelmRelease (recommended; in this PR)** | The upgrade is "done" once the Deployment is applied, so there is no failed action and nothing to remediate: a broken Silo pod stays broken **in place** (logs intact, the old binary never touches the volume) and you choose the rung. Same guard `event-2026-10-31-silo-swap-shared.md` uses for the shared instance (PR #900) | the HelmRelease reads Ready even if the pod is not (the Deployment has no probes anyway, so Ready was never proof): watch the pod, M8 and `RecordingAnnotatorMinioDown`. No `kubernetes/flux/` change. Remove the two lines after the soak |
 
 The `cluster-apps` patch only sets `install`, `rollback` and `upgrade.{cleanupOnFail,crds,strategy,remediation}`;
 `disableWait` is not among them, which is why (d) survives while an in-HelmRelease `remediation:` override does not.
@@ -669,7 +673,7 @@ The `cluster-apps` patch only sets `install`, `rollback` and `upgrade.{cleanupOn
 instance would need the same entry for `minio`; do both in one PR and one revert so they cannot conflict):
 
 ```yaml
-            - # TEMPORARY: MinIO -> Silo swap window (docs/runbook-minio-silo-swap-recording-annotator.md D1).
+            - # TEMPORARY: MinIO -> Silo swap window (docs/event-2026-10-31-silo-swap-recording-annotator.md D1).
               # A rollback to quay.io/minio/minio would land on a random node where the image is not cached.
               # Remove after the soak.
               patch: |-

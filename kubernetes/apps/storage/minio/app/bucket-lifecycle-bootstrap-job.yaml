@@ -69,7 +69,7 @@ spec:
           # Editing this field does NOT reach the cluster: the live Job already exists and
           # carries ssa: IfNotPresent, so Flux skips it. It only matters for a fresh install
           # or after a deliberate delete-to-rerun (`kubectl -n storage delete job minio-bucket-lifecycle-bootstrap`,
-          # then reconcile); docs/runbook-minio-silo-swap-shared.md says when that is safe.
+          # then reconcile); docs/event-2026-10-31-silo-swap-shared.md says when that is safe.
           # Pin is final (docs/silo-qualification.md, Recommendation), same as helmrelease.yaml.
           image: docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
           command:

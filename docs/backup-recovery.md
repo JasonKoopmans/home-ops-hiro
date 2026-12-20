@@ -5,7 +5,7 @@ procedures for the **recording-annotator** application. The app stores recording
 in a dedicated S3-compatible instance (`recording-annotator-minio`) and maintains a separate
 index. That instance runs **Silo** (pgsty's maintained fork of MinIO) as of the
 MinIO → Silo swap; the names `minio`, `MINIO_*`, `mc` and `minio_*` metrics are unchanged
-(swap runbook: [runbook-minio-silo-swap-recording-annotator.md](runbook-minio-silo-swap-recording-annotator.md)).
+(swap runbook: [event-2026-10-31-silo-swap-recording-annotator.md](event-2026-10-31-silo-swap-recording-annotator.md)).
 Several Prometheus alerts reference sections of this document as pointers for on-call response.
 
 ---

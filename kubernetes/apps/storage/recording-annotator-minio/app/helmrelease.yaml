@@ -35,7 +35,7 @@ spec:
     # The chart hardcodes `docker-entrypoint.sh minio server /export ...`; Silo's entrypoint rewrites a leading
     # `minio` argument to `silo`, so only the image needs overriding. Silo keeps the MINIO_* env, the /minio/*
     # routes (health, metrics), the minio_* metric names and the .minio.sys layout.
-    # Runbook: docs/runbook-minio-silo-swap-recording-annotator.md. Qualification: docs/silo-qualification.md.
+    # Runbook: docs/event-2026-10-31-silo-swap-recording-annotator.md. Qualification: docs/silo-qualification.md.
     #
     # Pin = the qualification result (docs/silo-qualification.md, PR #902): release 2026-10-26, rehearsed on a CSI
     # clone of this volume (data, IAM and format.json identical; old image reopened Silo-touched data).
@@ -52,7 +52,7 @@ spec:
     # newer binary may have written to. Before any Silo bump: take a Longhorn snapshot of the
     # volume, `flux suspend hr recording-annotator-minio -n storage` and suspend the mirror
     # CronJob, then `flux resume` is the trigger; watch the pod, not Flux. Runbook:
-    # docs/runbook-minio-silo-swap-recording-annotator.md.
+    # docs/event-2026-10-31-silo-swap-recording-annotator.md.
     #
     # tag@digest below (multi-arch index digest): a community fork's tag is not a promise, the digest is. Keep
     # `repository:` and `tag:` adjacent. Renovate does NOT track these two keys on `main` today: the
