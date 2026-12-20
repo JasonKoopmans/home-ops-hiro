@@ -452,17 +452,26 @@ spec:
                 app.kubernetes.io/name: prometheus
       serviceMonitor:
         enabled: true
-      # INFORMED GUESS — not measured, nothing has rendered yet. Chromium
-      # under headless rendering is the concern; requests/limits are set
-      # generously for a single-user instance rendering one panel at a time.
-      # Revisit once real render traffic exists.
+      # v5 renderer admits at least RATE_LIMIT_MIN_LIMIT (default 3) concurrent
+      # Chromium renders whatever memory is left, and one render peaked at
+      # ~306Mi. A burst of 5 under the old 512Mi limit was OOMKilled twice
+      # (tested 2026-12-20). Cap concurrency so excess requests get a fast 429
+      # instead of killing the pod: 1 render always admitted, at most 2 at once,
+      # and the memory-aware limiter sees the real container limit.
+      # INFORMED GUESS for the numbers: step 1 of a stress test, to be re-run
+      # (burst of 5: expect 2 renders, 3 clean 429s, no restarts) and raised
+      # only if peak memory allows.
+      env:
+        RATE_LIMIT_MIN_LIMIT: "1"
+        RATE_LIMIT_MAX_LIMIT: "2"
+        RATE_LIMIT_MAX_AVAILABLE: "1073741824" # = the 1Gi limit below, in bytes
       resources:
         requests:
           cpu: 50m
-          memory: 128Mi
+          memory: 256Mi
         limits:
           # No CPU limit, per repo convention.
-          memory: 512Mi
+          memory: 1Gi
 
     # Ingress is Gateway API here — see httproute.yaml.
     ingress:
