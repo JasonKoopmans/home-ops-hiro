@@ -67,19 +67,38 @@ Researched 2026-12-19. Nothing in this section is built unless it says so.
 - **Fail over, do not balance.** The two servers differ about fourfold in speed, so balancing would make random requests slow. Envoy can
   prefer the Mac Pro and fall back to Ollama when its health check fails. That needs one model name on both, Ollama's NetworkPolicy opened
   to Envoy, and callers that fit Ollama's 4,096-token context.
-- **Limit callers in Envoy first.** `apiKeyAuth` already forwards the app name as `x-llm-client`, so a `BackendTrafficPolicy` can apply a
-  local rate limit per app and `circuitBreaker.maxParallelRequests`, with no Redis. Both count per Envoy replica (3 here), so they are
-  approximate, and they count requests, not tokens.
+- **Limit callers in Envoy first.** Built: see *Limits*. It needs no Redis or database.
 - **LiteLLM is deferred.** It adds token budgets and per-key limits, and needs Postgres. Two critical advisories were published on
   2026-12-18, one an unauthenticated admin takeover. Look again only if token budgets are needed, and read its advisories first.
 - **Hermes needs about 64K of context.** Its docs give every recommended model at least that, and users report an error below 64,000.
   Qwen3-8B is built for 40,960. Qwen3-4B-2507 at 64K with an 8-bit cache is calculated at about 7 of 12 GB; Qwen3-30B-A3B at about 20 GB,
-  so it would spill into RAM. Neither is measured. Long prompts are the slow part: 10 to 20k tokens take 1.5 to 3 minutes at 120 tokens/s.
+  so its expert layers must stay in RAM. Neither is measured; `guest-context-bench.py` does that
+  ([runbook](runbook-mac-pro-llm-node.md), *Compare models at long context*). Long prompts are the slow part: 10 to 20k tokens take 1.5 to 3 minutes at 120 tokens/s.
+- **Measured 2026-12-20: this machine is too slow for Hermes at long context.** Qwen3-4B-2507 at 64K fits (about 4 GB per card), but
+  writing fell from 21 tokens/s at 4K to 13 at 16K and 8.6 at 32K, and reading a 32K prompt from cold took 5m39s
+  (`guest-context-bench.py`; the 61K step and the 8B and 30B runs were stopped). Keep this endpoint for short jobs, under about 8K
+  tokens, and give Hermes a hosted model.
 - **Images: CPU only for now.** On these cards `stable-diffusion.cpp` through Vulkan gave mirrored, wrong images; the CPU backend was correct.
   On the Mac Pro's CPU, SD1.5 at 20 steps took about 8 minutes and SDXL at 25 steps about 53. A 4-step model is the untested way to cut that.
   Image work on the GPUs cannot run while `llama-server` holds the VRAM.
 - **Almost nothing calls a local model yet.** Ollama's logs held one generation request in the 14 days to 2026-12-19, and it was a benchmark. The
   n8n workflow that uses it, "Readwise Flows", is inactive.
+
+## Limits
+
+Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses until there is real traffic.
+
+| Limit | Value, per Envoy replica | Caller sees |
+|---|---|---|
+| Requests per app | 30 a minute | 429 `local_rate_limited`, with `Retry-After` |
+| Requests at once, all apps together | 2 | 503 straight away |
+
+- **Counts are per replica, and there are 3.** The real ceiling is between one and three times these values.
+- **They count requests, not tokens.** One very long prompt still holds the server, and others wait behind it.
+- **An app that sends several calls in parallel can get a 503.** It should send one at a time, or wait and retry.
+- **`mergeType` must stay.** Without it this policy replaces the Gateway's, including the `requestTimeout: 0s` that lets long answers finish.
+- Tested on Envoy 1.40.2 with the same settings written by hand (2026-12-19): 2 of 8 parallel calls passed, the 31st call in a minute got 429, a
+  second app was unaffected, and a caller that faked `x-llm-client` was still counted as itself.
 
 ## Keys
 

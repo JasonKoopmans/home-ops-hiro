@@ -81,6 +81,22 @@ Adding a second server next to it: this needs a design choice first, since each 
 The simplest way is to give both servers the same key, then add the second address as an endpoint. That only works when both serve
 the same model name.
 
+## Compare models at long context
+
+`guest-context-bench.py` measures reading and writing speed as a prompt grows to 61,440 tokens, plus a 5-question tool-call check. It starts its own
+private server, so the endpoint is down while it runs. Run it from your own computer:
+
+```sh
+bash scripts/mac-pro-llm/mac-context-bench.sh USER@VM quick   # first look: 4b at 4096 tokens
+bash scripts/mac-pro-llm/mac-context-bench.sh USER@VM full    # 4b, 8b and 30b
+```
+
+It copies the files to the VM, stops `llama-server`, runs the benchmark in `tmux`, starts `llama-server` again and copies the results to
+`~/Downloads/context-bench.csv`. If the connection drops, run the same command again to rejoin. `stop` ends a run early and brings the endpoint back.
+
+The full run downloads about 26 GB the first time and can take over an hour; a step expected to pass 25 minutes is skipped. It stops if a card is over 95%
+full after loading. Results are added to `~/context-bench.csv`. The script has not run on the real machine yet (2026-12-19).
+
 ## Sharing the host with other VMs
 
 Checked on `vm08`, 2026-12-19: 126 GB RAM with about 58 GB free, 8 cores / 16 threads, and a 138 GB thin pool. The GPU VM's disk may grow to
@@ -91,7 +107,8 @@ A Talos worker there also needs VLAN 25 on the host's switch port, CPU type `hos
 ## Testing the scripts
 
 `bash scripts/mac-pro-llm/host-scripts.test.sh` runs the host scripts against a simulated Proxmox host in Docker. It touches no real machine.
-Run it after any change to them.
+`guest-context-bench.test.sh` does the same for the context benchmark, with a fake model server.
+Run the matching one after any change to a script.
 
 ## Undo
 
