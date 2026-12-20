@@ -12,7 +12,7 @@ spec:
   values:
     image:
       repository: ghcr.io/itzg/minecraft-server
-      tag: 2026.11.1-java25
+      tag: 2026.12.0-java25
     # Memory/CPU are informed guesses for ~10 players (Paper + Geyser + ViaVersion),
     # not measured: revisit with max_over_time(container_memory_working_set_bytes) after a
     # week of real play. Heap is explicit (MEMORY) so it cannot drift with the limit.
@@ -38,8 +38,8 @@ spec:
       GID: *APP_GID
       # Enforce the allowlist for Java and Floodgate (Bedrock) players alike.
       ENFORCE_WHITELIST: "TRUE"
-      # ViaVersion: Geyser imitates a newer Java client than Paper 1.21.10 speaks.
-      SPIGET_RESOURCES: "19254"
+      # Limits removeOldMods below to one leftover file; its default would match every jar.
+      REMOVE_OLD_MODS_INCLUDE: "ViaVersion-5.12.2.jar"
     persistence:
       dataDir:
         enabled: true
@@ -70,6 +70,17 @@ spec:
       pluginUrls:
         - https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot
         - https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot
+      # ViaVersion: Geyser imitates a newer Java client than Paper 1.21.10 speaks.
+      # From Modrinth, latest release for this game version. Spiget only redirects to a
+      # GitHub page for it, which stopped the server from starting (checked 2026-12-19).
+      # An update replaces the previous jar: the image tracks its Modrinth files.
+      modrinth:
+        projects:
+          - viaversion
+      # Spiget left ViaVersion-5.12.2.jar on the volume, and two ViaVersion jars would
+      # clash. Remove this together with REMOVE_OLD_MODS_INCLUDE, never that one alone,
+      # once the server has started without the old jar.
+      removeOldMods: true
       # RCON is for the mc-backup sidecar only (localhost); it is never routed.
       rcon:
         enabled: true

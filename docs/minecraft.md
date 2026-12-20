@@ -34,7 +34,8 @@ second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132, and
 - `envoy-internal` accepts the TCP and UDP listeners on 19132 together (`Programmed`, no `ProtocolConflict`).
 - A Bedrock client on the LAN joins end to end through the Envoy TCP and UDP routes; WebRTC gameplay
   survives the proxy. The `juice: Send failed, errno=101` warnings are failed ICE candidates and are harmless.
-- ViaVersion loads (`SPIGET_RESOURCES=19254`); Spiget outages would block startup.
+- ViaVersion loads. It came from Spiget until 2026-12-19, when Spiget's download redirected to a GitHub page and the server
+  could not start. It now comes from Modrinth (`MODRINTH_PROJECTS=viaversion`). A Modrinth outage can still block startup.
 - The backup PVC's `storageClass` must sit at `mcbackup.persistence.storageClass`, not under `backupDir`
   (the chart ignores the latter). A PVC's class is immutable, so fixing it needs the claim deleted first.
 

@@ -1,0 +1,32 @@
+---
+# llama-server runs outside the cluster, in the Proxmox VM trashcan-ai (VM 113 on
+# vm08, two FirePro D700s). A Service with a hand-written EndpointSlice, not an
+# ExternalName, because Envoy Gateway cannot resolve ExternalName backends.
+# Apps should use https://llm.${SECRET_DOMAIN}/v1, not this Service: it skips the
+# per-app keys and needs the backend key.
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: llm-trashcan-ai
+  labels:
+    kubernetes.io/service-name: llm
+    endpointslice.kubernetes.io/managed-by: flux
+addressType: IPv4
+ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+endpoints:
+  # trashcan-ai (checked 2026-12-19). Needs a DHCP reservation on the router.
+  - addresses: ["192.168.1.33"]
