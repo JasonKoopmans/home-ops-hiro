@@ -1,0 +1,118 @@
+# Silo operations: bumping the Silo and `mc` pins
+
+How to bump `pgsty/silo` (and `pgsty/mc`) on the two instances, `storage/minio` (Thanos + Loki) and
+`storage/recording-annotator-minio`. This is the live procedure; the swap itself (MinIO to Silo, Oct 2026) is in the
+historical runbooks, and *why* Silo is in [minio-exit-assessment](minio-exit-assessment.md). Evidence for the pin:
+[silo-qualification](silo-qualification.md). Review of the PR itself: [runbook-review-dependency-pr](runbook-review-dependency-pr.md).
+
+Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, no problems (see the worked example at the end).
+
+## What is true of every Silo bump
+
+- **One-way.** Silo writes persistent metadata; the old binary reading it logs `Unknown xl meta version 3` (rehearsed 2026-10-30).
+  Rolling downgrade is unsupported. The undo is a Longhorn snapshot revert, not a Git revert.
+- **Never let Flux roll it back.** `cluster-apps` sets `upgrade.remediation.remediateLastFailure`; a failed upgrade would roll
+  back onto the old binary against a volume the new one touched. Hence: suspend first.
+- **No Longhorn backups exist for either volume** (class `longhorn-2-no-backup`; `recordings` has its own offsite copy through the hourly
+  S3 mirror). The snapshot is the only local undo, and it lives on the same replicas as the data.
+- **No probes** on the Silo Deployments, so Flux calls the rollout healthy as soon as the container starts. Read the pod log and
+  `/minio/health/ready` yourself.
+- Silo and `mc` come as **separate Renovate PRs**, each moving tag and digest together. They are held behind
+  `dependencyDashboardApproval` and `automerge: false` in `.renovaterc.json5`. Merge by hand.
+- A PR that bumps only `mc` still edits the HelmRelease values, so the HelmRelease revision goes up (2026-12-20: v39 to v40 and
+  v13 to v14). No Silo pod restarts, because the `mc` image feeds hook and bootstrap Jobs only. The five bootstrap Jobs carry
+  `ssa: IfNotPresent`, so editing them is inert. The one live effect of an `mc` bump is the `recording-annotator-media-mirror` CronJob.
+
+## Before merging
+
+1. Review the PR ([runbook-review-dependency-pr](runbook-review-dependency-pr.md)): release notes for every release in between, the
+   Silo advisories, and any new IAM or policy validation. Re-run `scripts/silo-qualify/` (needs Docker, helm, python3 with PyYAML)
+   when the pin changes. Note: scripts `02` and `05` do not exercise a new release by themselves (02 checks the fallback image's tooling,
+   05 is a rollback test on an older MinIO), so for a real check of a risky bump use the clone rehearsal, section 9 of
+   [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md).
+2. Quiet cluster: `scripts/flux-rollout-check.sh ready`, `kubectl get jobs -A`, no other rollout (two sessions rolled Grafana and
+   Silo in parallel on 2026-12-20 and one had to wait), no PR about to merge that touches `storage/**` or `monitoring/**`.
+3. Pick the clock. Both instances sit on hiro-cmp-03.
+   - Thanos blocks upload at `hh:00:33` of every **odd** UTC hour; start between `hh:20` and `hh:40` of an odd hour, or any time
+     the next upload is at least 30 minutes away.
+   - The mirror CronJob runs at `:23` every hour (`America/Chicago`, whole-hour offset, so `:23` in UTC too).
+   - The weekly Longhorn trim (`longhorn-snapshot-only-trim-job`, **Sunday 03:00 UTC**) marks the latest snapshot and its
+     ancestors removed. A snapshot taken before Sunday 03:00Z dies that night; one taken after it lives to the next Sunday.
+4. Baseline numbers: bucket objects and bytes (`minio_bucket_usage_object_total`, `minio_bucket_usage_total_bytes`), firing alerts,
+   etcd commit latency on hiro-cmp-05 (about 60 ms p99 at rest). On 2026-12-20: Thanos 306 objects and 72.8 GB, Loki 23,357 and
+   0.14 GB, recordings 120 and 2.96 GB.
+5. **Snapshot both volumes** (Longhorn `Snapshot` CRs are the sanctioned exception to "never apply Flux-managed objects"; they are not
+   Flux-managed). Volume names: `kubectl -n storage get pvc minio recording-annotator-minio -o custom-columns=N:.metadata.name,V:.spec.volumeName`.
+
+   ```yaml
+   apiVersion: longhorn.io/v1beta2
+   kind: Snapshot
+   metadata: {name: pre-silo-<yyyymmdd>-shared, namespace: storage}
+   spec: {volume: <pvc-... of minio>, createSnapshot: true, labels: {purpose: pre-silo-bump}}
+   ```
+
+   Same for `-ra`. Confirm `readyToUse: true` on both. If you cannot create them, stop.
+6. `scripts/flux-rollout-check.sh snapshot <file>` (a different thing from the Longhorn snapshot) and keep the path.
+
+## The bump
+
+1. `flux suspend hr minio -n storage` and `flux suspend hr recording-annotator-minio -n storage`.
+2. `gh pr merge <n> --squash --match-head-commit <reviewed sha>`. Wait until both HelmReleases show the new tag in `.spec.values.image.tag`
+   (`flux reconcile source git flux-system` helps). Nothing rolls while they are suspended.
+3. `flux resume hr minio -n storage`, then watch the pod and read its log directly. Only after it is healthy,
+   `flux resume hr recording-annotator-minio -n storage`. One at a time. (`flux resume` with a short `--timeout` reports a timeout
+   error even though the upgrade proceeds; judge by the pod.)
+4. Per instance: new pod Running, log banner shows the new `Version: RELEASE.…`, `imageID` ends with the pinned index digest,
+   `kubectl -n storage exec deploy/<name> -- curl -s -o /dev/null -w '%{http_code}\n' http://localhost:9000/minio/health/ready` returns 200.
+5. **Stop on any format, IAM or `.minio.sys` error, CrashLoopBackOff, or OOM kill.** Do not let Flux retry or roll back. Report with
+   the logs and the snapshot names. Recovery rungs: the shared runbook's section 6 (R2 is the dependable one: scale the Deployment to 0,
+   revert the volume to the snapshot in Longhorn, then pin the old Silo digest in Git). Never delete the PVC to "restore"; the reclaim
+   policy is `Delete`.
+
+## Verify
+
+| Check | Expect |
+|---|---|
+| `scripts/flux-rollout-check.sh ready` and the `watch` report | Ready; a list of changed Helm releases that matches the PR |
+| Bucket objects and bytes | Equal to baseline, plus new Thanos blocks and Loki chunks |
+| `up{job=~"minio.*"}` | all 1 |
+| Alerts `ThanosSidecarUploadFailing`, `ThanosCompactorFailing`, `MinioDown`, `MinioPodNotReady`, `MinioS3ServerErrorsHigh` | not firing |
+| Thanos sidecar, compactor, store gateway; Loki; the RecordingAnnotator app | no 403 or AccessDenied (new IAM validation arrived in the 12-07 release). Connection errors **during each restart gap** are expected and stop once the pod is up |
+| Next odd-hour Thanos upload | an `upload new block` line; `thanos_shipper_upload_failures_total` unchanged; `thanos_compact_halted` 0 |
+| etcd commit latency, hiro-cmp-05 | back near 60 ms p99 |
+| Pod restarts and `OOMKilled` | none; shared limit is 2Gi |
+
+## After an `mc` bump: the mirror dry-run
+
+Do this **before the next `:23` run**. A client or server change can make `mc mirror` decide existing objects differ; a real run then writes new
+versions into the COMPLIANCE-locked bucket, which nobody can delete for the retention period. Merge between `:24` and `:20`. Then create a
+one-off Job from the CronJob with the mirror line wrapped as a dry-run (this is the sanctioned way; the command is
+[runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md), M11, and the header of
+`recording-annotator-mirror-cronjob.yaml` says why):
+
+```sh
+DJ=ra-mirror-dryrun-$(date +%s)
+kubectl -n storage create job $DJ --from=cronjob/recording-annotator-media-mirror --dry-run=client -o json \
+ | python3 -I -c 'import sys,json; d=json.load(sys.stdin); c=d["spec"]["template"]["spec"]["containers"][0]; assert "mc mirror --quiet --md5" in c["command"][2]; c["command"][2]=c["command"][2].replace("mc mirror --quiet --md5","mc mirror --dry-run --md5"); print(json.dumps(d))' \
+ | kubectl -n storage apply -f -
+kubectl -n storage wait --for=condition=complete job/$DJ --timeout=5m ; kubectl -n storage logs job/$DJ
+```
+
+Expect `Planned 0 B` and `mirror complete`. **If it lists any object, stop** and fix the cause before any real run. Afterward check the next scheduled run
+(Total and Transferred 0 B) and that `RecordingAnnotatorMediaMirrorNotSucceeding` is quiet. The dry-run Job deletes itself after 24 hours.
+
+## Worked example: 2026-12-20 (release.2026-11-12 to release.2026-12-16)
+
+- PRs: #1293 (Silo, both instances; merge `9e3c122f`) and #1292 (mc; merge `e7628bb1`); #1285 (a digest-only `mc` update that edited the same lines) was closed as superseded.
+- Snapshots taken 12:23Z (after that day's Sunday trim), `pre-silo-20261216-shared` and `pre-silo-20261216-ra`, both ready within 30 s.
+- Resumed shared `minio` at 12:25Z: Running in about 40 s, serving. RA instance at 12:29Z: serving in about 70 s. No format, IAM or
+  `.minio.sys` messages; no restarts; no slow first start on the 74 GB directory.
+- The Silo bump was done **without pausing writers** (pocket-bridge, the RecordingAnnotator app and its CronJobs, which the swap runbook M2 to M4
+  stop). The RecordingAnnotator app's storage health check reported `MinIO is not reachable` for about 40 s, until 12:30:05Z, then recovered. Loki, the Thanos
+  compactor and the Thanos store gateway logged connection errors only in the restart gaps. Nothing was lost (recordings stayed at 120 objects), but this was observed
+  once, not proven safe for a long write.
+- After: objects Thanos 309 (306 plus new blocks), Loki 23,396, recordings 120; bytes unchanged to within new data; the 13:00Z sidecar upload succeeded;
+  the mirror dry-run planned 0 B; the 13:23Z scheduled mirror run transferred 0 B. Alerts firing were only `Watchdog` and an unrelated `LonghornVolumeUsageHigh`.
+- Not checked: S3 object versions in the locked bucket (nothing was transferred, so none are expected), the 24-hour recheck, and the compactor over a full
+  iteration cycle beyond the first hour.
+- Time from the first snapshot (12:23Z) to the finished dry-run (12:35Z): about 12 minutes, not counting the wait for the Grafana session.
