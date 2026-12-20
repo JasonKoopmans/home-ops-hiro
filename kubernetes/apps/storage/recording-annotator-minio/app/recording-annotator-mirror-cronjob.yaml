@@ -33,7 +33,7 @@
 # Server and client changed after the above was verified: the source is now Silo (pgsty's fork of MinIO) and the
 # client is pgsty/mc, because upstream minio/mc is no longer pullable. The AWS-side behaviour that mattered — a
 # checksum on every PUT into an Object-Locked bucket — is the client's job, so `--md5` stays. After a client or
-# server swap, run the FIRST mirror by hand with `--dry-run` (docs/runbook-minio-silo-swap-recording-annotator.md):
+# server swap, run the FIRST mirror by hand with `--dry-run` (docs/silo-operations.md, *Before merging an `mc` bump*):
 # if the new pair decides existing objects differ, a real run would write new versions into a COMPLIANCE-locked
 # bucket that nobody can delete for the retention period.
 #

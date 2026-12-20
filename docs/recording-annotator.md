@@ -3,7 +3,7 @@
 > **Status:** live in `default`, backed by a dedicated Silo/MinIO instance in `storage`. The application source is in its own
 > private repository, `JasonKoopmans/RecordingAnnotator` (.NET/Blazor, time-coded markdown comments on meeting recordings). This
 > page holds the deployment conventions and the API facts a client needs. Backup and recovery:
-> [backup-recovery](backup-recovery.md). The storage swap: [runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md)
+> [backup-recovery](backup-recovery.md). The storage swap: [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md)
 > (historical). The first programmatic client: [pocket-bridge](pocket-bridge.md).
 
 Manifests: `kubernetes/apps/default/recording-annotator/` (app) and `kubernetes/apps/storage/recording-annotator-minio/` (storage,

@@ -1,9 +1,9 @@
 # MinIO exit assessment
 
 > **Status:** historical for the swap, design for what is left. Assessed 2026-08-14, updated through the Silo swap of both
-> instances (2026-10-31, soak cleanup merged as #960/#961). The procedures are in
-> [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md) and
-> [runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md); the evidence for the pin is
+> instances (2026-10-31, soak cleanup merged as #960/#961). The executed swaps are logged in
+> [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md) and
+> [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md); the evidence for the pin is
 > [silo-qualification](silo-qualification.md). This page keeps the *why*, so the inventory need not be re-derived.
 
 ## Why MinIO had to be replaced

@@ -282,5 +282,5 @@ immediately before it was touched.
 Running an `mc` export as `kubectl run <pod> --rm -i --restart=Never ...` (2026-10-30) wrote only `pod "<pod>" deleted` to the
 output file: the pod finished before `-i` attached and `--rm` removed it, so the output was lost. For anything that must be
 captured, apply a Pod manifest with `restartPolicy: Never`, wait for `Succeeded`/`Failed`, then `kubectl logs <pod> > out` and
-delete it. The `minio` Silo runbook's `mcpod.sh` (P7 in [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md)) is a
+delete it. The `minio` Silo runbook's `mcpod.sh` (P7 in [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md)) is a
 worked example, with the root credentials read through `secretKeyRef` and never printed.

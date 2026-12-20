@@ -29,7 +29,7 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
    Silo advisories, and any new IAM or policy validation. Re-run `scripts/silo-qualify/` (needs Docker, helm, python3 with PyYAML)
    when the pin changes. Note: scripts `02` and `05` do not exercise a new release by themselves (02 checks the fallback image's tooling,
    05 is a rollback test on an older MinIO), so for a real check of a risky bump use the clone rehearsal, section 9 of
-   [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md).
+   [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md).
 2. Quiet cluster: `scripts/flux-rollout-check.sh ready`, `kubectl get jobs -A`, no other rollout (two sessions rolled Grafana and
    Silo in parallel on 2026-12-20 and one had to wait), no PR about to merge that touches `storage/**` or `monitoring/**`.
 3. Pick the clock. Both instances sit on hiro-cmp-03.
@@ -65,9 +65,26 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
 4. Per instance: new pod Running, log banner shows the new `Version: RELEASE.…`, `imageID` ends with the pinned index digest,
    `kubectl -n storage exec deploy/<name> -- curl -s -o /dev/null -w '%{http_code}\n' http://localhost:9000/minio/health/ready` returns 200.
 5. **Stop on any format, IAM or `.minio.sys` error, CrashLoopBackOff, or OOM kill.** Do not let Flux retry or roll back. Report with
-   the logs and the snapshot names. Recovery rungs: the shared runbook's section 6 (R2 is the dependable one: scale the Deployment to 0,
+   the logs and the snapshot names. Recovery: the rollback ladder below (R2 is the dependable one: scale the Deployment to 0,
    revert the volume to the snapshot in Longhorn, then pin the old Silo digest in Git). Never delete the PVC to "restore"; the reclaim
    policy is `Delete`.
+
+## Rollback ladder
+
+Chosen by what the evidence says, not by Flux. Carried forward from section 6 of the shared swap event log, with the rungs that no longer apply marked.
+Never `kubectl apply/delete/edit` Flux-managed objects to roll back: change Git, or use the Longhorn UI for volume work.
+
+| Rung | When | Action | Note |
+|---|---|---|---|
+| R0 | The new pod failed before touching data (image pull, bad flag) | Fix forward in Git. Check the log for `.minio.sys` writes first | RPO 0 |
+| R0b | The new Silo fails on the volume with a format or IAM error | Try the previous Silo release (digest from Git history), or `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (advisory SN-2026-011, chart-native fallback only), on the same volume | Only if the log shows the data was not touched. RPO 0 |
+| R1 | Revert the PR so the old binary opens the volume | **Not supported.** Rehearsed 2026-10-30: the 2024 binary reads the data but its scanner logs `Unknown xl meta version 3` on Silo-written metadata | The pre-Silo MinIO image is not kept anyway |
+| R2 | Data or metadata damaged, within the snapshot's life | Scale the Deployment to 0, revert the volume to the `pre-silo-<date>-*` snapshot in Longhorn, attach, run the previous (or a fixed) Silo | The dependable undo. Loses what was written after the snapshot: Thanos blocks uploaded since (2 h cadence; the sidecar will not re-upload them, so after Prometheus' 3 d local retention the gap is permanent) and Loki chunks flushed since. RecordingAnnotator media written since is re-pullable from the S3 mirror |
+| R3 | Snapshot gone (the Sunday trim ran, or deleted) | No Longhorn backup exists for either volume. Shared: none, telemetry is accepted as loseable. RecordingAnnotator: restore from the S3 mirror ([backup-recovery](backup-recovery.md)) | This is why the snapshot step is not optional |
+| R4 | Nothing restorable (no snapshot, shared instance) | Fresh empty PVC and either image, then recreate buckets, users, quotas and lifecycle rules by deleting the five bootstrap Jobs and reconciling: `kubectl -n storage delete job minio-bucket-bootstrap minio-bucket-quota-bootstrap minio-bucket-lifecycle-bootstrap thanos-user-bootstrap loki-user-bootstrap`, then `flux reconcile ks minio -n storage --with-source` | Owner's call: it deletes Flux-managed Jobs, which the repo rule normally forbids; the Jobs carry `ssa: IfNotPresent` and are recreated by the reconcile. Costs all Thanos history beyond Prometheus' 3 d and all Loki history in the bucket. 30-60 min |
+
+Never delete the PVC to "restore": the reclaim policy is `Delete` and removing it deletes the data. A stalled HelmRelease afterwards:
+`flux reconcile hr <name> -n storage --reset --force`.
 
 ## Verify
 
@@ -91,7 +108,7 @@ and merge only if it plans 0 B. Timing then stops being the safeguard; still avo
 dry-run reads the live server). Take the new image from the PR diff of `recording-annotator-mirror-cronjob.yaml`
 (`NEW_MC` below, the `docker.io/pgsty/mc:RELEASE…@sha256:…` string), and create a one-off Job from the CronJob with the image swapped and the mirror line wrapped as a
 dry-run. This is the sanctioned way: the command is in
-[runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md), M11, and the header of `recording-annotator-mirror-cronjob.yaml` says why.
+[event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md), M11, and the header of `recording-annotator-mirror-cronjob.yaml` says why.
 
 ```sh
 NEW_MC='docker.io/pgsty/mc:RELEASE.<new>@sha256:<new index digest>'   # from the PR diff

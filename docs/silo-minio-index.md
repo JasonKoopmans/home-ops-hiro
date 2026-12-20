@@ -11,7 +11,7 @@ short decision record per decision (rationale and consequences, not procedure), 
 | Review the bump PR | [runbook-review-dependency-pr](runbook-review-dependency-pr.md), then [silo-qualification](silo-qualification.md) |
 | Recover recordings or the index | [backup-recovery](backup-recovery.md) |
 | Understand why we are on Silo, or what comes next | [decision-silo-replace-minio](decision-silo-replace-minio.md), [decision-silo-seaweedfs-later](decision-silo-seaweedfs-later.md) |
-| Roll back after a bad bump | [decision-silo-bumps-one-way](decision-silo-bumps-one-way.md), then the rollback ladder in the shared swap runbook, section 6 |
+| Roll back after a bad bump | [decision-silo-bumps-one-way](decision-silo-bumps-one-way.md), then the rollback ladder in [silo-operations](silo-operations.md) |
 
 ## Decisions
 
@@ -22,12 +22,12 @@ short decision record per decision (rationale and consequences, not procedure), 
 | [decision-silo-recordings-offsite-mirror](decision-silo-recordings-offsite-mirror.md) | accepted, in effect |
 | [decision-silo-seaweedfs-later](decision-silo-seaweedfs-later.md) | open, deferred |
 
-## History (what was done, when)
+## History (what was done, when; event logs, not procedures)
 
 | Event | Where |
 |---|---|
-| Swap of the shared instance, 2026-10-31 (#900) | [runbook-minio-silo-swap-shared](runbook-minio-silo-swap-shared.md) |
-| Swap of the RecordingAnnotator instance, 2026-10-30/31 | [runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md) |
+| Swap of the shared instance, 2026-10-31 (#900) | [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md) |
+| Swap of the RecordingAnnotator instance, 2026-10-30/31 | [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md) |
 | Bump to release.2026-11-12, 2026-11-14 (#1049/#1050) | one line in minio-exit-assessment, *What the swap established* |
 | Bump to release.2026-12-16, 2026-12-20 (#1293, #1292) | worked example in [silo-operations](silo-operations.md) |
 | July 2026 compactor eviction and ghost-block loop | [incident-thanos-compactor-disk-pressure](incident-thanos-compactor-disk-pressure.md) |
