@@ -70,6 +70,7 @@ spec:
               PUID: "1000"
               PGID: "1000"
               # Uploads and downloads in the Selkies side panel (default: ~/Desktop).
+              # Renders land here too: see the media mounts below.
               FILE_MANAGER_PATH: /media
               # Keeps proxy clips and thumbnails off the small, backed-up volume.
               XDG_CACHE_HOME: /media/.cache
@@ -153,6 +154,12 @@ spec:
         existingClaim: kdenlive-media
         globalMounts:
           - path: /media
+          # Kdenlive's default folder for renders and new projects is the
+          # system Movies folder, ~/Videos, and HOME is /config. Mounting the
+          # media volume there too keeps renders off the small, backed-up volume.
+          # The whole volume, not a subPath: kubelet would create that folder
+          # itself, and whether user 1000 could write to it is untested.
+          - path: /config/Videos
 
       tmp:
         type: emptyDir
