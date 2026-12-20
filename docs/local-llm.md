@@ -99,6 +99,9 @@ Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses 
 - **`mergeType` must stay.** Without it this policy replaces the Gateway's, including the `requestTimeout: 0s` that lets long answers finish.
 - Tested on Envoy 1.40.2 with the same settings written by hand (2026-12-19): 2 of 8 parallel calls passed, the 31st call in a minute got 429, a
   second app was unaffected, and a caller that faked `x-llm-client` was still counted as itself.
+- **The per-app bucket depends on filter order.** Envoy Gateway v1.10.1 puts `api_key_auth` (order 7) before `local_ratelimit` (302)
+  in `newOrderedHTTPFilter`, [internal/xds/translator/httpfilters.go](https://github.com/envoyproxy/gateway/blob/v1.10.1/internal/xds/translator/httpfilters.go),
+  so the header is set and sanitized before the limit reads it. Re-check after an Envoy Gateway upgrade. Not yet tested on the live route.
 
 ## Keys
 
