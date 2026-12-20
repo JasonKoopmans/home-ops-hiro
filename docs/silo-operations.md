@@ -82,27 +82,31 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
 | etcd commit latency, hiro-cmp-05 | back near 60 ms p99 |
 | Pod restarts and `OOMKilled` | none; shared limit is 2Gi |
 
-## After an `mc` bump: the mirror dry-run
+## Before merging an `mc` bump: the mirror dry-run
 
-Do this **before the next `:23` run**. A client or server change can make `mc mirror` decide existing objects differ; a real run then writes new
-versions into the COMPLIANCE-locked bucket, which nobody can delete for the retention period. The CronJob is in the RA Kustomization and is **not** suspended,
-so once Flux applies the `mc` merge, the next `:23` run uses the new client with a real `mc mirror --md5`, dry-run or not. Merge the `mc` PR only after the
-Silo pods are verified, and early enough that Flux has applied it and the dry-run has finished before `:23`: merge by about `:08` (the dry-run itself takes
-about a minute; 2026-12-20 merged at `:32` and finished at `:35`). If that window is gone, hold the `mc` merge until after the next `:23` run. Then create a
-one-off Job from the CronJob with the mirror line wrapped as a dry-run (this is the sanctioned way; the command is
-[runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md), M11, and the header of
-`recording-annotator-mirror-cronjob.yaml` says why):
+A client or server change can make `mc mirror` decide existing objects differ; a real run then writes new versions into the COMPLIANCE-locked bucket,
+which nobody can delete for the retention period. The CronJob is in the RA Kustomization and is **not** suspended, so once Flux applies the `mc` merge, the
+next `:23` run uses the new client with a real `mc mirror --md5`, and nothing can stop it. So **run the dry-run with the new client before merging the `mc` PR**,
+and merge only if it plans 0 B. Timing then stops being the safeguard; still avoid merging in the few minutes before `:23`. Do this after the Silo pods are verified (the
+dry-run reads the live server). Take the new image from the PR diff of `recording-annotator-mirror-cronjob.yaml`
+(`NEW_MC` below, the `docker.io/pgsty/mc:RELEASE…@sha256:…` string), and create a one-off Job from the CronJob with the image swapped and the mirror line wrapped as a
+dry-run. This is the sanctioned way: the command is in
+[runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md), M11, and the header of `recording-annotator-mirror-cronjob.yaml` says why.
 
 ```sh
+NEW_MC='docker.io/pgsty/mc:RELEASE.<new>@sha256:<new index digest>'   # from the PR diff
 DJ=ra-mirror-dryrun-$(date +%s)
 kubectl -n storage create job $DJ --from=cronjob/recording-annotator-media-mirror --dry-run=client -o json \
- | python3 -I -c 'import sys,json; d=json.load(sys.stdin); c=d["spec"]["template"]["spec"]["containers"][0]; assert "mc mirror --quiet --md5" in c["command"][2]; c["command"][2]=c["command"][2].replace("mc mirror --quiet --md5","mc mirror --dry-run --md5"); print(json.dumps(d))' \
+ | NEW_MC="$NEW_MC" python3 -I -c 'import sys,json,os; d=json.load(sys.stdin); c=d["spec"]["template"]["spec"]["containers"][0]; assert "mc mirror --quiet --md5" in c["command"][2]; c["image"]=os.environ["NEW_MC"]; c["command"][2]=c["command"][2].replace("mc mirror --quiet --md5","mc mirror --dry-run --md5"); print(json.dumps(d))' \
  | kubectl -n storage apply -f -
+kubectl -n storage get job $DJ -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'      # must be the NEW image
 kubectl -n storage wait --for=condition=complete job/$DJ --timeout=5m ; kubectl -n storage logs job/$DJ
 ```
 
-Expect `Planned 0 B` and `mirror complete`. **If it lists any object, stop** and fix the cause before any real run. Afterward check the next scheduled run
+Expect `Planned 0 B` and `mirror complete`. **If it lists any object, do not merge the `mc` PR**; fix the cause first. After merging, check the next scheduled run
 (Total and Transferred 0 B) and that `RecordingAnnotatorMediaMirrorNotSucceeding` is quiet. The dry-run Job deletes itself after 24 hours.
+
+(The 2026-12-20 run did it in the other order: merged `mc` at `:32`, then dry-ran with the CronJob's already-applied image at `:35`, with the `:23` run 48 minutes away. That order only works with that much slack.)
 
 ## Worked example: 2026-12-20 (release.2026-11-12 to release.2026-12-16)
 
