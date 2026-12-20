@@ -450,6 +450,28 @@ spec:
             podSelector:
               matchLabels:
                 app.kubernetes.io/name: prometheus
+      # Keep the renderer off hiro-cmp-05 (checked 2026-12-20). A burst of 5
+      # renders ran Chromium there and etcd commit p99 on that member (the
+      # node with the slow system disk) went from ~60 ms to ~550 ms in one
+      # sample; see docs/runbook-node-disk-slow.md. hiro-cmp-06 is the
+      # worker (no etcd) and had ~46% of its CPU requests free. Required
+      # NotIn rather than a hard pin so the pod can still land on 01-04 if
+      # cmp-06 is down; preferred weight pulls it to cmp-06 otherwise.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["hiro-cmp-05"]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["hiro-cmp-06"]
       serviceMonitor:
         enabled: true
       # v5 renderer admits at least RATE_LIMIT_MIN_LIMIT (default 3) concurrent
