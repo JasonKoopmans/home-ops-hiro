@@ -14,4 +14,4 @@ Rules that hold whatever the runbook says:
 - Phase 2 deletes the PVCs and, with the `Delete` reclaim policy, the Longhorn volumes. Snapshot or back up first if the data matters.
 - Check for shared resources (`grep -r "kind: OCIRepository" kubernetes/apps/<group>/`) before phase 2.
 
-Tasks: `task app:decommission:phase1 path=<group>/<app>` and `task app:decommission:phase2 path=<group>/<app>`.
+Tasks: `task app:decommission:phase1 path=<group>/<app>` and `task app:decommission:phase2 path=<group>/<app>`. They commit on the current branch and never push: each phase is its own PR, branched from `origin/main`.
