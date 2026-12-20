@@ -43,7 +43,7 @@ New capabilities in any watched product are surfaced when they match one of thes
   | `qbittorrent/qBittorrent` | `release-X.Y.Z` (drop `beta`/`rc`) |
   | `n8n-io/n8n` | `n8n@X.Y.Z` (ignore `stable`, `v1`; drop `-rc`/`-beta`) |
   | `jqlang/jq` | `jq-X.Y.Z` (drop `rc`) |
-  | `linuxserver/docker-obsidian`, `-audacity`, `-freecad` | `[v]X.Y.Z-lsNNN` (version, then the image build; a new `-lsNNN` alone is a rebuild, not a release) |
+  | `linuxserver/docker-obsidian`, `-audacity`, `-freecad`, `-kdenlive` | `[v]X.Y.Z-lsNNN`, for kdenlive `X.Y.Z-N-lsNNN` (version, then the image build; a new `-lsNNN` alone is a rebuild, not a release) |
   | `bjw-s-labs/helm-charts` | `<chart>-X.Y.Z` per chart; read only `app-template-X.Y.Z` (the only bjw-s chart in use; Multus is tracked via `k8snetworkplumbingwg/multus-cni`) |
 
 - **Release notes without the atom feed:** `git ls-remote` gives versions, not notes, and GitHub Release bodies are only on the blocked atom/API hosts. For repos where the notes matter to the analysis (**Ollama** first: model support, memory behavior), read the commit subjects between the last-digested tag (from state) and the newest stable tag, via a blobless fetch that stays inside the allowed git protocol:
