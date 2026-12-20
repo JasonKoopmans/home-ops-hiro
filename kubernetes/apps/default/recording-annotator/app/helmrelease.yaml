@@ -14,7 +14,7 @@ spec:
   # whatever node it lands on. A cold pull + start that runs past 5m gets marked UpgradeFailed and auto-rolled
   # back to the last "successful" release even if the pod would have come up seconds later — which is exactly
   # what caused this app to flap back to a broken pre-fix release repeatedly. 15m matches other image-heavy
-  # apps in this cluster (hermes-ai-agent, freecad, openreel, obsidian).
+  # apps in this cluster (hermes-ai-agent, freecad, obsidian).
   # `legacy` wait makes that timeout the only clock. The default `poller` strategy fails the
   # release once the Deployment passes its fixed 10m progressDeadlineSeconds (app-template
   # cannot raise it), so a timeout above 10m never applied. See freecad.
