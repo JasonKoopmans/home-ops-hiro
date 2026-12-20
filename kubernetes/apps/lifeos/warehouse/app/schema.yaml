@@ -1074,6 +1074,11 @@ data:
     -- mcp-postgres-grants.yaml); the database owner can set this one. It
     -- covers every role that connects to lifeos and only affects new
     -- connections, so Grafana's pool picks it up as connections recycle.
+    --
+    -- Removing this line does not undo it: the setting stays in the catalog
+    -- until something runs ALTER DATABASE lifeos RESET jit. Revisit trigger,
+    -- how to re-measure and the full story: docs/lifeos-warehouse.md (Query
+    -- speed and why JIT is off), register row 36 in docs/revisit-register.md.
     ALTER DATABASE lifeos SET jit = off;
 
     -- ---------------------------------------------------------------------
