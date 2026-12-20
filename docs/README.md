@@ -83,6 +83,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 |---|---|---|
 | [backup-recovery](backup-recovery.md) | Backup and recovery of `recording-annotator` (its dedicated Silo/MinIO instance and index) | reference |
 | [minio-exit-assessment](minio-exit-assessment.md) | Why MinIO was replaced, the options ruled out and why, what the swap established, and the 6-12 month migration target still open | design |
+| [silo-minio-index](silo-minio-index.md) | Entry point for everything Silo/MinIO: tasks, the four decision records (`decision-silo-*`), and where the swap history lives | reference |
 | [silo-operations](silo-operations.md) | Bumping the Silo or `mc` pin on `storage/minio` and `storage/recording-annotator-minio`: snapshot, suspend, merge, resume one at a time, verify, mirror dry-run; worked example 2026-12-20 | reference |
 | [silo-qualification](silo-qualification.md) | Evidence behind swapping both MinIO instances to Silo; re-run `scripts/silo-qualify/` after any pin change | reference |
 | [runbook-minio-silo-swap-recording-annotator](runbook-minio-silo-swap-recording-annotator.md) | Dedicated RecordingAnnotator instance. Done 2026-10-30/31, soak cleanup merged 2026-11-04 | historical |
