@@ -299,6 +299,49 @@ re-adding the connection, not any actual data.
 
 ---
 
+## Query speed and why JIT is off
+
+`ALTER DATABASE lifeos SET jit = off` is in `schema.yaml` (section *Planner settings*, added 2026-12-20). Dashboards
+were taking 6-17 s to render, and most of that was Postgres JIT, not Grafana or the image renderer.
+
+**Why it hurt.** The mart views nest four or five deep (`mart.goal_progress` reads `core.goals_by_date` and
+`mart.daily_metric_values`, which read the `core` views over `raw`). The planner's cost estimate for the Move panel
+query was about 4.1 million. JIT starts at `jit_above_cost` = 100000, so every query compiled code with LLVM first:
+about 5.4 s of startup before the first row, for a plan that touches a few thousand rows. Measured with `EXPLAIN
+ANALYZE` on replica `postgres-2` (2026-12-20): 6.3-6.5 s with JIT on, 0.97 s with `SET jit = off`. The same query
+cost every consumer of those views: the dashboards, the hourly `warehouse-typing-failures` alert, `mcp_postgres`.
+
+**Why database-level.** `ALTER ROLE lifeos_reader SET ...` needs a superuser or `CREATEROLE`, and `lifeos_writer`
+(which runs the schema Job) has neither. The database owner can run `ALTER DATABASE ... SET`, so it lives in Git.
+It reaches every role that connects to `lifeos`, and only new connections: Grafana's pool picks it up as
+connections recycle (restart Grafana to force it).
+
+**What it costs.** Nothing at this size (tens of thousands of rows). JIT pays off on long CPU-bound queries over
+millions of rows with heavy expressions; a large backfill or mart rebuild could lose some speed.
+
+**Look again when** any `raw` or `core` table passes about a million rows, or a legitimate query takes more than
+a few seconds with JIT off (register row 36 in [revisit-register](revisit-register.md)). Then compare, on a
+replica, as the superuser:
+
+```sh
+kubectl -n database exec postgres-2 -c postgres -- psql -d lifeos -X -c "SET jit = off" -c "EXPLAIN (ANALYZE, SUMMARY) <query>"
+kubectl -n database exec postgres-2 -c postgres -- psql -d lifeos -X -c "SET jit = on"  -c "EXPLAIN (ANALYZE, SUMMARY) <query>"
+```
+
+The plan output ends with a `JIT:` block with the compile time when it ran. If JIT now wins, prefer `SET jit = on`
+inside the one job that needs it over turning it on for the database again.
+
+**Check what is set:** `SHOW jit` as the role you care about, and
+`SELECT d.datname, r.rolname, s.setconfig FROM pg_db_role_setting s LEFT JOIN pg_database d ON d.oid = s.setdatabase LEFT JOIN pg_roles r ON r.oid = s.setrole`.
+
+**Gotcha: deleting the line does not undo it.** `schema.yaml` only ever adds; the setting stays in the catalog until
+something resets it. To go back, replace the statement with `ALTER DATABASE lifeos RESET jit;`.
+
+**What would help more than any setting:** `mart.goal_progress` is still about 1 s. If dashboard speed matters
+again, make it a materialized view refreshed by the schema Job rather than tuning the planner further.
+
+---
+
 ## How schema changes get applied
 
 Edit `kubernetes/apps/lifeos/warehouse/app/schema.yaml`, commit, push. A CronJob
