@@ -109,6 +109,20 @@ with about 4 GB still held on each card. The trigger is unconfirmed; most likely
 - Check: send a few requests through the gateway. Generation should return to about 20 tokens/s; the first one after loading is slower
   (9 tokens/s seen, 2026-12-20).
 
+## Try image generation on the CPU
+
+`guest-image-bench.sh` builds `stable-diffusion.cpp` for the CPU and times SD-Turbo and SDXL-Turbo at 512x512 with 1 and 4 steps. It leaves the
+GPUs alone, because Vulkan gave wrong images on these cards and a long GPU run has hung one. `llama-server` stays up; image work runs at low
+priority beside it, so LLM answers may slow down a little. Run it from your own computer:
+
+```sh
+bash scripts/mac-pro-llm/mac-image-bench.sh USER@VM setup   # build and download about 12 GB, once
+bash scripts/mac-pro-llm/mac-image-bench.sh USER@VM run     # images and times to ~/Downloads/image-bench
+```
+
+The models are checked against their SHA-256 sums from Hugging Face. Not yet run on the real machine (2026-12-20). The estimate from the
+earlier SD1.5 and SDXL timings is about half a minute a step for SD-Turbo and a few minutes for 4 steps of SDXL-Turbo.
+
 ## Sharing the host with other VMs
 
 Checked on `vm08`, 2026-12-19: 126 GB RAM with about 58 GB free, 8 cores / 16 threads, and a 138 GB thin pool. The GPU VM's disk may grow to
