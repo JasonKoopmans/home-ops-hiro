@@ -113,6 +113,9 @@ tasks:
       resources and commits. It does not push: main only takes pull requests, and
       Flux acts on the removal once the PR merges. Wait for the HelmRelease and
       pods to terminate before running app:decommission:phase2.
+    # Without this, task echoes each command before running it, so every
+    # closing hint below printed twice.
+    silent: true
     cmd: |
       APP_NAME="$(basename "{{.path}}")"
       APP_KS="{{.KUBERNETES_DIR}}/apps/{{.path}}/app/kustomization.yaml"
@@ -132,7 +135,13 @@ tasks:
         exit 0
       fi
 
-      yq -i 'del(.resources[] | select(. == "./helmrelease.yaml"))' "$APP_KS"
+      # Delete the line rather than rewrite the file with `yq -i`, which drops
+      # blank lines and other formatting.
+      grep -vxF "  - ./helmrelease.yaml" "$APP_KS" > "$APP_KS.tmp" && mv "$APP_KS.tmp" "$APP_KS"
+      if grep -qF "helmrelease.yaml" "$APP_KS"; then
+        echo "ERROR: helmrelease.yaml is still listed in $APP_KS (not the usual '  - ./helmrelease.yaml' line); edit it by hand" >&2
+        exit 1
+      fi
       git add "$APP_KS"
       git commit -m "feat(${APP_NAME}): remove HelmRelease (phase 1 of removal)"
       echo ""
@@ -157,6 +166,7 @@ tasks:
       deletes the app directory and commits. It does not push: main only takes pull
       requests, and Flux prunes the app once the PR merges. Run it on a branch, only
       after phase 1 has merged and the pods have terminated.
+    silent: true
     cmd: |
       APP_NAME="$(basename "{{.path}}")"
       GROUP_DIR="$(dirname "{{.path}}")"
@@ -176,7 +186,13 @@ tasks:
         exit 1
       fi
 
-      yq -i "del(.resources[] | select(. == \"${KS_ENTRY}\"))" "$PARENT_KS"
+      # Delete the line rather than rewrite the file with `yq -i`, which drops
+      # blank lines and other formatting.
+      grep -vxF "  - ${KS_ENTRY}" "$PARENT_KS" > "$PARENT_KS.tmp" && mv "$PARENT_KS.tmp" "$PARENT_KS"
+      if grep -qF "${KS_ENTRY}" "$PARENT_KS"; then
+        echo "ERROR: ${KS_ENTRY} is still listed in $PARENT_KS (not the usual '  - ${KS_ENTRY}' line); edit it by hand" >&2
+        exit 1
+      fi
       rm -rf "$APP_DIR"
       git add "$PARENT_KS" "$APP_DIR"
       git commit -m "feat(${APP_NAME}): remove application (phase 2 of removal)"
