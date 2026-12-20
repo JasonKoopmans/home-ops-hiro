@@ -95,7 +95,8 @@ It copies the files to the VM, stops `llama-server`, runs the benchmark in `tmux
 `~/Downloads/context-bench.csv`. If the connection drops, run the same command again to rejoin. `stop` ends a run early and brings the endpoint back.
 
 The full run downloads about 26 GB the first time and can take over an hour; a step expected to pass 25 minutes is skipped. It stops if a card is over 95%
-full after loading. Results are added to `~/context-bench.csv`. The script has not run on the real machine yet (2026-12-19).
+full after loading. Results are added to `~/context-bench.csv`. Run on the real machine 2026-12-20 for `4b` up to 32,768 tokens. The 61K step and the `8b`
+and `30b` runs were stopped, so those paths, and the `stop` command, are unproven there.
 
 ## Sharing the host with other VMs
 
