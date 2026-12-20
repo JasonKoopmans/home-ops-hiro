@@ -2,7 +2,7 @@
 
 > **Status:** design. CPU-only Ollama runs in `default` (`kubernetes/apps/default/ollama/`) for n8n's feed classification. Whether
 > to host a larger model for the Hermes agent is open and waits on hardware this cluster does not have (a Mac Pro 6,1 candidate is
-> planned below, unmeasured). The colibri figures below
+> planned below and since built: measured results and current decisions are in [local-llm](local-llm.md)). The colibri figures below
 > come from its own README and API docs and were never run here.
 
 ## Question
@@ -63,7 +63,9 @@ card) before sizing for it, and treat unmeasured limits as a short-lived guess (
 ## Candidate: Mac Pro 6,1 as a seventh Proxmox host (2026-12-06)
 
 > **Outcome (2026-12-19):** built, as a VM with both GPUs passed through rather than the LXC in step 3. See [local-llm](local-llm.md). The
-> text below is the plan as written before any test.
+> text below is the plan as written before any test. What differed: the GPUs' wrong-VBIOS problem and the reset risk were both solved in the VM
+> ([runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md)); Vulkan works for llama.cpp but gives wrong images in `stable-diffusion.cpp`; and
+> `hiro-cmp-06` was built on another host, so a Talos worker on the Mac Pro is still only an idea.
 
 > **Status:** plan, nothing run. A used Mac Pro 6,1 ("trash can": Xeon E5-1680 v2 8 cores / 16 threads, 128 GB DDR3 ECC,
 > 256 GB Apple SSD, 2x FirePro D700) was bought for the lab. Every speed figure below is a guess to be measured. Facts about the

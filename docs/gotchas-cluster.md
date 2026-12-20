@@ -124,6 +124,26 @@ Lessons:
 - What set the 17:00 UTC ramp off is **not established**. It was a Saturday Renovate day (kube-prometheus-stack 93.3.0 rolled the
   monitoring pods around 22:18 UTC), which is a guess.
 
+## After a full restart, a 2-CPU node can fill up before Longhorn starts on it (2026-12-19)
+
+The whole cluster was started from cold at 21:41 UTC with `hiro-cmp-05` left off. Pods landed on `hiro-cmp-04` first and reserved 1860m of its 1950m
+CPU. Longhorn's instance-manager asks for 98m there, so it was rejected with `OutOfcpu`. Without it no volume can attach on that node, and
+six pods with volumes sat in `ContainerCreating` while the node itself read `Ready`.
+
+- **Spot it:** `kubectl -n storage get instancemanagers.longhorn.io` shows `error` for the node, and its events say `OutOfcpu`.
+- **What cleared it:** cordon the node, delete only the stuck pods so they start elsewhere, then **uncordon at once**. The instance-manager did not
+  return while the node was cordoned; it was running within a minute after.
+- **Starting the missing node does not fix it.** Pods never move back by themselves.
+- **Avoid it:** start every node, or scale down spare apps before a planned shutdown. `NodeCpuRequestsCritical` is the warning sign.
+
+## Two nodes hide AVX from their pods
+
+`hiro-cmp-05` and `hiro-cmp-06` show neither AVX nor AVX2 (read from `/proc/cpuinfo` on all six nodes, 2026-12-19). `hiro-cmp-06`'s VM uses CPU type
+`x86-64-v2-AES`, which masks them although its processor has AVX. Nodes -01 to -04 have both.
+
+Software built for AVX2 crashes there with "illegal instruction", and CPU inference that does start is far slower. Keep AI workloads on -01 to
+-04, as Ollama's affinity already does, or change the VM's CPU type to `host` (needs a VM restart; the VM then cannot live-migrate to a different CPU).
+
 ## Pods on one node cannot reach ClusterIPs: restart that node's cilium-agent
 
 2026-08-25: pods on `hiro-cmp-05` could not reach `10.43.0.1:443` (the apiserver ClusterIP) or other nodes' IPs, while the node was

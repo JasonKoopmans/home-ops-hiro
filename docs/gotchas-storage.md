@@ -204,6 +204,18 @@ ran 24 minutes and ended `BackoffLimitExceeded`. Both attempts for the `n8n` vol
 - Do not confuse it with stuck snapshot CRs (names over 63 bytes can be created but never deleted):
   [runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md).
 
+## A stopped app gets no backups, and nothing alerts
+
+`allow-recurring-job-while-volume-detached` is `false`, so the 02:45 UTC backup and the 6-hourly snapshots skip every detached volume. An app that is
+scaled to zero, or just not running at 02:45, keeps its last S3 backup however old that is. On 2026-12-19 `minecraft-pvc` had last been backed
+up on 2026-12-07, although the app had run since, and four other stopped apps were weeks behind. `LonghornBackupFailuresDetected` watches failed
+backups, not missing ones.
+
+- **Before scaling an app down for a while,** take a backup while the volume is still attached:
+  `scripts/longhorn-backup-all.sh --volume <pv name>`.
+- **To list stale volumes:** `kubectl -n storage get volumes.longhorn.io -o custom-columns='LAST:.status.lastBackupAt,STATE:.status.state,PVC:.status.kubernetesStatus.pvcName' | sort`.
+  Volumes in a no-backup class also show old or empty dates, which is expected.
+
 ## A running backup has no `volumeName` yet: find it by label
 
 A `backups.longhorn.io` object left empty `.status.volumeName` while it was `InProgress` (2026-10-30, the 80 GB `minio` volume), so
