@@ -322,6 +322,14 @@ spec:
                          cluster/"$SCRATCH" --timeout=12m; then
                       echo "ERROR: [$LABEL] scratch cluster never became healthy within 12m."
                       echo "last phase: $(kubectl -n "$NS" get cluster "$SCRATCH" -o jsonpath='{.status.phase}' 2>/dev/null || echo unknown)"
+                      # The phase is only a summary ("Cluster is unrecoverable ..."). The cause is in the instance
+                      # pod's own logs (a plugin/sidecar version skew showed up only there, 2026-12-20), and the
+                      # cleanup trap deletes the cluster right after, so print them before they are lost.
+                      for c in bootstrap-controller bootstrap-instance plugin-barman-cloud; do
+                        echo "--- $SCRATCH-1 logs ($c, last 15 lines, current and previous) ---"
+                        kubectl -n "$NS" logs "$SCRATCH-1" -c "$c" --tail=15 2>&1 || true
+                        kubectl -n "$NS" logs "$SCRATCH-1" -c "$c" --previous --tail=15 2>&1 || true
+                      done
                       exit 1
                     fi
 
