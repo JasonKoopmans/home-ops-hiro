@@ -20,7 +20,6 @@ resources:
   - ./minecraft/ks.yaml
   - ./qbittorrent/ks.yaml
   - ./rsvp-reader/ks.yaml
-  - ./openreel/ks.yaml
   - ./obsidian/ks.yaml
   - ./kroki/ks.yaml
   - ./tika-ner/ks.yaml

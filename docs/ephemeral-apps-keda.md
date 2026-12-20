@@ -1,9 +1,10 @@
 # Ephemeral apps: KEDA scale-to-zero
 
 Several apps in `kubernetes/apps/default/` are utilities used occasionally, not
-continuously — audacity, freecad, openreel each hold a pod 24/7 for a few hours of
-actual use a month. This document records how they are made to sleep, why the
-mechanism is not a GitOps violation, and what it deliberately does not cover.
+continuously — audacity and freecad each hold a pod 24/7 for a few hours of actual
+use a month (openreel was the third, removed 2026-12-20). This document records how
+they are made to sleep, why the mechanism is not a GitOps violation, and what it
+deliberately does not cover.
 
 ---
 
@@ -179,18 +180,11 @@ deliberately idle, not a load test. Fallback if it still scales down mid-use:
 `replicas.min: 1` for freecad only, keeping idle-to-baseline behaviour and dropping
 true zero-scale.
 
-**openreel — last, and possibly not at all.** Its cold start is not an image pull: an
-initContainer runs `git clone` from github.com, `npm install -g pnpm`, `pnpm install`,
-`pnpm build` on **every pod start** (hence `timeout: 15m` on its HelmRelease). Under
-scale-to-zero every cold request pays that build and depends on github.com and the npm
-registry being reachable. Three options, undecided:
-
-1. Drop it from the pilot and leave it always-on — it is also the cheapest of the
-   three (10m CPU / 64Mi requested).
-2. Wire it with a very long `timeouts.conditionWait` and accept multi-minute first
-   hits that can fail on an upstream outage.
-3. Repackage first — bake the built artifact into an image via the `containers/` →
-   GHCR pattern, turning cold start into an image pull. Best outcome, separate work.
+**openreel — dropped, then removed (2026-12-20).** It rebuilt itself (`git clone`,
+`pnpm install`, `pnpm build`) on every pod start, so a cold request would have paid
+that build. It was replaced by `default/kdenlive`, which is deliberately not wired to
+KEDA: a render keeps running with the browser tab closed, and KEDA would see no
+connections and stop it. Kdenlive is scaled by hand; see its HelmRelease.
 
 ### One-time migration note
 

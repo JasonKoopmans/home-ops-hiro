@@ -52,7 +52,6 @@
       <outline type="rss" text="FreshRSS" title="FreshRSS" xmlUrl="https://github.com/FreshRSS/FreshRSS/releases.atom" htmlUrl="https://github.com/FreshRSS/FreshRSS/releases"/>
       <outline type="rss" text="Gotenberg" title="Gotenberg" xmlUrl="https://github.com/gotenberg/gotenberg/releases.atom" htmlUrl="https://github.com/gotenberg/gotenberg/releases"/>
       <outline type="rss" text="MeTube" title="MeTube" xmlUrl="https://github.com/alexta69/metube/releases.atom" htmlUrl="https://github.com/alexta69/metube/releases"/>
-      <outline type="rss" text="OpenReel (Augani)" title="OpenReel (Augani)" xmlUrl="https://github.com/Augani/openreel-video/releases.atom" htmlUrl="https://github.com/Augani/openreel-video/releases"/>
       <outline type="rss" text="CloudBeaver" title="CloudBeaver" xmlUrl="https://github.com/dbeaver/cloudbeaver/tags.atom" htmlUrl="https://github.com/dbeaver/cloudbeaver/tags"/>
     </outline>
     <outline text="4 - Meta / Tooling" title="4 - Meta / Tooling">

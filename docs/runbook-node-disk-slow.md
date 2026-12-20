@@ -76,7 +76,7 @@ for cmp-05, an LVM-thin pool on one spinning SAS disk, 82.8% full on 2026-11-24)
 ## What is already in place, and what is not
 
 In place: Renovate `prHourlyLimit: 4`, helm-controller `--concurrent=4`, longer HelmRelease `timeout` plus
-`waitStrategy: legacy` on freecad and mcp-kubernetes, and `legacy` alone on hermes-ai-agent, openreel,
+`waitStrategy: legacy` on freecad and mcp-kubernetes, and `legacy` alone on hermes-ai-agent,
 obsidian, recording-annotator and tika-ner so their existing timeouts apply (revisit-register #16), etcd scraped with an
 allowlist, `EtcdMetricsMissing` for the scrape going blind.
 

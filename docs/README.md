@@ -89,7 +89,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md) | Event log: the dedicated RecordingAnnotator instance swap, 2026-10-30/31, soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md) | Event log: the shared `storage/minio` (Thanos + Loki) swap, 2026-10-31 (#900), soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [incident-thanos-compactor-disk-pressure](incident-thanos-compactor-disk-pressure.md) | The July 2026 compactor eviction loop and MinIO ghost-block loop; resolved 2026-07-19 | historical |
-| [ephemeral-apps-keda](ephemeral-apps-keda.md) | audacity / freecad / openreel scale to zero: how, why it is not a GitOps violation, what it does not cover | design |
+| [ephemeral-apps-keda](ephemeral-apps-keda.md) | audacity / freecad scale to zero: how, why it is not a GitOps violation, what it does not cover | design |
 
 ## Changing a platform component
 
