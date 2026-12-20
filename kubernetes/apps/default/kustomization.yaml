@@ -27,6 +27,7 @@ resources:
   - ./guacamole/ks.yaml
   - ./freecad/ks.yaml
   - ./audacity/ks.yaml
+  - ./kdenlive/ks.yaml
   - ./recording-annotator/ks.yaml
   - ./pocket-bridge/ks.yaml
   - ./freshrss/ks.yaml

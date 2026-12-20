@@ -109,9 +109,10 @@ tasks:
       Args:
         path: namespace/appname path under kubernetes/apps (e.g. default/myapp)
 
-      Removes helmrelease.yaml from the app's kustomization resources, commits,
-      pushes, and triggers a Flux reconcile. Wait for the HelmRelease and pods
-      to terminate before running app:decommission:phase2.
+      Run it on a branch. Removes helmrelease.yaml from the app's kustomization
+      resources and commits. It does not push: main only takes pull requests, and
+      Flux acts on the removal once the PR merges. Wait for the HelmRelease and
+      pods to terminate before running app:decommission:phase2.
     cmd: |
       APP_NAME="$(basename "{{.path}}")"
       APP_KS="{{.KUBERNETES_DIR}}/apps/{{.path}}/app/kustomization.yaml"
@@ -134,18 +135,16 @@ tasks:
       yq -i 'del(.resources[] | select(. == "./helmrelease.yaml"))' "$APP_KS"
       git add "$APP_KS"
       git commit -m "feat(${APP_NAME}): remove HelmRelease (phase 1 of removal)"
-      git pull --rebase --autostash
-      git push
-      flux --namespace "${NS}" reconcile kustomization "${APP_NAME}" --with-source
       echo ""
-      echo "Phase 1 complete. Verify with:"
+      echo "Phase 1 committed, not pushed. Push the branch, open a PR and merge it."
+      echo "After the merge, optionally hurry Flux along:"
+      echo "  flux -n ${NS} reconcile kustomization ${APP_NAME} --with-source"
+      echo "Verify the HelmRelease and pods are gone:"
       echo "  kubectl get helmrelease,pods -n ${NS} | grep ${APP_NAME}"
-      echo "Then run: task app:decommission:phase2 path={{.path}}"
+      echo "Then, on a new branch from origin/main: task app:decommission:phase2 path={{.path}}"
     requires:
       vars: ["path"]
     preconditions:
-      - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG}}" }
-      - { msg: "flux not found", sh: "which flux" }
       - { msg: "yq not found", sh: "which yq" }
 
   app:decommission:phase2:
@@ -155,8 +154,9 @@ tasks:
         path: namespace/appname path under kubernetes/apps (e.g. default/myapp)
 
       Removes the app's ks.yaml from the parent namespace kustomization.yaml,
-      deletes the app directory, commits, pushes, and triggers a Flux reconcile
-      of cluster-apps. Run only after phase 1 has completed and pods have terminated.
+      deletes the app directory and commits. It does not push: main only takes pull
+      requests, and Flux prunes the app once the PR merges. Run it on a branch, only
+      after phase 1 has merged and the pods have terminated.
     cmd: |
       APP_NAME="$(basename "{{.path}}")"
       GROUP_DIR="$(dirname "{{.path}}")"
@@ -180,18 +180,17 @@ tasks:
       rm -rf "$APP_DIR"
       git add "$PARENT_KS" "$APP_DIR"
       git commit -m "feat(${APP_NAME}): remove application (phase 2 of removal)"
-      git pull --rebase --autostash
-      git push
-      flux --namespace flux-system reconcile kustomization cluster-apps --with-source
       echo ""
-      echo "Phase 2 complete. Verify with:"
+      echo "Phase 2 committed, not pushed. Push the branch, open a PR and merge it."
+      echo "The merge deletes the app's PVCs and their Longhorn volumes."
+      echo "After the merge, optionally hurry Flux along:"
+      echo "  flux -n flux-system reconcile kustomization cluster-apps --with-source"
+      echo "Verify with:"
       echo "  kubectl get kustomization ${APP_NAME} -n ${NS}"
       echo "  kubectl get pvc,configmap,secret -n ${NS} | grep ${APP_NAME}"
     requires:
       vars: ["path"]
     preconditions:
-      - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG}}" }
-      - { msg: "flux not found", sh: "which flux" }
       - { msg: "yq not found", sh: "which yq" }
 
 

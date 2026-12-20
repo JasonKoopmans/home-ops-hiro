@@ -1,0 +1,31 @@
+---
+# Settings, and .kdenlive project files saved outside ~/Videos. Backed up.
+# ~/Videos (/config/Videos) is the media volume: see the HelmRelease. Starts
+# small on purpose: Longhorn volumes grow easily and do not shrink.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kdenlive-config
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: longhorn
+---
+# Uploaded footage, renders and the proxy/thumbnail cache. Also mounted at
+# /config/Videos, Kdenlive's default folder for renders and new projects.
+# Not backed up: the originals live elsewhere, and bulk video does not belong
+# in the S3 backups. A project saved in ~/Videos is not backed up either.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kdenlive-media
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: longhorn-2-no-backup
