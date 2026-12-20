@@ -1,0 +1,28 @@
+---
+# Settings and .kdenlive project files. Backed up. Starts small on purpose:
+# Longhorn volumes grow easily and do not shrink.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kdenlive-config
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: longhorn
+---
+# Uploaded footage, renders and the proxy/thumbnail cache. Not backed up: the
+# originals live elsewhere, and bulk video does not belong in the S3 backups.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kdenlive-media
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: longhorn-2-no-backup

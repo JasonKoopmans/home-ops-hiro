@@ -1,0 +1,165 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# Kdenlive video editor as a web desktop (linuxserver Selkies image).
+#
+# - Keep it on envoy-internal. The image has no login and its desktop includes a
+#   terminal with passwordless sudo.
+# - Scaled by hand (k9s), not by KEDA: KEDA counts open connections, so closing
+#   the tab during a render would stop the render. See `replicas` below.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kdenlive
+spec:
+  interval: 1h
+  # 1.36GB compressed image (checked 2026-12-20). `legacy` is what makes the 30m
+  # real; see default/freecad for the pull times behind both.
+  timeout: 30m
+  waitStrategy:
+    name: legacy
+  chartRef:
+    kind: OCIRepository
+    name: kdenlive
+  install:
+    remediation:
+      retries: -1
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        # The image chowns /config itself but not /media.
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      # Preference only. hiro-cmp-06 is the one worker, so a render there does not
+      # compete with etcd; hiro-cmp-05 has the most CPU.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["hiro-cmp-06"]
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["hiro-cmp-05"]
+    controllers:
+      main:
+        # Must be an explicit null. Unset, the chart renders `replicas: 1` and every
+        # upgrade undoes a manual scale to 0. With null the field stays out of the
+        # Deployment, so a new install starts at 1 and a manual scale sticks.
+        replicas: null
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/linuxserver/kdenlive
+              tag: 26.12.0
+            env:
+              TZ: ${TIMEZONE}
+              PUID: "1000"
+              PGID: "1000"
+              # Uploads and downloads in the Selkies side panel (default: ~/Desktop).
+              FILE_MANAGER_PATH: /media
+              # Keeps proxy clips and thumbnails off the small, backed-up volume.
+              XDG_CACHE_HOME: /media/.cache
+            probes:
+              # Looser than the other Selkies apps: a render can use every core, and
+              # a slow answer must not restart the pod in the middle of it.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: &port 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 10
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: *port
+                  initialDelaySeconds: 10
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+            # Unmeasured starting guesses (2026-12-20), to be tuned with krr: see
+            # docs/revisit-register.md. For scale, freecad peaked at 1.25Gi and 0.24
+            # CPU over 14d. /dev/shm counts toward the memory limit.
+            resources:
+              requests:
+                cpu: 100m
+                memory: 1Gi
+              limits:
+                memory: 6Gi
+
+    service:
+      app:
+        controller: main
+        ports:
+          http:
+            port: *port
+
+    route:
+      app:
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/icon: https://kdenlive.org/favicon.ico
+          gethomepage.dev/title: Kdenlive
+          gethomepage.dev/description: "Video editor"
+          gethomepage.dev/group: "Media"
+        hostnames:
+          - kdenlive.${SECRET_DOMAIN}
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+
+    persistence:
+      config:
+        existingClaim: kdenlive-config
+        globalMounts:
+          - path: /config
+
+      media:
+        existingClaim: kdenlive-media
+        globalMounts:
+          - path: /media
+
+      tmp:
+        type: emptyDir
+
+      shm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Gi
+        globalMounts:
+          - path: /dev/shm

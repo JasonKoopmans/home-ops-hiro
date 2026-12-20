@@ -169,6 +169,22 @@
       automergeType: "pr",
     },
     {
+      // Versions are year.month.patch, so 26.12 to 27.04 is a "major" only because
+      // the year changed. Disruptive releases fall on either side of that line
+      // (checked 2026-12-20: project files stopped opening in older versions at
+      // 20.08, mid-year, and at 23.04, a new year), so holding only the yearly one
+      // would not protect much. Kdenlive keeps a copy of a project file it upgrades.
+      // `allowedVersions` drops two mistyped upstream tags, 421.12.3 and 423.08.5,
+      // that Renovate would otherwise offer as majors. Docker Hub rather than
+      // lscr.io because it returns release dates, which the cooldown needs.
+      description: "Kdenlive: auto-merge every release, ignore mistyped upstream tags",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["docker.io/linuxserver/kdenlive"],
+      allowedVersions: "<100",
+      automerge: true,
+      automergeType: "pr",
+    },
+    {
       // Placed after the global minor/patch automerge above so it wins. Every image
       // under kubernetes/apps/mcp/ is a third-party MCP server that holds a
       // credential (a PVE API token, a kube ServiceAccount, an n8n or Grafana key,
