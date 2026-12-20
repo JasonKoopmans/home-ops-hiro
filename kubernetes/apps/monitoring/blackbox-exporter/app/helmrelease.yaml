@@ -24,8 +24,38 @@ spec:
     # forwarded public answer or the wrong Gateway all fail. Addresses come
     # from cluster-settings (unescaped dots match any char; close enough).
     # `$$` is Flux post-build escaping for the regex end anchor.
+    # The llm-generate probe's client key (secret.sops.yaml).
+    extraSecretMounts:
+      - name: llm-key
+        mountPath: /etc/blackbox/llm
+        secretName: blackbox-llm-key
+        readOnly: true
     config:
       modules:
+        # llama-server's own health, straight to the VM through the llm Service.
+        http_llm_health:
+          prober: http
+          timeout: 10s
+          http:
+            preferred_ip_protocol: ip4
+            valid_status_codes: [200]
+            fail_if_body_not_matches_regexp: ['"status": *"ok"']
+        # A real one-token answer through envoy-internal, with its own client key. /health
+        # stays "ok" when a GPU hangs mid-run (2026-12-20); this does not. The model name
+        # must match ALIAS in scripts/mac-pro-llm/<node>.env.
+        http_llm_generate:
+          prober: http
+          timeout: 85s
+          http:
+            method: POST
+            preferred_ip_protocol: ip4
+            headers:
+              Content-Type: application/json
+            body: '{"model":"qwen3-8b","max_tokens":1,"temperature":0,"messages":[{"role":"user","content":"Say OK."}]}'
+            authorization:
+              credentials_file: /etc/blackbox/llm/key
+            valid_status_codes: [200]
+            fail_if_body_not_matches_regexp: ['"choices"']
         dns_k8s_gateway_internal:
           prober: dns
           timeout: 5s

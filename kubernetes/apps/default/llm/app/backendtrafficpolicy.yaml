@@ -32,3 +32,10 @@ spec:
   # wait. Over the limit: an immediate 503.
   circuitBreaker:
     maxParallelRequests: 2
+  # The Gateway's policy sets no timeout at all, so a request to a GPU that hangs
+  # mid-answer would hold one of the 2 places above until the client gives up.
+  # 10m is several times a job under 8K tokens (about a minute); a longer answer,
+  # streamed or not, is cut off with a 504.
+  timeout:
+    http:
+      requestTimeout: 10m

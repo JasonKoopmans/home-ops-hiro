@@ -92,16 +92,34 @@ Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses 
 |---|---|---|
 | Requests per app | 30 a minute | 429 `local_rate_limited`, with `Retry-After` |
 | Requests at once, all apps together | 2 | 503 straight away |
+| Time for one request | 10 minutes | 504 |
 
 - **Counts are per replica, and there are 3.** The real ceiling is between one and three times these values.
 - **They count requests, not tokens.** One very long prompt still holds the server, and others wait behind it.
 - **An app that sends several calls in parallel can get a 503.** It should send one at a time, or wait and retry.
+- **Why a timeout:** the Gateway sets none, so a request to a GPU that hangs mid-answer would hold one of the 2 places until the client gave up.
 - **`mergeType` must stay.** Without it this policy replaces the Gateway's, including the `requestTimeout: 0s` that lets long answers finish.
 - Tested on Envoy 1.40.2 with the same settings written by hand (2026-12-19): 2 of 8 parallel calls passed, the 31st call in a minute got 429, a
   second app was unaffected, and a caller that faked `x-llm-client` was still counted as itself.
 - **The per-app bucket depends on filter order.** Envoy Gateway v1.10.1 puts `api_key_auth` (order 7) before `local_ratelimit` (302)
   in `newOrderedHTTPFilter`, [internal/xds/translator/httpfilters.go](https://github.com/envoyproxy/gateway/blob/v1.10.1/internal/xds/translator/httpfilters.go),
   so the header is set and sanitized before the limit reads it. Re-check after an Envoy Gateway upgrade. Not yet tested on the live route.
+
+## Monitoring
+
+Two blackbox probes (`monitoring/blackbox-exporter/app/probe-llm.yaml`) and three warnings (`prometheusrule-llm.yaml`), added 2026-12-20.
+
+| Probe | Every | Checks | Alert |
+|---|---|---|---|
+| `llm-health` | 30 s | `/health` on the VM, through the `llm` Service | `LlmServerDown` after 5 minutes |
+| `llm-generate` | 2 min | a one-token answer through the gateway, with the `monitoring` client key | `LlmNotAnswering` after 10 minutes, only while `/health` is ok |
+
+`LlmNotAnswering` is the hung-GPU signal: `/health` stays ok while the cards cannot answer. A wrong key, route or model name fires it too.
+The probe's key is in two Secrets, `llm-client-keys` (`monitoring`) and `blackbox-llm-key` in `monitoring`; change both together. The model
+name is written in the probe module, so change it there when `ALIAS` changes. Silence `LlmServerDown` before a planned stop.
+
+Tested 2026-12-20: promtool unit tests (including one slow job that blocks the probe for 8 minutes without an alert), and blackbox v0.29.1
+against a fake server for healthy, loading, hung, wrong-key and gone.
 
 ## Keys
 
