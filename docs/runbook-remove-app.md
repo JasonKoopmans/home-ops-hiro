@@ -11,24 +11,28 @@
 
 ## Two-Phase Removal
 
-Use the Taskfile tasks:
+Use the Taskfile tasks. Each phase is its own pull request: the tasks edit and commit on your current branch but do not push, because `main` only takes pull requests and Flux acts on `origin/main`.
 
 ```sh
-# Phase 1: remove the HelmRelease → Flux triggers helm uninstall (pods, services, routes)
+# Phase 1: remove the HelmRelease → once merged, Flux triggers helm uninstall (pods, services, routes)
+git fetch origin && git switch -c feat/<app-name>-removal-1 origin/main
 task app:decommission:phase1 path=<namespace-group>/<app-name>
+# Push, open a PR, merge it
 
 # Verify the HelmRelease and all pods are gone before continuing
 kubectl get helmrelease,pods -n <namespace> | grep <app-name>
 
-# Phase 2: remove the Kustomization entry and all app files → Flux prunes remaining resources
+# Phase 2: remove the Kustomization entry and all app files → once merged, Flux prunes remaining resources
+git fetch origin && git switch -c feat/<app-name>-removal-2 origin/main
 task app:decommission:phase2 path=<namespace-group>/<app-name>
+# Push, open a PR, merge it
 ```
 
 Or manually:
 
-**Phase 1** — Edit `kubernetes/apps/<group>/<app>/app/kustomization.yaml` and remove `./helmrelease.yaml` from the resources list. Commit and push. The app's Kustomization remains alive so Flux prunes only the HelmRelease, triggering `helm uninstall`.
+**Phase 1** — Edit `kubernetes/apps/<group>/<app>/app/kustomization.yaml` and remove `./helmrelease.yaml` from the resources list. Merge that as a PR. The app's Kustomization remains alive so Flux prunes only the HelmRelease, triggering `helm uninstall`.
 
-**Phase 2** — Remove `./<app>/ks.yaml` from `kubernetes/apps/<group>/kustomization.yaml`, then delete the entire app directory. Commit and push. Flux prunes the Kustomization and all remaining tracked resources (PVCs, OCIRepository, ConfigMaps, Secrets).
+**Phase 2** — Remove `./<app>/ks.yaml` from `kubernetes/apps/<group>/kustomization.yaml`, then delete the entire app directory. Merge that as a second PR. Flux prunes the Kustomization and all remaining tracked resources (PVCs, OCIRepository, ConfigMaps, Secrets).
 
 ## Watchouts
 
