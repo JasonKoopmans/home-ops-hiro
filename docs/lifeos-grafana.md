@@ -267,6 +267,26 @@ stays `enabled: false`. Public dashboards are the intended door because they
 scope access to one dashboard; flipping anonymous access on would expose the
 whole org instead.
 
+### Image renderer limits and render times
+
+Measured 2026-12-20 (renderer v5.12.15, Grafana 13.4.0). A render takes about 5 s for a text-only dashboard and
+7-8 s for the habit and todo dashboards, one at a time. About 5 s of that is fixed: Chromium start, the renderer's 1 s
+`browser.readiness.prior-wait` and its readiness checks. Before JIT was turned off in the warehouse
+([lifeos-warehouse](lifeos-warehouse.md), *Query speed and why JIT is off*) the same dashboards took up to 17 s.
+
+The v5 renderer always admits `RATE_LIMIT_MIN_LIMIT` (default 3) concurrent renders, whatever memory is left, and
+one render peaks near 300Mi, so a burst of 5 OOMKilled the pod under the original 512Mi limit. The HelmRelease sets
+`RATE_LIMIT_MIN_LIMIT`, `RATE_LIMIT_MAX_LIMIT` (the concurrency cap) and `RATE_LIMIT_MAX_AVAILABLE` (**raw bytes**:
+`1Gi` fails to parse and crash-loops) so excess requests get a fast `429` instead. The numbers and their evidence
+are in the comment above `env:` in `helmrelease.yaml`.
+
+- A `429` returns in under 1 ms. The `mcp-grafana-lifeos` client retries it about three times in roughly 3 s and
+  then gives up, which is shorter than one render, so a rejected render is a failed one. Space calls out.
+- Grafana itself gives up on a render after about 30 s (`rendering.serverTimeout`, a 500).
+- v5.12.15 has no setting to keep Chromium running between requests (checked 2026-12-20 with
+  `grafana-image-renderer server --help`); `prior-wait` is a delay before capture, not a keep-alive.
+- Read the peak with `kubectl -n lifeos exec deploy/grafana-image-renderer -- cat /sys/fs/cgroup/memory.peak`.
+
 ### Embedding a panel in another webapp
 
 The chart's `imageRenderer` (see the comment above `imageRenderer:` in
