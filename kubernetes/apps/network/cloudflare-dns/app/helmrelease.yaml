@@ -23,6 +23,10 @@ spec:
       - --crd-source-apiversion=externaldns.k8s.io/v1alpha1
       - --crd-source-kind=DNSEndpoint
       - --gateway-name=envoy-external
+    # external-dns v0.22 changed its default prefix to external-dns.kubernetes.io/.
+    # Without this it ignores the `target` annotation on the envoy-external Gateway
+    # and publishes the private LB IP, which Cloudflare rejects for proxied records.
+    annotationPrefix: external-dns.alpha.kubernetes.io/
     triggerLoopOnEvent: true
     policy: sync
     sources: ["crd", "gateway-httproute"]
