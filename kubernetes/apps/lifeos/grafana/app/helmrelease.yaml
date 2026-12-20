@@ -453,25 +453,28 @@ spec:
       serviceMonitor:
         enabled: true
       # v5 renderer admits at least RATE_LIMIT_MIN_LIMIT (default 3) concurrent
-      # Chromium renders whatever memory is left, and one render peaked at
-      # ~306Mi. A burst of 5 under the old 512Mi limit was OOMKilled twice
-      # (tested 2026-12-20). Cap concurrency so excess requests get a fast 429
-      # instead of killing the pod: 1 render always admitted, at most 2 at once,
-      # and the memory-aware limiter gets a budget below the container limit.
-      # INFORMED GUESS for the numbers: step 1 of a stress test, to be re-run
-      # (burst of 5: expect 2 renders, 3 clean 429s, no restarts) and raised
-      # only if peak memory allows.
+      # Chromium renders whatever memory is left. A burst of 5 under the first
+      # 512Mi limit was OOMKilled twice (2026-12-20), so concurrency is capped
+      # and excess requests get a fast 429 instead of killing the pod.
+      # Measured 2026-12-20: one render peaks ~306Mi; two concurrent renders
+      # peaked at 619Mi (cgroup memory.peak) with a cap of 2 and no restarts.
+      # Cap is now 3 (owner wants 3 concurrent): expect ~930Mi at peak, a guess
+      # extrapolated from those two points, so the limit is 1.5Gi and the
+      # limiter budget 1152Mi (3/4 of it, headroom for Node, shared Chromium
+      # and page cache). Re-test with a burst of 5 (expect 3 renders, 2 clean
+      # 429s, restart count unchanged) and read memory.peak; tighten or raise
+      # from that. A render takes ~5-8 s alone (2026-12-20, JIT off).
       env:
         RATE_LIMIT_MIN_LIMIT: "1"
-        RATE_LIMIT_MAX_LIMIT: "2"
-        RATE_LIMIT_MAX_AVAILABLE: "805306368" # 768Mi in bytes: 3/4 of the 1Gi limit, headroom for Node, Chromium, page cache
+        RATE_LIMIT_MAX_LIMIT: "3"
+        RATE_LIMIT_MAX_AVAILABLE: "1207959552" # 1152Mi in bytes (raw bytes only; "1Gi" crash-loops)
       resources:
         requests:
           cpu: 50m
           memory: 256Mi
         limits:
           # No CPU limit, per repo convention.
-          memory: 1Gi
+          memory: 1536Mi
 
     # Ingress is Gateway API here — see httproute.yaml.
     ingress:
