@@ -262,9 +262,21 @@ spec:
                   # Returns: -1 table absent, else the row count for the given token.
                   # -1 distinguishes "recovery never replayed past the base backup" from "replayed, but this
                   # particular write was not included" — different failures wanting different investigation.
+                  # Retries for up to 2m: with barman-cloud v0.15+ CNPG removes the bootstrap-only sidecar once the
+                  # scratch cluster is healthy, which restarts the pod, so the first exec can hit it mid-restart.
+                  # Prints nothing if every attempt fails; the caller treats that as an exec error, not a count.
                   count_token() {
-                    kubectl -n "$NS" exec "$SCRATCH-1" -c postgres -- psql -U postgres -d app -Atc \
-                      "select case when to_regclass('public._restore_drill_canary') is null then -1 else (select count(*) from _restore_drill_canary where token = '$1') end" | tr -d '[:space:]'
+                    n=0
+                    while [ "$n" -lt 24 ]; do
+                      OUT="$(kubectl -n "$NS" exec "$SCRATCH-1" -c postgres -- psql -U postgres -d app -Atc \
+                        "select case when to_regclass('public._restore_drill_canary') is null then -1 else (select count(*) from _restore_drill_canary where token = '$1') end" 2>/dev/null | tr -d '[:space:]')"
+                      case "$OUT" in
+                        ''|*[!0-9-]*) ;;
+                        *) printf '%s' "$OUT"; return 0 ;;
+                      esac
+                      n=$((n + 1))
+                      sleep 5
+                    done
                   }
 
                   # restore_and_assert <label> <targetTime|empty> <want_a> <want_b>
@@ -322,6 +334,14 @@ spec:
                          cluster/"$SCRATCH" --timeout=12m; then
                       echo "ERROR: [$LABEL] scratch cluster never became healthy within 12m."
                       echo "last phase: $(kubectl -n "$NS" get cluster "$SCRATCH" -o jsonpath='{.status.phase}' 2>/dev/null || echo unknown)"
+                      # The phase is only a summary ("Cluster is unrecoverable ..."). The cause is in the instance
+                      # pod's own logs (a plugin/sidecar version skew showed up only there, 2026-12-20), and the
+                      # cleanup trap deletes the cluster right after, so print them before they are lost.
+                      for c in bootstrap-controller bootstrap-instance plugin-barman-cloud; do
+                        echo "--- $SCRATCH-1 logs ($c, last 15 lines, current and previous) ---"
+                        kubectl -n "$NS" logs "$SCRATCH-1" -c "$c" --tail=15 2>&1 || true
+                        kubectl -n "$NS" logs "$SCRATCH-1" -c "$c" --previous --tail=15 2>&1 || true
+                      done
                       exit 1
                     fi
 
@@ -333,6 +353,12 @@ spec:
                     GOT_A="$(count_token "$TOKEN_A")"
                     GOT_B="$(count_token "$TOKEN_B")"
                     echo "[$LABEL] canary A=$GOT_A (want $WANT_A) | canary B=$GOT_B (want $WANT_B)"
+
+                    if [ -z "$GOT_A" ] || [ -z "$GOT_B" ]; then
+                      echo "ERROR: [$LABEL] could not query $SCRATCH-1 for 2m after it reported healthy."
+                      echo "       This is a pod/exec problem, not a restore result."
+                      exit 1
+                    fi
 
                     if [ "$GOT_A" = "-1" ]; then
                       echo "FAIL: [$LABEL] _restore_drill_canary does not exist in the recovered database."

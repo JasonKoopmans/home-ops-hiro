@@ -39,6 +39,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Renovate bumps the vendored barman-cloud controller image but cannot see its base64
+      # SIDECAR_IMAGE Secret; a skew broke every restore on 2026-12-20.
+      - name: Check barman-cloud sidecar matches controller
+        run: scripts/check-barman-sidecar-skew.sh
+
       - name: Setup Helm
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:

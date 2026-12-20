@@ -54,6 +54,12 @@ rules:
     resources: ["pods/exec"]
     resourceNames: ["postgres-restore-drill-scratch-1"]
     verbs: ["create"]
+  # On a failed restore the drill prints this pod's logs before cleanup deletes it. Pinned to the scratch pod, so
+  # the token cannot read production Postgres logs.
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    resourceNames: ["postgres-restore-drill-scratch-1"]
+    verbs: ["get"]
 
   # Read-only. `list` cannot be name-restricted, which is why this is read-only: it exists purely so the drill
   # can detect a leaked scratch PVC before reusing the name and silently recovering onto stale data.
