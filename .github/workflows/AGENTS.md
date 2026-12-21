@@ -12,6 +12,21 @@ Flux Local is the only real gate. The rest report and never fail the build.
 | **Image Vulnerability Scan** | Report-only. Trivy CVE scan of every container image referenced in the rendered manifests. Weekly + manual dispatch only (not per-PR — image CVEs don't change with unrelated PRs). Results in the step summary. |
 | **Labeler / Label Sync** | PR auto-labeling housekeeping. |
 
+## Reading the Flux Local diff comments
+
+The bot comments on a PR (`add-pr-comment` markers `<pr>/kubernetes/helmrelease` and `<pr>/kubernetes/kustomization`) are **not** the Files Changed tab.
+`flux-local diff` renders `main` and the PR checkout and diffs the *rendered* objects, so a one-line chart bump can touch many of them.
+Files Changed shows the text you edited. The comments show what the cluster would receive.
+
+- **`kustomization` comment:** the Flux-level change. For a chart bump it is the `version:` line, the same one line as Files Changed.
+- **`helmrelease` comment:** every object the new chart renders differently (images, Jobs, NetworkPolicies). This is where behaviour changes
+  appear. #1278 (Longhorn 1.13.0 to 1.13.1) was +1/-1 in Files Changed and 8 changed objects here, including a dropped NetworkPolicy port
+  rule that no values file mentions. Read it for every chart bump; do not stop at the version line.
+- Pushing again updates the same comment (the marker is the `message-id`). The diff runs with `--unified 6 --limit-bytes 10000` and strips
+  `helm.sh/chart`, `checksum/config`, `app.kubernetes.io/version` and `chart`, so version-label-only churn is hidden and a very large
+  diff is cut off. The full text is also in the job's step summary.
+- A comment can be absent: no comment is posted when the diff is empty, and the step is `continue-on-error`.
+
 ## Statically linting manifests (gotcha)
 
 Most apps here (~38/41) are `HelmRelease` + `chartRef`, so the YAML committed under `kubernetes/apps/**` is Helm *values*, not rendered Pod/Deployment specs. A generic linter pointed at that YAML directly (KubeLinter, Checkov, Kubescape, etc.) mostly won't see anything meaningful — it needs the fully Helm-templated output. Render first with the same mechanism the Flux Local and Security Scan workflows already use:

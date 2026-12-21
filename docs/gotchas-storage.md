@@ -95,6 +95,45 @@ independent of `networkPolicies.enabled` (still `false`), so a patch bump switch
 - `LonghornManagerDown` is `up == 0` and cannot tell down from unreachable, so never use it as an inhibit source.
   `LonghornNodeNotReady` reads `longhorn_node_status`, goes absent under the same failure, and fails safe.
 
+## Chart 1.13.1 dropped the V1 iSCSI rule from the `instance-manager` NetworkPolicy
+
+With `restrictInternalTraffic: true` (pinned here) and an empty `networkPolicies.v1DataEngineInitiatorSourceCIDRs`, chart `1.13.1` no longer
+renders the TCP/3260 ingress rule on `instance-manager` (release notes: *V1 iSCSI Rule Removed From the Default Instance Manager NetworkPolicy*,
+upstream #14416). The rule had no source restriction, so any pod that could reach an instance-manager pod could log in to a volume's iSCSI
+target. The change tightens that and is a Flux Local diff line, not a values change ([the comments](../.github/workflows/AGENTS.md)).
+
+- **Why attaches should still work:** the V1 data path is kernel iSCSI initiator (on the pod's node) to the engine/target (instance-manager
+  on that same node) to the replicas, which may be on any node over Longhorn's replica ports. The 3260 hop is always node-local, and a
+  NetworkPolicy always allows a pod's own node. Cross-node replicas use neither 3260 nor this rule. RWX volumes reach clients over NFS from
+  the share-manager pod.
+- **What would break it:** a CNI or mesh that rewrites the source address of host traffic (the notes name Istio Ambient), or an initiator on
+  another host connecting to the frontend. Symptom: new attaches hang, not a failed Helm upgrade; established sessions are unaffected.
+  Fix: add the source CIDRs to `networkPolicies.v1DataEngineInitiatorSourceCIDRs`, or add a narrow TCP/3260 NetworkPolicy next to
+  `longhorn-manager-metrics`.
+- **Checked 2026-12-21 on Cilium:** after #1278 the live `instance-manager` policy had no port-based ingress rule, and a volume with
+  replicas on three nodes detached from one node and attached to another and stayed `healthy` (see the next section).
+
+## Test an attach after a Longhorn upgrade
+
+A Helm bump can leave every existing volume attached, so "all Healthy" proves nothing about *new* attaches. Use the scratch app
+`default/test` (50Mi `longhorn` PVC mounted at `/data`, `Recreate` strategy):
+
+```sh
+kubectl -n default exec deploy/test -- sh -c 'echo marker-$(date +%s) > /data/attach-test.txt; sync; cat /data/attach-test.txt'
+kubectl -n default delete pod -l app.kubernetes.io/name=test --wait=false
+kubectl -n default wait --for=condition=Ready pod -l app.kubernetes.io/name=test --timeout=180s
+kubectl -n default exec deploy/test -- cat /data/attach-test.txt
+kubectl -n default get events --field-selector involvedObject.kind=Pod | grep AttachVolume
+```
+
+Pass: `AttachVolume.Attach succeeded`, the marker reads back identical, and the Longhorn volume (the PVC `test` is volume `test-backup`) is
+`attached` and `healthy` with all replicas `running`. Expect the pod to land on a different node about half the time, which also covers the
+cross-node replica path. Deleting one pod of a Deployment is not an edit to a Flux-managed object.
+
+This does **not** test the new engine: a chart bump leaves volumes on the old engine image and instance managers stay put until
+[engine upgrades](#engine-upgrades-are-manual). Seen 2026-12-21: the new `engine-image` DaemonSet pods took several minutes to start
+(EngineImage `deploying`, one pod `Pending`) and one manager pod was briefly 1/2 ready, all settled without action.
+
 ## Engine upgrades are manual
 
 `concurrent-automatic-engine-upgrade-per-node-limit` is `0`, so volumes keep their old engine after a chart bump and both
