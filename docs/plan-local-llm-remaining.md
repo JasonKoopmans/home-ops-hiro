@@ -464,7 +464,7 @@ other tasks finish, add a row to [revisit-register](revisit-register.md) and clo
 
 Each round starts a fresh agent with the same short instruction. What it knows is this plan, the state file and Git. That keeps every round cheap, and a crash loses one round.
 
-`/work/state.md` (never committed) starts like this. The agent rewrites it at the end of each round:
+`/work/state.md` (never committed) looks like this. `loop.sh` creates it, and the agent rewrites it at the end of each round:
 
 ```text
 STATUS: RUNNING
@@ -485,6 +485,7 @@ Save as `/work/loop.sh`:
 set -euo pipefail
 cd /work
 STATE=state.md; MAX=${MAX:-40}; USD=${USD:-5}; stalled=0
+[ -s "$STATE" ] || printf 'STATUS: RUNNING\nNow: task 1, wiring\nDone:\nBlocked:\nOwner:\nNotes:\n' > "$STATE"
 PROMPT='Read /work/home-ops-hiro/docs/plan-local-llm-remaining.md and /work/state.md. Do the next unfinished step that is not blocked: one step, small enough to finish and
 verify now. Obey the Rules section. Run the checks for it, and commit to the task branch. If a PR is open, first deal with failed checks (read them from the public GitHub API). Then rewrite /work/state.md with the evidence. Set STATUS to WAITING only if every
 remaining step needs the owner, and to DONE only if every "Done when" of tasks 1 to 7 is proven.'
@@ -509,7 +510,9 @@ echo "STOPPED after $MAX rounds"; exit 1
 ### Publishing
 
 When a PR is ready, the loop creates a branch `ai/pr-<name>` in that repository. The last commit's message becomes the PR's title and text. This script runs **on the Mac**, with the owner's own sign-in, in clones of its
-own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that changes `.github/`, because workflows run with the repository's rights. Save it as `~/ai-publish.sh` and leave
+own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that touches anything outside a short list of paths. A workflow
+runs scripts and tool settings from the branch before anyone has merged it, so everything that CI executes in this repository stays off the list. In the private one, the lint job runs the
+`Taskfile.yaml` that task 1 must change; that job has no secrets and a read-only token (checked 2026-12-21). If the loop needs another path, the owner makes that change. Save it as `~/ai-publish.sh` and leave
 `bash ~/ai-publish.sh` running beside the loop:
 
 ```bash
@@ -518,7 +521,11 @@ own. It pushes only those branches, opens the PR, and never merges. It refuses a
 set -euo pipefail
 OWNER=JasonKoopmans; DIR=${DIR:-$HOME/ai-publish}; mkdir -p "$DIR"
 publish() {
-  local repo=$1 dir=$DIR/$1 ref name state
+  local repo=$1 dir=$DIR/$1 ref name state bad allowed
+  case $repo in
+    home-ops-hiro) allowed='^(docs|kubernetes/apps|scripts/mac-pro-llm)/' ;;
+    home-ops-private) allowed='^((docs|inventories|playbooks|roles)/|(Taskfile\.yaml|renovate\.json)$)' ;;
+  esac
   [ -d "$dir" ] || gh repo clone "$OWNER/$repo" "$dir" -- -q
   git -C "$dir" fetch -q origin
   # Fails when there is nothing to publish.
@@ -526,7 +533,8 @@ publish() {
   git -C "$dir" fetch -q "$dir.bundle" '+refs/heads/ai/pr-*:refs/loop/ai/pr-*'
   for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/loop/ai/); do
     name=${ref#refs/loop/}
-    if [ -n "$(git -C "$dir" diff --name-only "origin/main...$ref" -- .github)" ]; then echo "REFUSED $repo $name: it changes .github/"; continue; fi
+    bad=$(git -C "$dir" diff --no-renames --name-only "origin/main...$ref" | grep -vE "$allowed" || true)
+    if [ -n "$bad" ]; then echo "REFUSED $repo $name, it changes:" $bad; continue; fi
     state=$(gh pr list -R "$OWNER/$repo" --head "$name" --state all --json state --jq '.[0].state // "NONE"')
     case $state in MERGED|CLOSED) continue ;; esac
     git -C "$dir" push -q origin "$ref:refs/heads/$name"
