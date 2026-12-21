@@ -120,8 +120,16 @@ bash scripts/mac-pro-llm/mac-image-bench.sh USER@VM setup   # build and download
 bash scripts/mac-pro-llm/mac-image-bench.sh USER@VM run     # images and times to ~/Downloads/image-bench
 ```
 
-The models are checked against their SHA-256 sums from Hugging Face. Not yet run on the real machine (2026-12-20). The estimate from the
-earlier SD1.5 and SDXL timings is about half a minute a step for SD-Turbo and a few minutes for 4 steps of SDXL-Turbo.
+The models are checked against their SHA-256 sums from Hugging Face. Measured on `vm08`, 2026-12-21, 8 threads, 512x512, beside a running
+`llama-server`:
+
+| Model | 1 step | 4 steps | Per step | Decoding the image |
+|---|---|---|---|---|
+| SD-Turbo | 36 s | 61 s | 8.5 s | 25 s |
+| SDXL-Turbo | 42 s | 82 s | 13.5 s | 25 s |
+
+All four images were correct. The full-size image decoder (VAE) costs 25 s every time, so a tiny decoder (`--taesd`, which
+`stable-diffusion.cpp` supports) is the next thing to try. Untested here: it is expected to cut that to a few seconds, at some cost in detail.
 
 ## Sharing the host with other VMs
 

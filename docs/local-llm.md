@@ -81,7 +81,8 @@ Researched 2026-12-19. Nothing in this section is built unless it says so.
 - **Images: CPU only for now** (revisit register #34). Others report that `stable-diffusion.cpp` through Vulkan gives mirrored, wrong images on these cards,
   while the CPU backend is correct; a long GPU run hung a card here on 2026-12-20; and the LLM holds most of the VRAM. Moving image work to the
   GPU needs a same-seed CPU against GPU comparison with the LLM stopped.
-  On the Mac Pro's CPU, SD1.5 at 20 steps took about 8 minutes and SDXL at 25 steps about 53. A 4-step model is the untested way to cut that.
+  Measured here on the CPU (2026-12-21, 512x512): SD-Turbo 36 s for 1 step and 61 s for 4; SDXL-Turbo 42 s and 82 s, all correct images.
+  That is usable for occasional images. Earlier figures for SD1.5 at 20 steps (about 8 minutes) and SDXL at 25 steps (about 53) were others'.
   Image work on the GPUs cannot run while `llama-server` holds the VRAM.
 - **Almost nothing calls a local model yet.** Ollama's logs held one generation request in the 14 days to 2026-12-19, and it was a benchmark. The
   n8n workflow that uses it, "Readwise Flows", is inactive.
