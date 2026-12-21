@@ -448,9 +448,11 @@ Known limits, to write into `local-llm.md`:
   with a real image: each one takes 19 s of 8 CPU cores.
 - Module `http_llm_images_no_key` (POST, body `{}`, no key, status 401) and Probe `llm-images-auth` every 60 s to the public path. If authentication ever fails open, the
   empty body draws nothing. Change `LlmAuthMissing` to cover `job=~"llm-auth|llm-images-auth"`.
-- Warning `LlmImagesDown`: `max(probe_success{job="llm-images-health"}) == 0 or absent(probe_success{job="llm-images-health"})`, for 10m. Test it with promtool.
-- **Extend `LlmProbeMissing` again**, to `job=~"llm-(health|generate|auth|images-health|images-auth)"` in both places, with `< 5`. Without it, a lost `llm-images-auth` probe goes unnoticed, and that probe
-  is the only thing that sees the image route fail open. Test with promtool that losing any one of the five fires it.
+- Module `http_llm_images_key` (POST, body `{}`, `credentials_file: /etc/blackbox/llm/key` like `http_llm_generate`, status 400, body must match `prompt required`) and Probe `llm-images-key` every 2 minutes to the
+  public path. It draws nothing, and it is the only probe that sees the gateway and the VM disagree about the image key: the other two stay green then.
+- Warning `LlmImagesDown`: `min(max by (job) (probe_success{job=~"llm-images-(health|key)"})) == 0`, for 10m. Test with promtool that either one failing fires it.
+- **Extend `LlmProbeMissing` again**, to `job=~"llm-(health|generate|auth|images-health|images-auth|images-key)"` in both places, with `< 6`. Without it, a lost `llm-images-auth` probe goes unnoticed, and that probe
+  is the only thing that sees the image route fail open. Test with promtool that losing any one of the six fires it.
 - Add the image route to the dashboard.
 
 **Before the PR:** `kustomize build` on each changed directory, promtool, and `git grep` for the real domain. The Flux Local check on the PR is the gate. If `llm-images-health` fails after the merge while the
@@ -484,7 +486,8 @@ Then add an *Images* section to `local-llm.md` with an example call. **Undo:** r
 - **`task ai:update`** is `ai:apply` with a safe switch. It builds the new version beside the old one while the service runs. Then it stops the service, moves `current`, starts it and runs `ai:check`. If any check fails, it
   moves `current` back, restarts, checks again, and the play **fails** with the reason. It keeps the previous version and removes older ones.
 - **Prove the way back.** Run it with the minimum speed set to 999, and confirm that it returns to the old version and fails. Then update once for real, to the newest `llama.cpp` release.
-- **Key change, no downtime:** put the new key on the first line above the old one, restart, run `ai:seal` (it takes the first line), merge that PR, check the endpoint, then remove the old line and restart. Make it `task ai:rotate-key SERVICE=llm|images` with the merge as a pause
+- **Key change, no downtime:** put the new key on the first line above the old one and restart. Both servers read one key per line (checked in the source of the pinned versions). Prove on the VM that the new **and** the old key work
+  (`GET /v1/models` gives 200 for the LLM, a POST of `{}` gives 400 for images); if either does not, put the old file back and stop. Then run `ai:seal` (it takes the first line), merge that PR, check the endpoint, then remove the old line and restart. Make it `task ai:rotate-key SERVICE=llm|images` with the merge as a pause
   between two steps. The `metrics` key stays on the VM, so changing it needs only a restart of `llama-server` and Alloy.
 - **Later, hands-off:** when the planned runner exists (the automated-updates plan in the private repository), add `ai` as one more target there. Until then an update is one merge and one command. Add this to that plan as a line, no more.
 
