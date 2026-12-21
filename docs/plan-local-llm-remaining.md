@@ -225,6 +225,8 @@ whole network and nothing else would notice. Feed it with a blackbox module `htt
 `https://llm.${SECRET_DOMAIN}/v1/models`. Extend `LlmProbeMissing` to
 `job=~"llm-(health|generate|auth)"` in both places, with `< 3`.
 
+Probes go in `kubernetes/apps/monitoring/blackbox-exporter/app/probe-llm.yaml`, their modules in the `helmrelease.yaml` beside it. Leave its `secret.sops.yaml` alone.
+
 Add `grafana-dashboard-llm.yaml`, modelled on `grafana-dashboard-hosts.yaml`: requests by status code and mean time (`envoy_cluster_upstream_rq`,
 `envoy_cluster_upstream_rq_time_sum` and `_count`, `envoy_cluster_name="httproute/default/llm/rule/0"`), tokens per second
 (`rate(llamacpp:tokens_predicted_total[5m]) / rate(llamacpp:tokens_predicted_seconds_total[5m])`), `llamacpp:requests_processing`, `llamacpp:requests_deferred`, GPU memory and
@@ -431,7 +433,9 @@ spec:
 ```
 
 In `securitypolicy.yaml`, add a second entry to `targetRefs` for the `llm-images` HTTPRoute. **Without it the image route has no authentication**,
-because the gateway adds the backend key for every caller. Check this first after the merge.
+because the gateway adds the backend key for every caller. Route and policy go in one PR. Flux applies them together, but nothing orders them, so for a moment the route may answer without a
+key. That is accepted: only the home network reaches `envoy-internal`, and the worst case is a picture drawn for someone at home. What is not accepted is the policy staying off. So check this first after the
+merge: a call without a key must give 401. If it does not within 2 minutes, set `STATUS: WAITING` with `Owner: revert PR B now`. `LlmAuthMissing` reports it too, after 5 minutes.
 
 Known limits, to write into `local-llm.md`:
 
@@ -631,7 +635,7 @@ leaks() {
 publish() {
   local repo=$1 dir=$DIR/$1 ref name state bad allowed
   case $repo in
-    home-ops-hiro) allowed='^(docs|kubernetes/apps|scripts/mac-pro-llm)/' ;;
+    home-ops-hiro) allowed='^(docs|scripts/mac-pro-llm|kubernetes/apps/(default/llm|monitoring/(blackbox-exporter|kube-prometheus-stack))/app)/' ;;
     home-ops-private) allowed='^((docs|inventories|playbooks|roles)/|scripts/ai-seal\.sh$|(Taskfile\.yaml|renovate\.json)$)' ;;
   esac
   [ -d "$dir" ] || gh repo clone "$OWNER/$repo" "$dir" -- -q
