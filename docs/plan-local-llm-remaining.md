@@ -592,7 +592,7 @@ When a PR is ready, the loop creates a branch `ai/pr-<name>` in that repository.
 own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that touches anything outside a short list of paths. A workflow
 runs scripts and tool settings from the branch before anyone has merged it, so everything that CI executes in this repository stays off the list. In the private one, the lint job runs the
 `Taskfile.yaml` that task 1 must change; that job has no secrets and a read-only token (checked 2026-12-21). If the loop needs another path, the owner makes that change.
-Encrypted files are off limits too, except the two that `ai:seal` writes.
+Encrypted files are off limits too, in both repositories, except the two in this one that `ai:seal` writes.
 
 It also **refuses a branch in which any commit holds a secret**, because what is pushed here is public for good. It looks for the keys now on the VM, the test key, everything
 gitleaks knows, and Secrets that are not encrypted. If it cannot read the keys, it pushes nothing. This catches mistakes, not a deliberately disguised key. After a refusal, a new commit does not help: the
@@ -633,10 +633,13 @@ leaks() {
   done
 }
 publish() {
-  local repo=$1 dir=$DIR/$1 ref name state bad allowed
+  local repo=$1 dir=$DIR/$1 ref name state bad allowed sealed
+  # allowed: what the loop may change. sealed: the only encrypted files among it.
   case $repo in
-    home-ops-hiro) allowed='^(docs|scripts/mac-pro-llm|kubernetes/apps/(default/llm|monitoring/(blackbox-exporter|kube-prometheus-stack))/app)/' ;;
-    home-ops-private) allowed='^((docs|inventories|playbooks|roles)/|scripts/ai-seal\.sh$|(Taskfile\.yaml|renovate\.json)$)' ;;
+    home-ops-hiro) allowed='^(docs|scripts/mac-pro-llm|kubernetes/apps/(default/llm|monitoring/(blackbox-exporter|kube-prometheus-stack))/app)/'
+      sealed='kubernetes/apps/default/llm/app/(images-secret|gateway-key)\.sops\.yaml' ;;
+    home-ops-private) allowed='^((docs|inventories|playbooks|roles)/|scripts/ai-seal\.sh$|(Taskfile\.yaml|renovate\.json)$)'
+      sealed='none' ;;
   esac
   [ -d "$dir" ] || gh repo clone "$OWNER/$repo" "$dir" -- -q
   git -C "$dir" fetch -q origin
@@ -646,10 +649,7 @@ publish() {
   for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/loop/ai/); do
     name=${ref#refs/loop/}
     bad=$(git -C "$dir" diff --no-renames --name-only "origin/main...$ref" | grep -vE "$allowed" || true)
-    if [ "$repo" = home-ops-hiro ]; then
-      bad+=" $(git -C "$dir" diff --no-renames --name-only "origin/main...$ref" | grep '\.sops\.' |
-        grep -vE '^kubernetes/apps/default/llm/app/(images-secret|gateway-key)\.sops\.yaml$' || true)"
-    fi
+    bad+=" $(git -C "$dir" diff --no-renames --name-only "origin/main...$ref" | grep -F .sops. | grep -vxE "$sealed" || true)"
     if [ -n "${bad// /}" ]; then echo "REFUSED $repo $name, it changes:" $bad; continue; fi
     state=$(gh pr list -R "$OWNER/$repo" --head "$name" --state all --json state --jq '.[0].state // "NONE"')
     case $state in MERGED|CLOSED) continue ;; esac
