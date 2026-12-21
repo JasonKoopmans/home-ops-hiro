@@ -197,7 +197,13 @@ Add to `prometheusrule-llm.yaml`, all warnings, with the same labels as the othe
 | `LlmAuthMissing` | `probe_http_status_code{job="llm-auth"} != 401 and probe_http_status_code{job="llm-auth"} > 0 and probe_http_status_code{job="llm-auth"} < 500` | 5m |
 | `AiVmMetricsMissing` | `absent(node_uname_info{host="trashcan-ai"})` | 15m |
 | `AiVmDiskFilling` | less than 10% free on `/` for that host | 30m |
-| `AiVmServiceFailed` | `node_systemd_unit_state{host="trashcan-ai", state="failed", name!~"(llama-server\|sd-server).service"} == 1` (those two have probes) | 10m |
+| `AiVmServiceFailed` | expression below. It leaves out the two servers, which have probes | 10m |
+
+```promql
+node_systemd_unit_state{host="trashcan-ai", state="failed", name!~"(llama-server|sd-server)[.]service"} == 1
+```
+
+Test it both ways with promtool: a failed `nginx.service` fires it, a failed `llama-server.service` does not.
 
 `LlmAuthMissing` is the important one. The gateway adds the VM's key to every call it lets through, so if the SecurityPolicy were ever missing, the endpoint would be open to the
 whole network and nothing else would notice. Feed it with a blackbox module `http_llm_no_key` (GET, IPv4, no key, `valid_status_codes: [401]`) and a Probe `llm-auth` every 60 s to
@@ -279,19 +285,35 @@ The YAML below (without the Secret) and the `securitypolicy.yaml` change passed 
 the LLM, `POST https://llm.${SECRET_DOMAIN}/v1/images/generations`, so there is no DNS change.
 
 **The secret, without showing it and without the owner.** Encrypting needs only the public key in `.sops.yaml`. Do not commit an `ENC[...]` placeholder: `sops` cannot open one ("sops
-metadata not found"). Add this to the private repository as `task ai:seal`, with the service, Secret name and file as variables, writing into the checkout of this one. The steps after `ssh` were tested with a fake key:
+metadata not found"). Add this to the private repository as `scripts/ai-seal.sh`, called by `task ai:seal SERVICE=llm|images`. Tested with fake keys:
 
 ```bash
-cd /work/home-ops-hiro
-ssh -i ~/.ssh/ansible_homeops root@192.168.1.33 cat /etc/sd-server/keys/gateway |
-  awk 'NR==1 {printf "apiVersion: v1\nkind: Secret\nmetadata:\n  name: llm-images-backend-key\nstringData:\n  credential: Bearer %s\n", $1}' |
-  sops --config .sops.yaml encrypt --filename-override kubernetes/apps/default/llm/app/images-secret.sops.yaml \
-    --input-type yaml --output-type yaml /dev/stdin > kubernetes/apps/default/llm/app/images-secret.sops.yaml
+#!/bin/bash
+# Seal a service's gateway key, straight from the VM, into its own Secret file. Never prints it.
+set -euo pipefail
+cd "${HIRO:-/work/home-ops-hiro}"
+case ${1:-} in
+  llm) key=/etc/llama-server/keys/gateway name=llm-gateway-key file=gateway-key.sops.yaml ;;
+  images) key=/etc/sd-server/keys/gateway name=llm-images-backend-key file=images-secret.sops.yaml ;;
+  *) echo "usage: $0 llm|images"; exit 1 ;;
+esac
+out=kubernetes/apps/default/llm/app/$file
+# Only ever replace a file that holds this one Secret and nothing else.
+if [ -e "$out" ] && [ "$(grep -E '^kind:|^  name:' "$out")" != "kind: Secret"$'\n'"  name: $name" ]; then echo "REFUSED: $out holds something else"; exit 1; fi
+tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+ssh -i ~/.ssh/ansible_homeops root@192.168.1.33 cat "$key" |
+  awk -v n="$name" 'NR==1 && length($1) >= 16 {ok=1; printf "apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\nstringData:\n  credential: Bearer %s\n", n, $1} END {exit !ok}' |
+  sops --config .sops.yaml encrypt --filename-override "$out" --input-type yaml --output-type yaml /dev/stdin > "$tmp"
+if ! grep -q 'credential: ENC\[' "$tmp" || grep -q Bearer "$tmp"; then echo "FAILED: not encrypted, nothing written"; exit 1; fi
+cat "$tmp" > "$out"; echo "sealed $name into $out"
 ```
 
-Then check that the file contains `ENC[` and not the word `Bearer`.
+**Never seal into `secret.sops.yaml`.** It holds two Secrets: `llm-backend-key`, and the keys of every app that calls the endpoint. Writing one Secret over it would lose the app keys, and the loop cannot decrypt the
+file to put them back. So give the LLM's key a file of its own in this PR: run `task ai:seal SERVICE=llm`, list `gateway-key.sops.yaml` in `kustomization.yaml`, and point the `llm-backend-key` filter's `credentialRef` in
+`httproute.yaml` at `llm-gateway-key`. It is the same key, so nothing else changes. Leave `secret.sops.yaml` alone; the owner removes the unused Secret in task 7. Seal the image key with `task ai:seal SERVICE=images`.
+Update the lines about `llm-backend-key` in `local-llm.md` and the runbook.
 
-Add `kubernetes/apps/default/llm/app/images.yaml` and list both files in `kustomization.yaml`:
+Add `kubernetes/apps/default/llm/app/images.yaml` and list it and `images-secret.sops.yaml` in `kustomization.yaml`:
 
 ```yaml
 ---
@@ -449,7 +471,7 @@ Then add an *Images* section to `local-llm.md` with an example call. **Undo:** r
 Then retire what the role replaces: remove `guest-server.sh` and `guest-build.sh` here, and point the runbook at the role. Keep the benchmark scripts and fix their paths. Keep the
 host scripts.
 
-**Done when** the bad update rolled back, the real one passed, and the runbook covers update, rollback, key change and rebuild from a fresh VM. Then publish PR C with everything from tasks 1 to 6.
+**Done when** the bad update rolled back, the real one passed, `ai:seal` refuses a file that holds anything else, and the runbook covers update, rollback, key change and rebuild from a fresh VM. Then publish PR C with everything from tasks 1 to 6.
 
 **Undo:** set the version back and run `task ai:update`.
 
@@ -484,7 +506,8 @@ Last, ask the owner to clean up, in this order:
    ssh -i ~/.ssh/ansible_homeops root@192.168.1.33 'grep -l " ai-loop$" /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys'
    ```
 
-3. Delete the container `ai-loop`, its three volumes, and the snapshot if it still exists.
+3. **Remove the unused Secret** `llm-backend-key` from `secret.sops.yaml` with `sops edit`, in a PR of your own. Keep `llm-client-keys` as it is.
+4. Delete the container `ai-loop`, its three volumes, and the snapshot if it still exists.
 
 ## Task 8: tune the limits
 
@@ -549,6 +572,7 @@ When a PR is ready, the loop creates a branch `ai/pr-<name>` in that repository.
 own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that touches anything outside a short list of paths. A workflow
 runs scripts and tool settings from the branch before anyone has merged it, so everything that CI executes in this repository stays off the list. In the private one, the lint job runs the
 `Taskfile.yaml` that task 1 must change; that job has no secrets and a read-only token (checked 2026-12-21). If the loop needs another path, the owner makes that change.
+Encrypted files are off limits too, except the two that `ai:seal` writes.
 
 It also **refuses a branch in which any commit holds a secret**, because what is pushed here is public for good. It looks for the keys now on the VM, the test key, everything
 gitleaks knows, and Secrets that are not encrypted. If it cannot read the keys, it pushes nothing. This catches mistakes, not a deliberately disguised key. After a refusal, a new commit does not help: the
@@ -591,7 +615,7 @@ publish() {
   local repo=$1 dir=$DIR/$1 ref name state bad allowed
   case $repo in
     home-ops-hiro) allowed='^(docs|kubernetes/apps|scripts/mac-pro-llm)/' ;;
-    home-ops-private) allowed='^((docs|inventories|playbooks|roles)/|(Taskfile\.yaml|renovate\.json)$)' ;;
+    home-ops-private) allowed='^((docs|inventories|playbooks|roles)/|scripts/ai-seal\.sh$|(Taskfile\.yaml|renovate\.json)$)' ;;
   esac
   [ -d "$dir" ] || gh repo clone "$OWNER/$repo" "$dir" -- -q
   git -C "$dir" fetch -q origin
@@ -601,7 +625,11 @@ publish() {
   for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/loop/ai/); do
     name=${ref#refs/loop/}
     bad=$(git -C "$dir" diff --no-renames --name-only "origin/main...$ref" | grep -vE "$allowed" || true)
-    if [ -n "$bad" ]; then echo "REFUSED $repo $name, it changes:" $bad; continue; fi
+    if [ "$repo" = home-ops-hiro ]; then
+      bad+=" $(git -C "$dir" diff --no-renames --name-only "origin/main...$ref" | grep '\.sops\.' |
+        grep -vE '^kubernetes/apps/default/llm/app/(images-secret|gateway-key)\.sops\.yaml$' || true)"
+    fi
+    if [ -n "${bad// /}" ]; then echo "REFUSED $repo $name, it changes:" $bad; continue; fi
     state=$(gh pr list -R "$OWNER/$repo" --head "$name" --state all --json state --jq '.[0].state // "NONE"')
     case $state in MERGED|CLOSED) continue ;; esac
     bad=$(leaks "$repo" "$dir" "$ref" | sort -u)
