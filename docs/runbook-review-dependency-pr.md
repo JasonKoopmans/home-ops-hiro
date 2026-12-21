@@ -11,7 +11,7 @@ Decide whether a version bump is safe to merge, then watch it land. First used o
 | Digest, or a patch of one ordinary app | Flux Local diff and release notes |
 | Minor or major of an app with state | Steps 1 to 5; look for one-way data migrations and take a backup first |
 | Anything with `automerge: false` in `.renovaterc.json5`, or a cluster-wide component (Flux, Cilium, Longhorn, cert-manager, Envoy Gateway, Prometheus CRDs) | All steps |
-| The shared **app-template** chart (every `ocirepository.yaml` named `app-template`, about 36 releases) | Steps 1 to 6. The chart is low risk, but one merge rolls every app at once and stalls cmp-05's etcd for minutes: see [runbook-node-disk-slow](runbook-node-disk-slow.md), *Worked example, 2026-12-21* |
+| The shared **app-template** chart (every `ocirepository.yaml` whose `url:` is the bjw-s `app-template` chart; 36 releases changed on 2026-12-21) | Steps 1 to 6. The chart is low risk, but one merge rolls every app at once and stalls cmp-05's etcd for minutes: see [runbook-node-disk-slow](runbook-node-disk-slow.md), *Worked example, 2026-12-21* |
 | Talos or Kubernetes | Not this page: `talos/AGENTS.md` and [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) |
 
 ## 1. Find out what really changes
