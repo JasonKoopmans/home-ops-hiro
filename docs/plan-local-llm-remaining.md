@@ -44,9 +44,9 @@ A second Mac Pro is then one more host in `ai_servers`.
 | 2. Role: firewall and system updates | private | 1 | |
 | 3. Metrics, logs, alerts | private, then this one | 1 | one command for `vm08`, merges PR A |
 | 4. Role: the image server | private | 1 | |
-| 5. Image route | this one | 3, 4 | merges PR B |
+| 5. Image route | this one | PR A merged, 4 | merges PR B |
 | 6. Repeatable updates | private | 4 | merges PR C (all the role work) |
-| 7. Alert test, stale lines, closing | this one | 3, 5, 6 | merges PR D |
+| 7. Alert test, stale lines, closing | this one | PR B merged, 6 | merges PR D |
 | 8. Tune the limits | this one | two weeks of real calls | |
 
 ## Task 0: preparation (owner)
@@ -75,7 +75,11 @@ Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does 
    ```
 
    In that folder run `mise trust && mise install` and `task setup`. Set a Git name and email in both clones. Sign in to Claude Code, and not to `gh`.
-4. **Key for the VM**, still inside. `ssh:key:init` makes a new key here, because this container has its own `~/.ssh`:
+4. **Key for the VM**, still inside. Make it first, with its own label, so that it can be told apart from the devcontainer's key later. The task then uses the key it finds:
+
+   ```bash
+   ssh-keygen -q -t ed25519 -a 64 -f ~/.ssh/ansible_homeops -C ai-loop -N ""
+   ```
 
    ```bash
    task ssh:key:install HOST=192.168.1.33 USER=<your login on the VM>
@@ -84,7 +88,7 @@ Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does 
    The other servers are managed as root by key, so do the same here. This asks for the VM's sudo password once:
 
    ```bash
-   ssh -t -i ~/.ssh/ansible_homeops <your login>@192.168.1.33 'sudo install -d -m 700 /root/.ssh && grep ansible-homeops ~/.ssh/authorized_keys | sudo tee -a /root/.ssh/authorized_keys >/dev/null'
+   ssh -t -i ~/.ssh/ansible_homeops <your login>@192.168.1.33 'sudo install -d -m 700 /root/.ssh && grep " ai-loop$" ~/.ssh/authorized_keys | sudo tee -a /root/.ssh/authorized_keys >/dev/null'
    ```
 
    ```bash
@@ -452,7 +456,26 @@ host scripts.
   - *Concurrency and other models* says "Not tried on this hardware". Still true of `-np 2` and router mode; the 4B model at long context was measured.
   - The Hermes bullet says "Neither is measured". The 4B model was, up to 32K tokens; the 30B was not. Merge it with the bullet after it.
 
-Ask the owner to delete the snapshot and the loop container with its volumes, and to remove its key from the VM.
+Last, ask the owner to clean up, in this order:
+
+1. **Let the normal devcontainer in**, or nobody can run `task ai:update` afterwards. In it, run `task ssh:key:install HOST=192.168.1.33 USER=<your login on the VM>`, then
+
+   ```bash
+   ssh -t -i ~/.ssh/ansible_homeops <your login>@192.168.1.33 'grep ansible-homeops ~/.ssh/authorized_keys | sudo tee -a /root/.ssh/authorized_keys >/dev/null'
+   ```
+
+   `task ssh:key:check HOST=192.168.1.33` must pass before the next step.
+2. **Remove the loop's key from both places it was put**, the login user and root, still in the devcontainer. The second command must print nothing:
+
+   ```bash
+   ssh -i ~/.ssh/ansible_homeops root@192.168.1.33 'sed -i "/ ai-loop$/d" /root/.ssh/authorized_keys /home/<your login>/.ssh/authorized_keys'
+   ```
+
+   ```bash
+   ssh -i ~/.ssh/ansible_homeops root@192.168.1.33 'grep -l " ai-loop$" /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys'
+   ```
+
+3. Delete the container `ai-loop`, its three volumes, and the snapshot if it still exists.
 
 ## Task 8: tune the limits
 
@@ -508,6 +531,10 @@ echo "STOPPED after $MAX rounds"; exit 1
 - `USD` caps one round and `MAX` the number of rounds, so the defaults allow at most 200 dollars. Watch the first three rounds before leaving it alone.
 
 ### Publishing
+
+**One PR at a time in this repository.** PRs A, B and D change the same files. Start each from the current `main` (`git fetch origin && git switch -c <branch> origin/main`), and only after the one before it is
+merged; the public GitHub API shows that. Never build one on another's branch. Until the merge, work on a task in the other repository, or set `STATUS: WAITING` if none is left. If `main` moves while a PR is open and they
+conflict, merge `origin/main` into the branch.
 
 When a PR is ready, the loop creates a branch `ai/pr-<name>` in that repository. The last commit's message becomes the PR's title and text. This script runs **on the Mac**, with the owner's own sign-in, in clones of its
 own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that touches anything outside a short list of paths. A workflow
