@@ -11,6 +11,7 @@ Decide whether a version bump is safe to merge, then watch it land. First used o
 | Digest, or a patch of one ordinary app | Flux Local diff and release notes |
 | Minor or major of an app with state | Steps 1 to 5; look for one-way data migrations and take a backup first |
 | Anything with `automerge: false` in `.renovaterc.json5`, or a cluster-wide component (Flux, Cilium, Longhorn, cert-manager, Envoy Gateway, Prometheus CRDs) | All steps |
+| The shared **app-template** chart (every `ocirepository.yaml` named `app-template`, about 36 releases) | Steps 1 to 6. The chart is low risk, but one merge rolls every app at once and stalls cmp-05's etcd for minutes: see [runbook-node-disk-slow](runbook-node-disk-slow.md), *Worked example, 2026-12-21* |
 | Talos or Kubernetes | Not this page: `talos/AGENTS.md` and [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) |
 
 ## 1. Find out what really changes
@@ -74,6 +75,13 @@ pod is fully rolled out; suspended resources are listed, not checked. A lone
 - firing alerts, and etcd commit latency on hiro-cmp-05 (about 60 ms p99 at rest on 2026-12-13):
   `histogram_quantile(0.99, sum by (le, instance) (rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])))`
 - the way back: can it be rolled back, or is it one-way and needs a backup?
+- the clock. Longhorn recurring jobs (all UTC; Central is UTC-6 in winter): default backup 02:45 (about 20 min), tsdb snapshot
+  04:15, snapshot-only 05:00, default snapshot every 6 h at :15, scratch trim 01/07/13/19:30, tsdb trim 03/09/15/21:00. Do not
+  merge a wide rollout inside the backup window or the hour around 04:15-05:15: a backup that loses an S3 lock leaves a volume
+  without that night's restore point ([gotchas-storage](gotchas-storage.md), *A backup job can fail on S3 lock contention*).
+  Mid-morning Central (13:30-16:00Z) clears the backup and snapshot jobs; only a quick trim job (scratch 13:30, tsdb 15:00) overlaps.
+- if the PR head moved since you reviewed it (Renovate rebases), re-read the checks on the new SHA and pass that SHA to
+  `--match-head-commit`. Take a fresh `snapshot` just before merging; a stale one makes `watch` list other people's merges.
 
 Take the snapshot and read its output: a suspended app will not receive the update, and `watch` does not wait for workloads that were
 already unhealthy. Note the path it prints.
@@ -109,6 +117,14 @@ Compare the list with what step 1 predicted. A Helm release you did not expect t
 - look at etcd on hiro-cmp-05 again. Several image pulls at once on its slow disk pushed commit latency to about 1.4 s for roughly
   three minutes after #1245, and the API server there failed a probe. It recovered by itself. If it does not, use
   [runbook-node-disk-slow](runbook-node-disk-slow.md)
+
+**Worked example: #1284 (app-template 5.3.0 to 5.4.0, 2026-12-21).** Review: the bump carries only `common` 5.3.0 to 5.4.0 (adds
+`volumeMode: Block`, a `.Values` type fix, faster rendering); no HelmRelease here uses `volumeMode` or `volumeDevices`; Flux Local
+posted no HelmRelease diff, so the rendered output was unchanged. Merged 13:35Z; `watch` exit 1: 36 releases changed, `bookshelf` and
+`guacamole` hit the 5 m Helm timeout, rolled back and upgraded on the retry; etcd on cmp-05 spiked to 1.6 s and recovered within
+about 10 minutes. Detail and numbers: [runbook-node-disk-slow](runbook-node-disk-slow.md). Exit 1 here was a retried release,
+not a failed update: read *Helm releases that failed on the way* against `kubectl -n <ns> get hr` before calling it bad.
+Alerts afterwards were all older ones (`KubeJobFailed` for last night's backup, `LonghornVolumeUsageHigh`, `MinioBucketQuotaApproaching`).
 
 If something is stuck: [runbook-flux-not-ready](runbook-flux-not-ready.md). Record a lesson that outlives this update in the
 matching gotchas doc.

@@ -35,6 +35,24 @@ container or chart bumps is the signature; Renovate is paced to 4 PRs an hour (`
 concurrent upgrades, so a storm now means something else started the rollouts (a Flux restart that re-reconciled
 everything, a chart bump touching every app-template release, a node drain).
 
+**Worked example, 2026-12-21 (#1284, app-template 5.3.0 to 5.4.0).** One merge re-rendered 36 HelmReleases at once (the 38 PR files
+were tag bumps in `ocirepository.yaml`). Merged 13:35Z; Flux applied it within a minute. Observed on cmp-05:
+
+- etcd p99 backend commit went from 60 ms to 1.0-1.6 s between 13:38Z and about 13:45Z, back at 61 ms by 13:46Z (165 ms at 13:48Z).
+  The other four members stayed at 4-15 ms. The same shape as #1245 (1.4 s for about three minutes).
+- `kube-apiserver`, `kube-controller-manager` and `kube-scheduler` on cmp-05 were recreated (static pods, no restart count; age
+  6 min at 13:45Z). Their start-up, liveness and readiness probes returned 500 for about three minutes, then passed. The other four
+  nodes were untouched and `/readyz` passed when checked at 13:45Z. No etcd alert was firing at 13:50Z (not checked in between).
+- Two releases failed on the default 5 m Helm timeout and rolled back to 5.3.0: `bookshelf` (volume attach about 2 min, then a 51 s
+  pull of a 140 MB image) and `guacamole` (17 s `guacd` pull). Flux retried both and they upgraded on 5.4.0 (`bookshelf` v13,
+  `guacamole` v8) without help. Neither needed `--reset`.
+- `loki-sc-rules` restarted once (its Secret-watch thread died while the API was slow, then it crashed on a sidecar bug,
+  `'Thread' object has no attribute 'terminate'`); Loki itself did not restart.
+- Total: all 36 releases on 5.4.0 about 9 minutes after the merge, with the control plane recovered. Nothing was lost.
+
+Take-away: expect a 5 to 10 minute etcd stall on cmp-05 and a retry or two on apps whose pods land there. Do not intervene in that
+window (section 3). It is not evidence of a bad chart.
+
 ## 2. What it is doing to the cluster
 
 - **Rollouts on that node are slow and can time out.** Check `FluxResourceNotReady`, and

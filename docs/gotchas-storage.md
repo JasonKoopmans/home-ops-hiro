@@ -201,6 +201,12 @@ ran 24 minutes and ended `BackoffLimitExceeded`. Both attempts for the `n8n` vol
 - The alert stops only once the CronJob has a successful run that completed after the failed Job started
   (`prometheusrule-jobs.yaml`, compared with `kube_cronjob_status_last_successful_time`). A manual backup is not a CronJob run, so
   it does not clear it; if the next scheduled run fails too, the alert stays.
+- **Again 2026-12-21** (`longhorn-default-backup-job-29963685`, 02:45Z, ran 20 min, `BackoffLimitExceeded`): lock errors on `n8n`,
+  `obsidian-vault-app`, `kube-prometheus-stack-grafana` and `obsidian-config`; the job's last line was `timeout waiting for the
+  backup of the snapshot ... to start`. Every attached volume still had a completed backup from the same run (retries succeeded,
+  `n8n` at 03:04Z), so no restore point was lost; check `backupvolumes.longhorn.io` `lastBackupAt` per volume to be sure. The pod is
+  gone by morning, so `kubectl logs` times out: read it in Loki (`{namespace="storage", pod=~"longhorn-default-backup-job-<n>.*"}`).
+  `KubeJobFailed` stayed latched until the next 02:45Z run.
 - Do not confuse it with stuck snapshot CRs (names over 63 bytes can be created but never deleted):
   [runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md).
 
