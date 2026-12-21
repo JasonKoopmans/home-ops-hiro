@@ -38,12 +38,16 @@ resources:
   - ./prometheusrule-alloy.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml
-  - ./httproute-alertmanager.yaml
-  # securitypolicy-alertmanager.yaml and alertmanager-client-keys-secret.sops.yaml
-  # are deliberately NOT listed here yet: the secret still has placeholder,
-  # non-decryptable ciphertext. Add both lines back once the owner has run
-  # `sops -e` on the real key — listing them now would break decryption for
-  # this whole Kustomization (HelmRelease, every prometheusrule, alertmanagerconfig).
+  # httproute-alertmanager.yaml, securitypolicy-alertmanager.yaml and
+  # alertmanager-client-keys-secret.sops.yaml are deliberately NOT listed here
+  # yet: the secret still has placeholder, non-decryptable ciphertext, and
+  # listing the route without its SecurityPolicy would expose Alertmanager's
+  # unauthenticated write API to the LAN. Once the owner has run `sops -e` on
+  # a real key, uncomment all three lines together so the route only ever
+  # goes live already protected:
+  # - ./httproute-alertmanager.yaml
+  # - ./securitypolicy-alertmanager.yaml
+  # - ./alertmanager-client-keys-secret.sops.yaml
   - ./grafana-secret.sops.yaml
   - ./thanos-objstore-config.sops.yaml
   - ./alertmanagerconfig.yaml
