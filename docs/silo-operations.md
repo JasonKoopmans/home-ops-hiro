@@ -95,6 +95,10 @@ Never delete the PVC to "restore": the reclaim policy is `Delete` and removing i
 | `up{job=~"minio.*"}` | all 1 |
 | Alerts `ThanosSidecarUploadFailing`, `ThanosCompactorFailing`, `MinioDown`, `MinioPodNotReady`, `MinioS3ServerErrorsHigh` | not firing |
 | Thanos sidecar, compactor, store gateway; Loki; the RecordingAnnotator app | no 403 or AccessDenied (new IAM validation arrived in the 12-07 release). Connection errors **during each restart gap** are expected and stop once the pod is up |
+| Mirror CronJob `recording-annotator-media-mirror` | `lastSuccessfulTime` within the hour and a log ending `mirror complete` with 0 B transferred. The CronJob keeps only the **last 3 Jobs** (`successfulJobsHistoryLimit: 3`), so "the last 24 runs" cannot be read from Jobs a day later; use `lastSuccessfulTime` and the alert |
+| 24 h later: compactor | `increase(thanos_compact_iterations_total[24h])` about 286 (12 an hour), `thanos_compact_halted` 0, `increase(thanos_shipper_upload_failures_total[24h])` 0 |
+| 24 h later: `MinioBucketQuotaApproaching` on `observability-thanos` | May fire the day after a bump without being a regression: on 2026-12-21 the bucket grew from 73 GB to 85 GB around 04:00Z (compaction output; cause not confirmed) and settled near 82 GB against the 107 GB (100 GiB) quota. Check the bucket trend before blaming the bump |
+| S3 object versions in the Object-Lock bucket | No read-only way exists without the credentials in the Secret, so this is not checked by the 24 h recheck. A 0 B mirror run means none were written |
 | Next odd-hour Thanos upload | an `upload new block` line; `thanos_shipper_upload_failures_total` unchanged; `thanos_compact_halted` 0 |
 | etcd commit latency, hiro-cmp-05 | back near 60 ms p99 |
 | Pod restarts and `OOMKilled` | none; shared limit is 2Gi |
@@ -137,6 +141,8 @@ Expect `Planned 0 B` and `mirror complete`. **If it lists any object, do not mer
   once, not proven safe for a long write.
 - After: objects Thanos 309 (306 plus new blocks), Loki 23,396, recordings 120; bytes unchanged to within new data; the 13:00Z sidecar upload succeeded;
   the mirror dry-run planned 0 B; the 13:23Z scheduled mirror run transferred 0 B. Alerts firing were only `Watchdog` and an unrelated `LonghornVolumeUsageHigh`.
-- Not checked: S3 object versions in the locked bucket (nothing was transferred, so none are expected), the 24-hour recheck, and the compactor over a full
-  iteration cycle beyond the first hour.
+- Not checked: S3 object versions in the locked bucket (nothing was transferred, so none are expected).
+- 24-hour recheck (2026-12-21 13:37Z): 0 restarts and no OOM on either pod; peak memory 481 MiB (shared, limit 2Gi) and 104 MiB (RA); compactor 286
+  iterations, not halted, 0 shipper failures, 25 blocks on the store gateway; recordings still 120 objects, Loki 23,340 (compaction churn), Thanos
+  320 objects and 82.7 GB; last 3 mirror Jobs 0 B; etcd commit p99 on cmp-05 about 60 ms. Only `MinioBucketQuotaApproaching` fired (see Verify).
 - Time from the first snapshot (12:23Z) to the finished dry-run (12:35Z): about 12 minutes, not counting the wait for the Grafana session.
