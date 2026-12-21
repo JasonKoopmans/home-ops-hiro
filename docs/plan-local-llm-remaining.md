@@ -290,7 +290,8 @@ server {
 ```
 
 **`ai:check` must also prove**, through port 8082 on the VM: no key gives 401, and so does the LLM's key; its own key and `{"prompt":"a red fox in snow","size":"512x512"}` give a valid
-PNG (print the seconds); `/sdcpp/v1/dgl/scripts` and `/v1/models` give 404 even with the key; `sd-server` has no TCP port; the journal does not contain the prompt; the LLM still answers.
+PNG (print the seconds); its own key and the body `{}` give 400 within 2 seconds, so nothing was drawn (the source at the pinned version answers `prompt required`; a new version could change that, and the
+authentication probe and the limit test in task 5 rely on it); `/sdcpp/v1/dgl/scripts` and `/v1/models` give 404 even with the key; `sd-server` has no TCP port; the journal does not contain the prompt; the LLM still answers.
 
 **Done when** apply and check pass, a second apply reports no changes, and both survive a reboot (GPUs missing afterwards: task 1 says what to do). **Undo:** set `ai_images_enabled: false` and apply, which stops the service and nginx.
 
@@ -459,7 +460,7 @@ VM's own check passes, the path from the cluster is blocked: check the VM's fire
 | a real key | 200 and a valid PNG in about 20 s |
 | `GET /v1/images/generations`, and `/sdcpp/v1/dgl/scripts` | not served by `sd-server` |
 | `/v1/models` with a key | still lists `qwen3-8b` |
-| 25 calls in a row with an empty JSON body and a key | 400s (nothing is drawn), then 429s |
+| 25 calls in a row with the body `{}` and a key. Send one first, and stop if it is not a 400 | 400s (nothing is drawn), then 429s |
 | an LLM chat call while an image is being drawn | 200, at 10 tokens/s or more. Below that, use fewer image threads |
 
 Then add an *Images* section to `local-llm.md` with an example call. **Undo:** revert PR B. The LLM route does not depend on it.
