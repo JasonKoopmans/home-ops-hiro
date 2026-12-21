@@ -1,10 +1,9 @@
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
 # Alertmanager's write API (silences, alert ingestion) has no auth of its own.
-# apiKeyAuth pattern like default/llm's, but via a dedicated header rather
-# than Authorization: apiKeyAuth compares the whole extracted header value
-# to the stored credential, with no documented "Bearer " stripping, so
-# callers send the bare key as "X-Api-Key: <key>".
+# Same apiKeyAuth pattern as default/llm (see docs/local-llm.md), which
+# confirms this extractFrom/Authorization/Bearer shape works live: callers
+# send "Authorization: Bearer <key>".
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -18,6 +17,6 @@ spec:
     credentialRefs:
       - name: alertmanager-client-keys
     extractFrom:
-      - headers: ["X-Api-Key"]
+      - headers: ["Authorization"]
     forwardClientIDHeader: x-alertmanager-client
     sanitize: true
