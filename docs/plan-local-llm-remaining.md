@@ -69,7 +69,8 @@ Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does 
    task proxmox:apply LIMIT=vm08
    ```
 
-   This also makes `vm08` a target of the update playbooks, which is wanted. **Never run `proxmox:tune:apply` on it:** its boot settings hand the GPUs to the VM.
+   This also makes `vm08` a target of the update playbooks, which is wanted. The baseline tuning (`proxmox:tune:apply`) is optional here and
+   leaves the GPU setup alone. Only keep `proxmox_baseline_iommu_pt` off, its default: it changes the boot settings, and it is untested with the GPUs passed through.
 3. **Loop container**, on the Mac. The three volumes keep its key and its work:
 
    ```bash
