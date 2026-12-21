@@ -57,7 +57,7 @@ setup() {
   [ -x "$BIN" ] || die "the build finished without $BIN"
   mkdir -p "$MODELS"
   local free
-  free=$(df -P --output=avail -B1G "$MODELS" | tail -1 | tr -d ' ')
+  free=$(df --output=avail -B1G "$MODELS" | tail -1 | tr -d ' ')
   [ "$free" -ge 20 ] || die "the models need 20 GB free and $MODELS has $free GB. The build is done: free space, then run setup again"
   for f in "${FILES[@]}"; do fetch "$f"; done
   echo "SETUP DONE"
