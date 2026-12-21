@@ -548,7 +548,13 @@ conflict, merge `origin/main` into the branch.
 When a PR is ready, the loop creates a branch `ai/pr-<name>` in that repository. The last commit's message becomes the PR's title and text. This script runs **on the Mac**, with the owner's own sign-in, in clones of its
 own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that touches anything outside a short list of paths. A workflow
 runs scripts and tool settings from the branch before anyone has merged it, so everything that CI executes in this repository stays off the list. In the private one, the lint job runs the
-`Taskfile.yaml` that task 1 must change; that job has no secrets and a read-only token (checked 2026-12-21). If the loop needs another path, the owner makes that change. Save it as `~/ai-publish.sh` and leave
+`Taskfile.yaml` that task 1 must change; that job has no secrets and a read-only token (checked 2026-12-21). If the loop needs another path, the owner makes that change.
+
+It also **refuses a branch in which any commit holds a secret**, because what is pushed here is public for good. It looks for the keys now on the VM, the test key, everything
+gitleaks knows, and Secrets that are not encrypted. If it cannot read the keys, it pushes nothing. This catches mistakes, not a deliberately disguised key. After a refusal, a new commit does not help: the
+loop makes a fresh branch from `origin/main` without the secret, deletes the old one, and the key is changed if it was ever pushed.
+
+Setup on the Mac: `yq` is needed besides Docker and `gh`. Create `~/ai-publish/forbidden.txt` with the real domain on one line, and any other word that must never appear in this public repository. Save the script as `~/ai-publish.sh` and leave
 `bash ~/ai-publish.sh` running beside the loop:
 
 ```bash
@@ -556,6 +562,31 @@ runs scripts and tool settings from the branch before anyone has merged it, so e
 # Publish the loop's ai/pr-* branches as pull requests, every 2 minutes. Never merges.
 set -euo pipefail
 OWNER=JasonKoopmans; DIR=${DIR:-$HOME/ai-publish}; mkdir -p "$DIR"
+VM_KEYS='cat /etc/llama-server/api-key /etc/llama-server/keys/* /etc/sd-server/keys/* 2>/dev/null; true'
+# Print why a branch must not be pushed, or nothing. Reads every commit, because a secret removed later stays in the history.
+leaks() {
+  local repo=$1 dir=$2 ref=$3 range="origin/main..$3" vm test_key words c f n
+  vm=$(docker exec ai-loop ssh -n -o BatchMode=yes -i /root/.ssh/ansible_homeops root@192.168.1.33 "$VM_KEYS" | grep -E '.{16,}') || { echo "cannot read the VM's keys"; return; }
+  test_key=$(docker exec ai-loop cat /root/.ssh/llm-laptop-key | grep -E '.{16,}') || { echo "cannot read the test key"; return; }
+  words=$vm$'\n'$test_key
+  if [ "$repo" = home-ops-hiro ]; then
+    f=$(grep -E '.{4,}' "$DIR/forbidden.txt") || { echo "forbidden.txt is missing or empty"; return; }
+    words=$words$'\n'$f
+  fi
+  n=$({ echo "$ref"; git -C "$dir" log -p -m --text "$range"; } | grep -aicF -f <(printf '%s\n' "$words")) || true
+  [ "$n" = 0 ] || echo "a known key or forbidden word"
+  docker run --rm -v "$dir:/r:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /r --log-opts="$range" --redact --no-banner --ignore-gitleaks-allow >/dev/null 2>&1 ||
+    echo "gitleaks found something, or did not run"
+  for c in $(git -C "$dir" rev-list "$range"); do
+    while IFS= read -r f; do
+      case $f in *.yaml | *.yml) ;; *) continue ;; esac
+      case $f in *.sops.y*ml) ;; *) git -C "$dir" show "$c:$f" | grep -cE '^kind: *"?Secret"? *$' >/dev/null || continue ;; esac
+      git -C "$dir" show "$c:$f" | yq -N '(.sops.mac // "none"), ((.data // {}) | .[]), ((.stringData // {}) | .[])' > "$DIR/values" 2>/dev/null || echo "unreadable" > "$DIR/values"
+      if grep -qv '^ENC\[' "$DIR/values"; then echo "$f is a Secret that is not encrypted"; fi
+      rm -f "$DIR/values"
+    done < <(git -C "$dir" diff-tree -r -m --root --no-commit-id --name-only --diff-filter=d "$c")
+  done
+}
 publish() {
   local repo=$1 dir=$DIR/$1 ref name state bad allowed
   case $repo in
@@ -573,6 +604,8 @@ publish() {
     if [ -n "$bad" ]; then echo "REFUSED $repo $name, it changes:" $bad; continue; fi
     state=$(gh pr list -R "$OWNER/$repo" --head "$name" --state all --json state --jq '.[0].state // "NONE"')
     case $state in MERGED|CLOSED) continue ;; esac
+    bad=$(leaks "$repo" "$dir" "$ref" | sort -u)
+    if [ -n "$bad" ]; then echo "REFUSED $repo $name:" $bad; continue; fi
     git -C "$dir" push -q origin "$ref:refs/heads/$name"
     if [ "$state" = NONE ]; then
       gh pr create -R "$OWNER/$repo" --base main --head "$name" \
