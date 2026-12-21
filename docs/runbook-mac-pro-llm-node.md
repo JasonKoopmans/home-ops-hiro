@@ -128,10 +128,18 @@ The models are checked against their SHA-256 sums from Hugging Face. Measured on
 | SD-Turbo | 36 s | 61 s | 8.5 s | 25 s |
 | SDXL-Turbo | 42 s | 82 s | 13.5 s | 25 s |
 
-All four images were correct. The full-size image decoder (VAE) costs 25 s every time, so `run` now also makes each image with a tiny
-decoder (`--taesd`: `taesd` for SD-Turbo, `taesdxl` for SDXL-Turbo), saved as `<model>-<steps>-tiny.png`. Expected to cut the 25 s to a few
-seconds at some cost in detail; not yet measured. `stable-diffusion.cpp`'s docs list `taesd` only for SD 1.x models, so the SDXL pair may fail.
-Run `setup` again first: it fetches the two decoders (about 20 MB) and skips everything already there.
+All four images were correct. The full-size image decoder (VAE) costs 25 s every time, so `run` also makes each image with a tiny
+decoder (`--taesd`: `taesd` for SD-Turbo, `taesdxl` for SDXL-Turbo), saved as `<model>-<steps>-tiny.png`. Measured 2026-12-21, generation
+time from each log:
+
+| Model | 1 step, tiny | 4 steps, tiny | Decoding |
+|---|---|---|---|
+| SD-Turbo | 13 s | 38 s | 2 s |
+| SDXL-Turbo | 19 s | 59 s | 2 s |
+
+The tiny decoder cut decoding from 25 s to 2 s and worked for SDXL-Turbo too, although `stable-diffusion.cpp`'s docs list it only for SD 1.x.
+The pictures match the full-decoder ones closely, with slightly coarser fur and snow texture. Use the tiny decoder by default and the full one
+when fine detail matters. The step time is now most of the cost: 8.5 s a step for SD-Turbo, 13.5 s for SDXL-Turbo.
 
 ## Sharing the host with other VMs
 

@@ -82,6 +82,7 @@ Researched 2026-12-19. Nothing in this section is built unless it says so.
   while the CPU backend is correct; a long GPU run hung a card here on 2026-12-20; and the LLM holds most of the VRAM. Moving image work to the
   GPU needs a same-seed CPU against GPU comparison with the LLM stopped.
   Measured here on the CPU (2026-12-21, 512x512): SD-Turbo 36 s for 1 step and 61 s for 4; SDXL-Turbo 42 s and 82 s, all correct images.
+  With the tiny decoder (`--taesd`) those fall to 13 s and 38 s, and 19 s and 59 s, with a small loss of fine texture.
   That is usable for occasional images. Earlier figures for SD1.5 at 20 steps (about 8 minutes) and SDXL at 25 steps (about 53) were others'.
   Image work on the GPUs cannot run while `llama-server` holds the VRAM.
 - **Almost nothing calls a local model yet.** Ollama's logs held one generation request in the 14 days to 2026-12-19, and it was a benchmark. The
