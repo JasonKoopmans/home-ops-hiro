@@ -1,0 +1,51 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+# The local LLM on the Mac Pro VM (docs/local-llm.md). Probes:
+# blackbox-exporter/app/probe-llm.yaml. Warnings only: nothing critical depends on it yet
+# (checked 2026-12-20). A planned stop, such as guest-context-bench.py, fires LlmServerDown
+# after 5 minutes: silence it first.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: llm-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: llm.rules
+      rules:
+        - alert: LlmServerDown
+          expr: max(probe_success{job="llm-health"}) == 0
+          for: 5m
+          labels:
+            severity: warning
+            namespace: default
+            name: llm
+          annotations:
+            summary: The local LLM server does not answer its health check
+            description: llama-server on the Mac Pro VM is stopped, still loading, or unreachable. If it never finishes loading, check the VM for `amdgpu` errors (docs/runbook-mac-pro-llm-node.md, *A long run can hang a card*).
+
+        # Healthy by its own account but cannot answer: the hung-GPU case, or a broken
+        # key, route or model name. Waits 10m because one slow job can hold the server.
+        - alert: LlmNotAnswering
+          expr: max(probe_success{job="llm-generate"}) == 0 and on() max(probe_success{job="llm-health"}) == 1
+          for: 10m
+          labels:
+            severity: warning
+            namespace: default
+            name: llm
+          annotations:
+            summary: The local LLM is up but has not answered a request for 10 minutes
+            description: A one-token request through https://llm.<domain>/v1 fails while /health is ok. Most likely a hung GPU (look for `amdgpu` timeouts in the VM's dmesg, then stop and start the VM; docs/runbook-mac-pro-llm-node.md), otherwise a wrong key, route or model name (docs/local-llm.md, *Traps*).
+
+        - alert: LlmProbeMissing
+          expr: count(probe_success{job=~"llm-(health|generate)"}) < 2 or absent(probe_success{job=~"llm-(health|generate)"})
+          for: 15m
+          labels:
+            severity: warning
+            namespace: default
+            name: llm
+          annotations:
+            summary: LLM probe results missing
+            description: Fewer than 2 llm-* probe series exist, so the LLM alerts cannot fire. Check blackbox-exporter in monitoring and the Probe resources.

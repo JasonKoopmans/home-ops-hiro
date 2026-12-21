@@ -81,6 +81,66 @@ Adding a second server next to it: this needs a design choice first, since each 
 The simplest way is to give both servers the same key, then add the second address as an endpoint. That only works when both serve
 the same model name.
 
+## Compare models at long context
+
+`guest-context-bench.py` measures reading and writing speed as a prompt grows to 61,440 tokens, plus a 5-question tool-call check. It starts its own
+private server, so the endpoint is down while it runs. Run it from your own computer:
+
+```sh
+bash scripts/mac-pro-llm/mac-context-bench.sh USER@VM quick   # first look: 4b at 4096 tokens
+bash scripts/mac-pro-llm/mac-context-bench.sh USER@VM full    # 4b, 8b and 30b
+```
+
+It copies the files to the VM, stops `llama-server`, runs the benchmark in `tmux`, starts `llama-server` again and copies the results to
+`~/Downloads/context-bench.csv`. If the connection drops, run the same command again to rejoin. `stop` ends a run early and brings the endpoint back.
+
+The full run downloads about 26 GB the first time and can take over an hour; a step expected to pass 25 minutes is skipped. It stops if a card is over 95%
+full after loading. Results are added to `~/context-bench.csv`. Run on the real machine 2026-12-20 for `4b` up to 32,768 tokens. The 61K step and the `8b`
+and `30b` runs were stopped, so those paths, and the `stop` command, are unproven there.
+
+**A long run can hang a card (2026-12-20).** During the full run, card `02:00` logged `ring gfx timeout`, then two failed resets
+(`atombios stuck in loop`, `GPU reset end with ret = -22`), and the SSH session dropped. Afterwards `llama-server` started but never listened,
+with about 4 GB still held on each card. The trigger is unconfirmed; most likely the 61K step, the longest one past 32K. To recover:
+
+- Find it: `sudo dmesg | grep -iE 'amdgpu.*(timeout|reset)'` in the VM.
+- **Stop** VM 113 and **start** it again, from the Proxmox UI or with `qm stop` and `qm start`. Use Stop, not Shutdown: a guest shutdown can
+  hang on the stuck card. A reboot inside the guest or a service restart does not clear it. A fresh VM start resets both cards through their
+  PCIe ports, the same reset the `cycle` step tests.
+- Check: send a few requests through the gateway. Generation should return to about 20 tokens/s; the first one after loading is slower
+  (9 tokens/s seen, 2026-12-20).
+
+## Try image generation on the CPU
+
+`guest-image-bench.sh` builds `stable-diffusion.cpp` for the CPU and times SD-Turbo and SDXL-Turbo at 512x512 with 1 and 4 steps. It leaves the
+GPUs alone, because Vulkan gave wrong images on these cards and a long GPU run has hung one. `llama-server` stays up; image work runs at low
+priority beside it, so LLM answers may slow down a little. Run it from your own computer:
+
+```sh
+bash scripts/mac-pro-llm/mac-image-bench.sh USER@VM setup   # build and download about 12 GB, once
+bash scripts/mac-pro-llm/mac-image-bench.sh USER@VM run     # images and times to ~/Downloads/image-bench
+```
+
+The models are checked against their SHA-256 sums from Hugging Face. Measured on `vm08`, 2026-12-21, 8 threads, 512x512, beside a running
+`llama-server`:
+
+| Model | 1 step | 4 steps | Per step | Decoding the image |
+|---|---|---|---|---|
+| SD-Turbo | 36 s | 61 s | 8.5 s | 25 s |
+| SDXL-Turbo | 42 s | 82 s | 13.5 s | 25 s |
+
+All four images were correct. The full-size image decoder (VAE) costs 25 s every time, so `run` also makes each image with a tiny
+decoder (`--taesd`: `taesd` for SD-Turbo, `taesdxl` for SDXL-Turbo), saved as `<model>-<steps>-tiny.png`. Measured 2026-12-21, generation
+time from each log:
+
+| Model | 1 step, tiny | 4 steps, tiny | Decoding |
+|---|---|---|---|
+| SD-Turbo | 13 s | 38 s | 2 s |
+| SDXL-Turbo | 19 s | 59 s | 2 s |
+
+The tiny decoder cut decoding from 25 s to 2 s and worked for SDXL-Turbo too, although `stable-diffusion.cpp`'s docs list it only for SD 1.x.
+The pictures match the full-decoder ones closely, with slightly coarser fur and snow texture. Use the tiny decoder by default and the full one
+when fine detail matters. The step time is now most of the cost: 8.5 s a step for SD-Turbo, 13.5 s for SDXL-Turbo.
+
 ## Sharing the host with other VMs
 
 Checked on `vm08`, 2026-12-19: 126 GB RAM with about 58 GB free, 8 cores / 16 threads, and a 138 GB thin pool. The GPU VM's disk may grow to
@@ -91,7 +151,8 @@ A Talos worker there also needs VLAN 25 on the host's switch port, CPU type `hos
 ## Testing the scripts
 
 `bash scripts/mac-pro-llm/host-scripts.test.sh` runs the host scripts against a simulated Proxmox host in Docker. It touches no real machine.
-Run it after any change to them.
+`guest-context-bench.test.sh` does the same for the context benchmark, with a fake model server.
+Run the matching one after any change to a script.
 
 ## Undo
 

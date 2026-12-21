@@ -5,3 +5,5 @@ resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
   - ./probe-k8s-gateway.yaml
+  - ./probe-llm.yaml
+  - ./secret.sops.yaml

@@ -1,0 +1,41 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# Stops one runaway app from taking over a server that answers one request at a time.
+# Every number below is a guess (2026-12-19, no regular callers yet), and each of the
+# 3 envoy-internal replicas counts on its own, so the real ceiling is up to 3 times it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: llm
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: llm
+  # Keep the Gateway's own policy. Without this, the route would lose its
+  # `requestTimeout: 0s` and long answers could be cut off.
+  mergeType: StrategicMerge
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        # One bucket per app. The SecurityPolicy sets x-llm-client from the caller's
+        # key before this runs. Over the limit: 429 with a Retry-After header.
+        - clientSelectors:
+            - headers:
+                - name: x-llm-client
+                  type: Distinct
+          limit:
+            requests: 30
+            unit: Minute
+  # All apps together. llama-server queues what it cannot start, so this bounds the
+  # wait. Over the limit: an immediate 503.
+  circuitBreaker:
+    maxParallelRequests: 2
+  # The Gateway's policy sets no timeout at all, so a request to a GPU that hangs
+  # mid-answer would hold one of the 2 places above until the client gives up.
+  # 10m is several times a job under 8K tokens (about a minute); a longer answer,
+  # streamed or not, is cut off with a 504.
+  timeout:
+    http:
+      requestTimeout: 10m

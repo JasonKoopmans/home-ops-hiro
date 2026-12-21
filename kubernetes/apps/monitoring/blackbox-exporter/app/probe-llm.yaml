@@ -1,0 +1,35 @@
+---
+# The local LLM (docs/local-llm.md). Alerts: kube-prometheus-stack/app/prometheusrule-llm.yaml.
+# llm-health asks the server directly; llm-generate asks for one token through the gateway, so it
+# also covers DNS, the gateway, the keys and the GPUs. It uses one of the endpoint's 2 parallel
+# places for about a second every 2 minutes.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: llm-health
+spec:
+  jobName: llm-health
+  interval: 30s
+  module: http_llm_health
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static: ["http://llm.default.svc.cluster.local:8080/health"]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: llm-generate
+spec:
+  jobName: llm-generate
+  interval: 2m
+  scrapeTimeout: 90s
+  module: http_llm_generate
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static: ["https://llm.${SECRET_DOMAIN}/v1/chat/completions"]
