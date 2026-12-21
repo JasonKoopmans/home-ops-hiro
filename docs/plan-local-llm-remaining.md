@@ -27,7 +27,7 @@ A second Mac Pro is then one more host in `ai_servers`.
 ## Rules
 
 1. **The loop may do anything on `trashcan-ai` through the `ai_server` playbook**, from its branch, without waiting for a merge. It has no access to other hosts and must not seek it.
-2. **Change the cluster only through a PR.** The owner merges, in both repositories. Never push to `main` and never merge.
+2. **Change the cluster only through a PR.** The owner merges, in both repositories. The loop has no GitHub access: it commits locally, and *Publishing* turns finished branches into PRs.
 3. **Never print a key** or put one in a command line, a log, or the state file. This repository is public: write `${SECRET_DOMAIN}`, and no inventory.
 4. **Never run image work on the GPUs**, and never start a long GPU run. One hung a card on 2026-12-20.
 5. Do not delete the owner's files in the VM's home folder. List what is no longer needed (about 17 GB of models) for the owner.
@@ -60,9 +60,21 @@ Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does 
    docker run -d --name ai-loop -v ai-loop-ssh:/root/.ssh -v ai-loop-work:/work -v ai-loop-claude:/root/.claude -w /work jdxcode/mise:2026.10.3-debian sleep infinity
    ```
 
-3. **Inside it** (`docker exec -it ai-loop bash`): clone both repositories into `/work`, run `apt-get update && apt-get install -y sshpass libatomic1 git openssh-client`, then
-   `mise trust && mise install` and `task setup` in `home-ops-private`. Sign in to Claude Code. Sign in to `gh` with a fine-grained token limited to these two repositories, with
-   write access to contents and pull requests only.
+3. **Code, without GitHub access.** A token that can push a branch can also merge, and an owner's token can bypass the rules on `main`, which Flux applies. So the container gets none.
+   From a checkout of `home-ops-private` on the Mac:
+
+   ```bash
+   git fetch origin && git bundle create - origin/main | docker exec -i ai-loop sh -c 'cat > /work/private.bundle'
+   ```
+
+   Then inside (`docker exec -it ai-loop bash`): `apt-get update && apt-get install -y sshpass libatomic1 git openssh-client`, clone this public repository over HTTPS into
+   `/work/home-ops-hiro`, and run:
+
+   ```bash
+   git init -q -b main /work/home-ops-private && cd /work/home-ops-private && git fetch -q ../private.bundle refs/remotes/origin/main:refs/remotes/origin/main && git reset -q --hard origin/main
+   ```
+
+   In that folder run `mise trust && mise install` and `task setup`. Set a Git name and email in both clones. Sign in to Claude Code, and not to `gh`.
 4. **Key for the VM**, still inside. `ssh:key:init` makes a new key here, because this container has its own `~/.ssh`:
 
    ```bash
@@ -90,7 +102,7 @@ task 1 corrects that plan.
 
 ## Task 1: the role, and the LLM service
 
-Branch `feat/ai-server` in `home-ops-private`. Read its `AGENTS.md` first.
+Branch `feat/ai-server` in `home-ops-private`, local until PR C. Read its `AGENTS.md` first.
 
 **Wiring**
 
@@ -176,7 +188,8 @@ Add to `prometheusrule-llm.yaml`, all warnings, with the same labels as the othe
 
 `LlmAuthMissing` is the important one. The gateway adds the VM's key to every call it lets through, so if the SecurityPolicy were ever missing, the endpoint would be open to the
 whole network and nothing else would notice. Feed it with a blackbox module `http_llm_no_key` (GET, IPv4, no key, `valid_status_codes: [401]`) and a Probe `llm-auth` every 60 s to
-`https://llm.${SECRET_DOMAIN}/v1/models`. Extend `LlmProbeMissing` to count the new probe.
+`https://llm.${SECRET_DOMAIN}/v1/models`. Extend `LlmProbeMissing` to
+`job=~"llm-(health|generate|auth)"` in both places, with `< 3`.
 
 Add `grafana-dashboard-llm.yaml`, modelled on `grafana-dashboard-hosts.yaml`: requests by status code and mean time (`envoy_cluster_upstream_rq`,
 `envoy_cluster_upstream_rq_time_sum` and `_count`, `envoy_cluster_name="httproute/default/llm/rule/0"`), tokens per second
@@ -381,6 +394,8 @@ Known limits, to write into `local-llm.md`:
 - Module `http_llm_images_no_key` (POST, body `{}`, no key, status 401) and Probe `llm-images-auth` every 60 s to the public path. If authentication ever fails open, the
   empty body draws nothing. Change `LlmAuthMissing` to cover `job=~"llm-auth|llm-images-auth"`.
 - Warning `LlmImagesDown`: `max(probe_success{job="llm-images-health"}) == 0 or absent(probe_success{job="llm-images-health"})`, for 10m. Test it with promtool.
+- **Extend `LlmProbeMissing` again**, to `job=~"llm-(health|generate|auth|images-health|images-auth)"` in both places, with `< 5`. Without it, a lost `llm-images-auth` probe goes unnoticed, and that probe
+  is the only thing that sees the image route fail open. Test with promtool that losing any one of the five fires it.
 - Add the image route to the dashboard.
 
 **Before the PR:** `kustomize build` on each changed directory, promtool, and `git grep` for the real domain. The Flux Local check on the PR is the gate. If `llm-images-health` fails after the merge while the
@@ -421,7 +436,7 @@ Then add an *Images* section to `local-llm.md` with an example call. **Undo:** r
 Then retire what the role replaces: remove `guest-server.sh` and `guest-build.sh` here, and point the runbook at the role. Keep the benchmark scripts and fix their paths. Keep the
 host scripts.
 
-**Done when** the bad update rolled back, the real one passed, and the runbook covers update, rollback, key change and rebuild from a fresh VM. Then open PR C with everything from tasks 1 to 6.
+**Done when** the bad update rolled back, the real one passed, and the runbook covers update, rollback, key change and rebuild from a fresh VM. Then publish PR C with everything from tasks 1 to 6.
 
 **Undo:** set the version back and run `task ai:update`.
 
@@ -437,7 +452,7 @@ host scripts.
   - *Concurrency and other models* says "Not tried on this hardware". Still true of `-np 2` and router mode; the 4B model at long context was measured.
   - The Hermes bullet says "Neither is measured". The 4B model was, up to 32K tokens; the 30B was not. Merge it with the bullet after it.
 
-Ask the owner to delete the snapshot and the loop container with its volumes, and to revoke its GitHub token and its key on the VM.
+Ask the owner to delete the snapshot and the loop container with its volumes, and to remove its key from the VM.
 
 ## Task 8: tune the limits
 
@@ -471,14 +486,13 @@ set -euo pipefail
 cd /work
 STATE=state.md; MAX=${MAX:-40}; USD=${USD:-5}; stalled=0
 PROMPT='Read /work/home-ops-hiro/docs/plan-local-llm-remaining.md and /work/state.md. Do the next unfinished step that is not blocked: one step, small enough to finish and
-verify now. Obey the Rules section. Run the checks for it, and commit to the task branch. If a PR is open, first deal with failed checks. Then rewrite /work/state.md with the evidence. Set STATUS to WAITING only if every
+verify now. Obey the Rules section. Run the checks for it, and commit to the task branch. If a PR is open, first deal with failed checks (read them from the public GitHub API). Then rewrite /work/state.md with the evidence. Set STATUS to WAITING only if every
 remaining step needs the owner, and to DONE only if every "Done when" of tasks 1 to 7 is proven.'
 for ((i = 1; i <= MAX; i++)); do
   before=$(cksum < "$STATE")
   echo "== round $i $(date +%H:%M)"
   claude -p "$PROMPT" --model claude-sonnet-5-5 --effort medium --max-budget-usd "$USD" --permission-mode dontAsk \
     --allowedTools "Read Edit Write Grep Glob Bash" \
-    --disallowedTools "Bash(gh pr merge *)" "Bash(git push origin main*)" "Bash(git push --force*)" \
     < /dev/null >> loop.log 2>&1 || echo "round $i ended with an error"
   status=$(sed -n 's/^STATUS: //p' "$STATE" | head -1)
   if [ "$status" = DONE ] || [ "$status" = WAITING ]; then echo "$status"; grep '^Owner:' "$STATE" || true; exit 0; fi
@@ -489,8 +503,45 @@ echo "STOPPED after $MAX rounds"; exit 1
 ```
 
 - Start it with `docker exec -it ai-loop bash /work/loop.sh`. After `WAITING`, do what the `Owner:` line says, set `STATUS: RUNNING`, and start it again.
-- The blocked commands catch mistakes, not intent. The real limits are what the container holds: a key for one VM, a token for two repositories, no cluster access.
+- The limits are what the container holds: a key for one VM, no GitHub token, no cluster access. A list of blocked commands would only catch mistakes.
 - `USD` caps one round and `MAX` the number of rounds, so the defaults allow at most 200 dollars. Watch the first three rounds before leaving it alone.
+
+### Publishing
+
+When a PR is ready, the loop creates a branch `ai/pr-<name>` in that repository. The last commit's message becomes the PR's title and text. This script runs **on the Mac**, with the owner's own sign-in, in clones of its
+own. It pushes only those branches, opens the PR, and never merges. It refuses a branch that changes `.github/`, because workflows run with the repository's rights. Save it as `~/ai-publish.sh` and leave
+`bash ~/ai-publish.sh` running beside the loop:
+
+```bash
+#!/bin/bash
+# Publish the loop's ai/pr-* branches as pull requests, every 2 minutes. Never merges.
+set -euo pipefail
+OWNER=JasonKoopmans; DIR=${DIR:-$HOME/ai-publish}; mkdir -p "$DIR"
+publish() {
+  local repo=$1 dir=$DIR/$1 ref name state
+  [ -d "$dir" ] || gh repo clone "$OWNER/$repo" "$dir" -- -q
+  git -C "$dir" fetch -q origin
+  # Fails when there is nothing to publish.
+  docker exec ai-loop git -C "/work/$repo" bundle create -q - --branches='ai/pr-*' --not origin/main > "$dir.bundle" 2>/dev/null || return 0
+  git -C "$dir" fetch -q "$dir.bundle" '+refs/heads/ai/pr-*:refs/loop/ai/pr-*'
+  for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/loop/ai/); do
+    name=${ref#refs/loop/}
+    if [ -n "$(git -C "$dir" diff --name-only "origin/main...$ref" -- .github)" ]; then echo "REFUSED $repo $name: it changes .github/"; continue; fi
+    state=$(gh pr list -R "$OWNER/$repo" --head "$name" --state all --json state --jq '.[0].state // "NONE"')
+    case $state in MERGED|CLOSED) continue ;; esac
+    git -C "$dir" push -q origin "$ref:refs/heads/$name"
+    if [ "$state" = NONE ]; then
+      gh pr create -R "$OWNER/$repo" --base main --head "$name" \
+        --title "$(git -C "$dir" log -1 --format=%s "$ref")" --body "$(git -C "$dir" log -1 --format=%b "$ref")"
+    fi
+  done
+}
+while true; do
+  for repo in home-ops-hiro home-ops-private; do publish "$repo" || echo "$repo: failed, trying again"; done
+  [ -z "${ONCE:-}" ] || exit 0
+  sleep 120
+done
+```
 
 ## Not part of this work
 
