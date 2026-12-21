@@ -3,7 +3,7 @@
 # Usage: mac-image-bench.sh USER@VM setup|run|results
 # setup: build and download, about 12 GB (asks for the VM's sudo password)
 # run: generate the test images; the LLM endpoint stays up
-# results: copy the images and times to ~/Downloads/image-bench
+# results: show the end of the last setup and run, and copy the images and times to ~/Downloads/image-bench
 # NODE picks the .env file beside this script (default vm08). The work runs in tmux on the VM, so it
 # continues if this connection drops: run the same command again to rejoin it.
 set -euo pipefail
@@ -27,7 +27,8 @@ if [ "$mode" != results ]; then
     scp -q "$here/guest-image-bench.sh" "$here/$NODE.env" "$target:$DIR/"
   fi
   echo "To leave it running, press Ctrl-B then D."
-  ssh -t "$target" "tmux new-session -A -s image-bench \"NODE=$NODE bash \$HOME/$DIR/guest-image-bench.sh $mode; read -rp 'Press Enter to close. '\"" || true
+  # The output is also kept in ~/image-bench/<mode>.log on the VM: `results` shows its end.
+  ssh -t "$target" "tmux new-session -A -s image-bench \"set -o pipefail; NODE=$NODE bash \$HOME/$DIR/guest-image-bench.sh $mode 2>&1 | tee \$HOME/$DIR/$mode.log; read -rp 'Press Enter to close. '\"" || true
   if ssh "$target" "tmux has-session -t image-bench 2>/dev/null"; then
     echo "Still running on the VM. Run the same command again to rejoin it."
     exit
@@ -35,6 +36,9 @@ if [ "$mode" != results ]; then
   [ "$mode" = run ] || exit 0
 fi
 
+for m in setup run; do
+  ssh "$target" "[ -f $DIR/$m.log ] && { echo '== end of the last $m'; tail -n 8 $DIR/$m.log; }" || true
+done
 out=$HOME/Downloads/image-bench
 mkdir -p "$out"
 scp -q "$target:$DIR/results/*" "$out/" || die "no results on the VM yet"
