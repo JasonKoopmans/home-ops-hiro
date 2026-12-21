@@ -38,6 +38,18 @@ resources:
   - ./prometheusrule-alloy.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml
+  # httproute-alertmanager.yaml and securitypolicy-alertmanager.yaml are
+  # deliberately NOT listed here yet: the SecurityPolicy's credential Secret
+  # (alertmanager-client-keys-secret.sops.yaml) does not exist in this repo
+  # at all — listing the route without its SecurityPolicy would expose
+  # Alertmanager's unauthenticated write API to the LAN, and a placeholder
+  # Secret would be a guessable-key "protection" if it ever got applied
+  # before real ciphertext replaced it. Create that file (template in PR
+  # #1338's description) with a real key, sops -e it, then uncomment all
+  # three lines together so the route only ever goes live already protected:
+  # - ./httproute-alertmanager.yaml
+  # - ./securitypolicy-alertmanager.yaml
+  # - ./alertmanager-client-keys-secret.sops.yaml
   - ./grafana-secret.sops.yaml
   - ./thanos-objstore-config.sops.yaml
   - ./alertmanagerconfig.yaml
