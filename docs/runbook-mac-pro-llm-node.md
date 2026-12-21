@@ -128,8 +128,10 @@ The models are checked against their SHA-256 sums from Hugging Face. Measured on
 | SD-Turbo | 36 s | 61 s | 8.5 s | 25 s |
 | SDXL-Turbo | 42 s | 82 s | 13.5 s | 25 s |
 
-All four images were correct. The full-size image decoder (VAE) costs 25 s every time, so a tiny decoder (`--taesd`, which
-`stable-diffusion.cpp` supports) is the next thing to try. Untested here: it is expected to cut that to a few seconds, at some cost in detail.
+All four images were correct. The full-size image decoder (VAE) costs 25 s every time, so `run` now also makes each image with a tiny
+decoder (`--taesd`: `taesd` for SD-Turbo, `taesdxl` for SDXL-Turbo), saved as `<model>-<steps>-tiny.png`. Expected to cut the 25 s to a few
+seconds at some cost in detail; not yet measured. `stable-diffusion.cpp`'s docs list `taesd` only for SD 1.x models, so the SDXL pair may fail.
+Run `setup` again first: it fetches the two decoders (about 20 MB) and skips everything already there.
 
 ## Sharing the host with other VMs
 

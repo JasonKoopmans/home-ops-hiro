@@ -42,6 +42,6 @@ done
 out=$HOME/Downloads/image-bench
 mkdir -p "$out"
 scp -q "$target:$DIR/results/*" "$out/" || die "no results on the VM yet"
-echo "== times (UTC time, model, steps, seconds, threads, build)"
+echo "== times (UTC time, model, steps, decoder, seconds, threads, build; older lines have no decoder: full)"
 cat "$out/times.csv"
 echo "Images copied to $out"
