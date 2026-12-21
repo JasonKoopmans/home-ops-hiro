@@ -134,7 +134,15 @@ less, mark the task blocked and list for the owner what in the home folder could
 `gateway` key gives an answer at **18 tokens/s or more** (20 was measured); `/metrics` gives 401 without a key and `llamacpp:` lines with the `metrics` key; no new `amdgpu`
 error in the kernel log.
 
-If the lockdown stops the GPUs from working, remove one setting at a time, starting with `DevicePolicy`, and record which one it was. `User=llama` and `ProtectHome=yes` are not optional.
+**If the GPUs do not work, first find out whether it is the card or the lockdown.** A stuck card makes `llama-server` start without ever listening, which looks like a lockdown fault. A reboot inside the VM does not clear
+it, and whether healthy cards always survive such a reboot has not been tested. So test without the lockdown, in the background, because a stuck card can hang the command for good:
+
+```bash
+systemctl stop llama-server; systemd-run --collect --unit=gpu-test --setenv=LD_LIBRARY_PATH=/opt/ai/llama.cpp/current /opt/ai/llama.cpp/current/llama-server --list-devices; sleep 60; journalctl -u gpu-test --no-pager; journalctl -k -b --no-pager | grep -iE "amdgpu.*(timeout|reset|error|failed)"
+```
+
+- **Fewer than two GPUs listed, or no answer:** it is the card. Do not touch the role. Write `Owner: stop VM 113 in Proxmox, then start it (Stop and Start, not Reboot)`, set `STATUS: WAITING`, and run `ai:check` again afterwards.
+- **Both listed:** it is the lockdown. Remove one setting at a time, starting with `DevicePolicy`, and record which one it was. `User=llama` and `ProtectHome=yes` are not optional.
 
 **Done when** `ai:apply` then `ai:check` pass, a second `ai:apply` reports no changes, both pass again after a reboot, and `task lint` is clean. Write
 `docs/runbooks/ai-server.md` in the private repository: onboarding from a fresh Ubuntu VM, apply, check, undo.
@@ -149,7 +157,7 @@ If the lockdown stops the GPUs from working, remove one setting at a time, start
   translation, those connections arrive from 192.168.1.1 or from a 100.x address; both are allowed.
 - **Do not lock anyone out.** Add the rules, start `systemd-run --on-active=5min --unit=ufw-rollback ufw disable`, enable the firewall, drop the SSH connection, connect again, and only then
   stop the timer. If the reconnect fails, the firewall switches itself off after 5 minutes.
-- `unattended-upgrades` for security updates, no automatic reboot. Install the current backlog and reboot once.
+- `unattended-upgrades` for security updates, no automatic reboot. Install the current backlog and reboot once. If the GPUs are missing afterwards, follow task 1.
 
 **Done when** `ai:check` also proves the rules, the `llm-generate` probe is green, and 8080 does not answer from the loop container (it sits on the home network). The owner tests SSH over Tailscale
 once, from a phone hotspot.
@@ -169,8 +177,9 @@ level (read in their source). Never run them with `-v`, `--verbose` or `--log-pr
 
 **3a. The `alloy` role**, on the same branch. New options, off by default, so the rendered config of every other host stays identical (render before and after, and diff):
 
-- Extra collectors for `prometheus.exporter.unix`: `drm` (GPU memory and load) and `systemd`, with `unit_include` limited to `llama-server`, `sd-server`, `nginx`, `alloy`, `ufw` and
-  `unattended-upgrades`. GPU temperature comes from `hwmon`, which is on already. If these old cards do not report load, leave it out of the dashboard.
+- Extra collectors for `prometheus.exporter.unix`: `drm` (GPU memory and load) and `systemd`, with
+  `unit_include = "(llama-server|sd-server|nginx|alloy|ufw|apt-daily-upgrade)\\.service"`. The pattern must match the whole unit name: without `.service` it matches nothing, reports no error, and
+  `AiVmServiceFailed` can never fire. `apt-daily-upgrade` is the unit that installs the security updates. GPU temperature comes from `hwmon`, which is on already. If these old cards do not report load, leave it out of the dashboard.
 - A scrape of `http://127.0.0.1:8080/metrics` every 60 s, job `llama-server`, through the same relabel step so it gets `host`. The `metrics` key arrives by a systemd drop-in with
   `LoadCredential`, read through `credentials_file`. Never put it in the template.
 - The `alloy` user must be in `adm` and `systemd-journal`. Without that, it starts without an error and ships no journal lines.
@@ -202,7 +211,7 @@ temperature, CPU, memory, disk. No temperature alert yet: two weeks of data firs
 
 Open PR A only when 3a already sends data, or `AiVmMetricsMissing` fires at once.
 
-**Done when** these return data through the Prometheus and Loki addresses on the home network: `node_uname_info{host=~"trashcan-ai|vm08"}`, `llamacpp:tokens_predicted_total`,
+**Done when** these return data through the Prometheus and Loki addresses on the home network: `node_uname_info{host=~"trashcan-ai|vm08"}`, `node_systemd_unit_state{host="trashcan-ai", name="llama-server.service", state="active"}` (value 1), `llamacpp:tokens_predicted_total`,
 `node_hwmon_temp_celsius{host="trashcan-ai"}`, `{host="trashcan-ai", unit="llama-server.service"}` and `{host="trashcan-ai"} |= "amdgpu"` (kernel lines have no `unit`). Then send one chat call with an
 unusual word in the prompt and check that Loki does not contain it. Document the queries in `local-llm.md` (*Monitoring*), and in the runbook: after a hang, read the kernel log in Loki first.
 
@@ -262,7 +271,7 @@ server {
 **`ai:check` must also prove**, through port 8082 on the VM: no key gives 401, and so does the LLM's key; its own key and `{"prompt":"a red fox in snow","size":"512x512"}` give a valid
 PNG (print the seconds); `/sdcpp/v1/dgl/scripts` and `/v1/models` give 404 even with the key; `sd-server` has no TCP port; the journal does not contain the prompt; the LLM still answers.
 
-**Done when** apply and check pass, a second apply reports no changes, and both survive a reboot. **Undo:** set `ai_images_enabled: false` and apply, which stops the service and nginx.
+**Done when** apply and check pass, a second apply reports no changes, and both survive a reboot (GPUs missing afterwards: task 1 says what to do). **Undo:** set `ai_images_enabled: false` and apply, which stops the service and nginx.
 
 ## Task 5: the image route (PR B, this repository)
 
@@ -498,7 +507,7 @@ Owner: (what the owner must do, exact command or PR link)
 Notes: (facts the next round needs)
 ```
 
-`STATUS` is `RUNNING`, `WAITING` (nothing left that does not need the owner) or `DONE` (tasks 1 to 7).
+`STATUS` is `RUNNING`, `WAITING` (nothing left that does not need the owner, or a stuck GPU) or `DONE` (tasks 1 to 7).
 
 Save as `/work/loop.sh`:
 
@@ -511,7 +520,7 @@ STATE=state.md; MAX=${MAX:-40}; USD=${USD:-5}; stalled=0
 [ -s "$STATE" ] || printf 'STATUS: RUNNING\nNow: task 1, wiring\nDone:\nBlocked:\nOwner:\nNotes:\n' > "$STATE"
 PROMPT='Read /work/home-ops-hiro/docs/plan-local-llm-remaining.md and /work/state.md. Do the next unfinished step that is not blocked: one step, small enough to finish and
 verify now. Obey the Rules section. Run the checks for it, and commit to the task branch. If a PR is open, first deal with failed checks (read them from the public GitHub API). Then rewrite /work/state.md with the evidence. Set STATUS to WAITING only if every
-remaining step needs the owner, and to DONE only if every "Done when" of tasks 1 to 7 is proven.'
+remaining step needs the owner or the plan says so, and to DONE only if every "Done when" of tasks 1 to 7 is proven.'
 for ((i = 1; i <= MAX; i++)); do
   before=$(cksum < "$STATE")
   echo "== round $i $(date +%H:%M)"
