@@ -42,7 +42,7 @@ A second Mac Pro is then one more host in `ai_servers`.
 | 0. Preparation | both | | does it, once |
 | 1. Role: the LLM service | private | 0 | |
 | 2. Role: firewall and system updates | private | 1 | |
-| 3. Metrics, logs, alerts | private, then this one | 1 | one command for `vm08`, merges PR A |
+| 3. Metrics, logs, alerts | private, then this one | 1 | merges PR A |
 | 4. Role: the image server | private | 1 | |
 | 5. Image route | this one | PR A merged, 4 | merges PR B |
 | 6. Repeatable updates | private | 4 | merges PR C (all the role work) |
@@ -54,13 +54,29 @@ A second Mac Pro is then one more host in `ai_servers`.
 Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does not run there: it gets its own container, with a key for the AI VM and nothing else.
 
 1. **Safety copy.** Take a Proxmox snapshot of VM 113 named `before-ai-role`, without RAM. `local-lvm` on `vm08` had 117 GB free. Delete it after task 6: a thin pool that fills up stops the VM.
-2. **Loop container**, on the Mac. The two volumes keep its key and its work:
+2. **Metrics and logs from `vm08`**, in the normal devcontainer. The existing Proxmox playbook does this, so it does not wait for the loop. Add `vm08` to `proxmox_servers` in the inventory, like `vm07`, and get that onto
+   `main` of `home-ops-private` before step 4 copies it. Its cluster shares one `authorized_keys`, so the first command should already pass:
+
+   ```bash
+   task ssh:key:check HOST=<vm08's address>
+   ```
+
+   ```bash
+   task proxmox:dry-run LIMIT=vm08
+   ```
+
+   ```bash
+   task proxmox:apply LIMIT=vm08
+   ```
+
+   This also makes `vm08` a target of the update playbooks, which is wanted. **Never run `proxmox:tune:apply` on it:** its boot settings hand the GPUs to the VM.
+3. **Loop container**, on the Mac. The three volumes keep its key and its work:
 
    ```bash
    docker run -d --name ai-loop -v ai-loop-ssh:/root/.ssh -v ai-loop-work:/work -v ai-loop-claude:/root/.claude -w /work jdxcode/mise:2026.10.3-debian sleep infinity
    ```
 
-3. **Code, without GitHub access.** A token that can push a branch can also merge, and an owner's token can bypass the rules on `main`, which Flux applies. So the container gets none.
+4. **Code, without GitHub access.** A token that can push a branch can also merge, and an owner's token can bypass the rules on `main`, which Flux applies. So the container gets none.
    From a checkout of `home-ops-private` on the Mac:
 
    ```bash
@@ -75,7 +91,7 @@ Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does 
    ```
 
    In that folder run `mise trust && mise install` and `task setup`. Set a Git name and email in both clones. Sign in to Claude Code, and not to `gh`.
-4. **Key for the VM**, still inside. Make it first, with its own label, so that it can be told apart from the devcontainer's key later. The task then uses the key it finds:
+5. **Key for the VM**, still inside. Make it first, with its own label, so that it can be told apart from the devcontainer's key later. The task then uses the key it finds:
 
    ```bash
    ssh-keygen -q -t ed25519 -a 64 -f ~/.ssh/ansible_homeops -C ai-loop -N ""
@@ -95,10 +111,9 @@ Ansible runs in the devcontainer of `home-ops-private`, as today. The loop does 
    task ssh:key:check HOST=192.168.1.33
    ```
 
-5. **Test key:** put the `laptop` client key in `/root/.ssh/llm-laptop-key`, mode 600. Do **not** copy either repository's `age.key` or a kubeconfig into this container. Nothing here needs them.
-6. **`vm08`, in the normal devcontainer.** Its cluster shares one `authorized_keys`, so `task ssh:key:check HOST=<vm08's address>` should already pass.
+6. **Test key:** put the `laptop` client key in `/root/.ssh/llm-laptop-key`, mode 600. Do **not** copy either repository's `age.key` or a kubeconfig into this container. Nothing here needs them.
 
-Steps 2 to 5 extend what the private repository's onboarding already covers (`docs/runbooks/proxmox-node-onboarding.md`: inventory, key, ping, Alloy). That runbook is for Proxmox
+Steps 3 to 6 extend what the private repository's onboarding already covers (`docs/runbooks/proxmox-node-onboarding.md`: inventory, key, ping, Alloy). That runbook is for Proxmox
 hosts. Task 1 adds a short one for AI servers.
 
 **Conflict to settle:** the approved plan for automated updates gives its runner `runner01` VMID 113, "the next free one". This VM took 113. The runner needs another number, and
@@ -125,7 +140,7 @@ Branch `feat/ai-server` in `home-ops-private`, local until PR C. Read its `AGENT
 | User | system user `llama`, no login, `SupplementaryGroups=render video` |
 | Command | as in `scripts/mac-pro-llm/guest-server.sh` (both GPUs named, context, slots, alias, `--no-ui`), plus `--metrics` |
 | Lockdown | `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `DevicePolicy=closed`, `DeviceAllow=char-drm rw`, `CacheDirectory=llama-server` with `XDG_CACHE_HOME=/var/cache/llama-server` |
-| Keys | one file per caller in `/etc/llama-server/keys/`: `gateway` (take over the existing `/etc/llama-server/api-key`) and `metrics` (new, for Alloy). The role joins them into the file the server reads, one key per line. `root:root` 600, passed with `LoadCredential`. Generated on the VM if missing, `no_log: true` |
+| Keys | one file per caller in `/etc/llama-server/keys/`: `gateway` (take over the existing `/etc/llama-server/api-key`) and `metrics` (new, for Alloy). Each file ends with a newline, or two keys run together when the role joins them into the file the server reads, one key per line. `root:root` 600, passed with `LoadCredential`. Generated on the VM if missing, `no_log: true` |
 
 Versions, models, checksums, ports and limits are role variables, so another machine differs only in its host vars. Require 20 GB free before a build or download. If there is
 less, mark the task blocked and list for the owner what in the home folder could go.
@@ -184,8 +199,7 @@ level (read in their source). Never run them with `-v`, `--verbose` or `--log-pr
   `LoadCredential`, read through `credentials_file`. Never put it in the template.
 - The `alloy` user must be in `adm` and `systemd-journal`. Without that, it starts without an error and ships no journal lines.
 
-**Owner, one command** in the normal devcontainer, after adding `vm08` to `proxmox_servers` (the loop prepares the inventory line in its branch): `task proxmox:dry-run LIMIT=vm08`, then `task proxmox:apply LIMIT=vm08`.
-This also makes `vm08` a target of the update playbooks, which is wanted. **Never run `proxmox:tune:apply` on it:** its boot settings hand the GPUs to the VM.
+`vm08` already sends its data since task 0. If it does not, write that under `Owner:` and carry on: only its part of the check below waits.
 
 **3b. PR A, this repository.** Read `kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md` first. Install `promtool` and `kubeconform` with mise and test every rule. Existing host alerts select
 `job="node-exporter"`, so they do **not** cover hosts that push. Those hosts have no `up == 0` either: their series just stop, so use `absent`.
@@ -586,7 +600,8 @@ Setup on the Mac: `yq` is needed besides Docker and `gh`. Create `~/ai-publish/f
 # Publish the loop's ai/pr-* branches as pull requests, every 2 minutes. Never merges.
 set -euo pipefail
 OWNER=JasonKoopmans; DIR=${DIR:-$HOME/ai-publish}; mkdir -p "$DIR"
-VM_KEYS='cat /etc/llama-server/api-key /etc/llama-server/keys/* /etc/sd-server/keys/* 2>/dev/null; true'
+# The echo keeps two keys apart when a file does not end with a newline.
+VM_KEYS='for f in /etc/llama-server/api-key /etc/llama-server/keys/* /etc/sd-server/keys/*; do cat "$f"; echo; done 2>/dev/null; true'
 # Print why a branch must not be pushed, or nothing. Reads every commit, because a secret removed later stays in the history.
 leaks() {
   local repo=$1 dir=$2 ref=$3 range="origin/main..$3" vm test_key words c f n
