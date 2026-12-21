@@ -16,7 +16,7 @@ Decide whether a version bump is safe to merge, then watch it land. First used o
 
 ## 1. Find out what really changes
 
-1. Read the PR diff, the Flux Local comments, and the comment on the matching `.renovaterc.json5` rule: it says why the update is held.
+1. Read the PR diff, the Flux Local comments (they diff the *rendered* output, so they show far more than Files Changed: [how to read them](../.github/workflows/AGENTS.md#reading-the-flux-local-diff-comments)), and the comment on the matching `.renovaterc.json5` rule: it says why the update is held.
 2. Read the release notes for **every** version between the old and new one, not only the last.
 3. Compare the upstream tags. Release notes leave things out:
 
