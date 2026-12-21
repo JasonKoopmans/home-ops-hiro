@@ -107,7 +107,12 @@ Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses 
   second app was unaffected, and a caller that faked `x-llm-client` was still counted as itself.
 - **The per-app bucket depends on filter order.** Envoy Gateway v1.10.1 puts `api_key_auth` (order 7) before `local_ratelimit` (302)
   in `newOrderedHTTPFilter`, [internal/xds/translator/httpfilters.go](https://github.com/envoyproxy/gateway/blob/v1.10.1/internal/xds/translator/httpfilters.go),
-  so the header is set and sanitized before the limit reads it. Re-check after an Envoy Gateway upgrade. Not yet tested on the live route.
+  so the header is set and sanitized before the limit reads it. Re-check after an Envoy Gateway upgrade.
+- **Tested on the live route, 2026-12-21**, with the `laptop` key:
+  - 120 `/v1/models` calls in a row: 92 got 200 and 28 got 429 with `retry-after: 1`. That fits 30 a minute on each of 3 replicas.
+  - With that quota used up, 5 more calls with a faked `x-llm-client: n8n` all got 429. A wrong key got 401.
+  - 6 generations at once: 5 got 200 and 1 got 503 straight away. The 5 finished one after another, from 3.6 s to 15.7 s.
+  - The 10-minute timeout has not been tested live.
 
 ## Monitoring
 
@@ -125,6 +130,9 @@ name is written in the probe module, so change it there when `ALIAS` changes. Si
 Tested 2026-12-20: promtool unit tests (including one slow job that blocks the probe for 8 minutes without an alert), and blackbox v0.29.1
 against a fake server for healthy, loading, hung, wrong-key and gone.
 
+Checked live 2026-12-21: both probes succeed (`llm-generate` took 0.76 s), and all three rules are loaded with no evaluation errors. No alert
+has been made to fire on the live cluster.
+
 ## Keys
 
 `sops edit kubernetes/apps/default/llm/app/secret.sops.yaml`. In `llm-client-keys`, each entry is `<app name>: <key>`. Add an entry
@@ -138,6 +146,10 @@ Store client keys bare, without `Bearer `. Envoy strips that prefix from the cal
 ## Traps
 
 - **A 401 from Envoy reads `Client authentication failed.`** Any other 401 comes from llama-server and means `llm-backend-key` is wrong.
+- **A router host override for `llm` sends LAN callers past the gateway.** OPNsense had one pointing at the VM, 192.168.1.33, where port 443
+  is closed, so HTTPS calls from the LAN failed while pods worked (fixed 2026-12-21). Check with `dig @192.168.1.1 llm.<domain>`: it
+  must return the `envoy-internal` address, 192.168.25.101. A TTL that never counts down means an override. Press Apply after editing one.
+- **The gateway does not serve `/health`.** It returns 404 there; test with `/v1/models` and a client key.
 - **The VM address is fixed in Git.** It needs a DHCP reservation on the router.
 - **Do not run other GPU work while the service is up.** It holds most of the VRAM, and overcommitting VRAM has crashed this machine.
   Stop `llama-server` before running `llama-bench`.
