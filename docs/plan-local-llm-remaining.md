@@ -327,8 +327,8 @@ cat "$tmp" > "$out"; echo "sealed $name into $out"
 ```
 
 **Never seal into `secret.sops.yaml`.** It holds two Secrets: `llm-backend-key`, and the keys of every app that calls the endpoint. Writing one Secret over it would lose the app keys, and the loop cannot decrypt the
-file to put them back. So give the LLM's key a file of its own in this PR: run `task ai:seal SERVICE=llm`, list `gateway-key.sops.yaml` in `kustomization.yaml`, and point the `llm-backend-key` filter's `credentialRef` in
-`httproute.yaml` at `llm-gateway-key`. It is the same key, so nothing else changes. Leave `secret.sops.yaml` alone; the owner removes the unused Secret in task 7. Seal the image key with `task ai:seal SERVICE=images`.
+file to put them back. So give the LLM's key a file of its own in this PR: run `task ai:seal SERVICE=llm`, list `gateway-key.sops.yaml` in `kustomization.yaml`, and in
+`httproute.yaml` set `spec.credentialInjection.credential.valueRef.name` of the `llm-backend-key` filter to `llm-gateway-key`. It is the same key, so nothing else changes. Leave `secret.sops.yaml` alone; the owner removes the unused Secret in task 7. Seal the image key with `task ai:seal SERVICE=images`.
 Update the lines about `llm-backend-key` in `local-llm.md` and the runbook.
 
 Add `kubernetes/apps/default/llm/app/images.yaml` and list it and `images-secret.sops.yaml` in `kustomization.yaml`:
