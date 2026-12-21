@@ -1,0 +1,21 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Alertmanager's write API (silences, alert ingestion) has no auth of its own.
+# Same apiKeyAuth pattern as default/llm: one key per caller in
+# alertmanager-client-keys, callers send "Authorization: Bearer <key>".
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: alertmanager
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: alertmanager
+  apiKeyAuth:
+    credentialRefs:
+      - name: alertmanager-client-keys
+    extractFrom:
+      - headers: ["Authorization"]
+    forwardClientIDHeader: x-alertmanager-client
+    sanitize: true
