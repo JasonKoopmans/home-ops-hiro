@@ -17,7 +17,7 @@
    **Confirmed live (checked 2026-12-21, reused for `monitoring/alertmanager`'s SecurityPolicy):** apiKeyAuth's `extractFrom.headers: ["Authorization"]`
    does strip the `Bearer ` prefix before comparing — the stored credential is the bare key, not `Bearer <key>`. Envoy Gateway's own docs don't say
    this explicitly, so don't re-derive it from first principles; point at this app's working example instead.
-2. The `HTTPRouteFilter` adds the backend's own key (`llm-backend-key`). No app ever holds that key.
+2. The `HTTPRouteFilter` adds the backend's own key (`llm-gateway-key`). No app ever holds that key.
 3. A Service with a hand-written `EndpointSlice` points at the VM. Envoy Gateway cannot resolve `ExternalName` backends.
 
 Only `/v1` is routed. To move the model to another machine, change the address in `service.yaml`; no client changes.
@@ -177,11 +177,31 @@ to admit an app and delete it to revoke one. Envoy forwards the app name to the 
 Store client keys bare, without `Bearer `. Envoy strips that prefix from the caller's header before comparing (tested on Envoy 1.40.2,
 2026-12-19), so a stored prefix would never match.
 
-`llm-backend-key` must match `/etc/llama-server/api-key` on the VM, with `Bearer ` in front.
+`llm-gateway-key` (file `gateway-key.sops.yaml`, written by `task ai:seal SERVICE=llm` in the private repository) must match `/etc/llama-server/keys/gateway` on the VM, with `Bearer ` in front.
+
+## Images
+
+`sd-server` (stable-diffusion.cpp) runs on the same VM, **on the CPU only** (SDXL-Turbo, 1 step, tiny decoder). The VM keeps it off the network: it listens on a socket file and
+nginx on port 8082 passes it one path. The cluster routes exactly that path, with the same address and keys as the LLM, and its own backend key (`llm-images-backend-key`,
+file `images-secret.sops.yaml`, written by `task ai:seal SERVICE=images`).
+
+```bash
+curl -s https://llm.${SECRET_DOMAIN}/v1/images/generations \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"prompt":"a red fox in snow","size":"512x512"}'
+```
+
+A 512x512 image takes about 19 s of 8 CPU cores (measured 2026-12-22: 18.3 s and 20.3 s). `sd-server` runs at `Nice=10`, so the LLM comes first.
+
+- **Never widen the route.** `sd-server` also serves an editor that loads files by path, downloads models and runs scripts.
+- **Keys go to trusted apps only.** A caller can ask for more steps or images (`n`, or `sd_cpp_extra_args` inside the prompt).
+- **A 504 does not stop the job.** Checked on the VM 2026-12-22: a client that gave up after 3 s left `sd-server` using CPU for about 15 s more, until the image was finished. Callers that time out should wait before they retry.
+- **No metrics from `sd-server`.** Request counts and times come from Envoy (dashboard *LLM*), logs from the journal. Probes: `llm-images-health` (GET `/health`), `llm-images-auth` (no key must give 401) and `llm-images-key` (empty body with a key must give 400 `prompt required`; it draws nothing).
+- Image work on the GPUs stays off (revisit register #34).
 
 ## Traps
 
-- **A 401 from Envoy reads `Client authentication failed.`** Any other 401 comes from llama-server and means `llm-backend-key` is wrong.
+- **A 401 from Envoy reads `Client authentication failed.`** Any other 401 comes from llama-server and means `llm-gateway-key` is wrong.
 - **A router host override for `llm` sends LAN callers past the gateway.** OPNsense had one pointing at the VM, 192.168.1.33, where port 443
   is closed, so HTTPS calls from the LAN failed while pods worked (fixed 2026-12-21). Check with `dig @192.168.1.1 llm.<domain>`: it
   must return the `envoy-internal` address, 192.168.25.101. A TTL that never counts down means an override. Press Apply after editing one.
@@ -191,5 +211,5 @@ Store client keys bare, without `Bearer `. Envoy strips that prefix from the cal
   Stop `llama-server` before running `llama-bench`.
 - **The hop from Envoy to the VM is plain HTTP.** Prompts, answers and the backend key cross the network unencrypted between the gateway
   and 192.168.1.33:8080 (checked 2026-12-19). Closing this needs TLS in `llama-server` and a `BackendTLSPolicy`. If the backend key
-  leaks, replace it on the VM and in `llm-backend-key`; revoking app keys does not help.
+  leaks, replace it on the VM and in `llm-gateway-key`; revoking app keys does not help.
 - **Nothing here is highly available.** When `vm08` or the VM is down, callers get a 503 or a timeout. Apps need their own fallback.

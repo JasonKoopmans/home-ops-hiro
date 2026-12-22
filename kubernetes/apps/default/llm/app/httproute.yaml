@@ -38,4 +38,4 @@ spec:
     overwrite: true
     credential:
       valueRef:
-        name: llm-backend-key
+        name: llm-gateway-key

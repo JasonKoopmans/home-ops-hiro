@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: llm-gateway-key
+stringData:
+  credential: ENC[AES256_GCM,data:ucMCOOq60qRhgo5LAKggaA+LreL35J9RFNDg7iNeJREkrGMF9OYA6I03c2MIxgs557sPzuMGx3tV6RHGn6ZZrWlkNXf/JuA=,iv:iHtleL4Q6rm7xiWgVcsHpOIM4u5Vbvc9gyVJIdsT26M=,tag:QyDpc70ARZdiGJfiZdAMew==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA3bHRpYjlrd0NQWVM1THNL
+        amd3RVVnZ0hKWi9TcjBZczNrOWNSeUk4WWhZCnZqTkI3WFg0RXRncjF2UEdsY3la
+        bDZHcWxseS9raERLK1Jsck1TSXBMZ0kKLS0tIHNRdDVmNWtkNlUxWGhqTEJDL0F0
+        K1BSMEMxRS8xcGpSRHQwbmxsQXQvZUEKkUcBjF0mI8CO5ilaKfs/aNbd9uqu+riL
+        vxMadkNG5r0f5MmE5RPaIz7FyKzNPvwWi2UFsFj+YIeJuFQI+WoKkQ==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age1gekuxnpd95l5j8gsvmpsn2mewnevd0c5y5v66p4trzcqhmpn0svqkmnyy7
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-22T14:23:09Z"
+  mac: ENC[AES256_GCM,data:k+NPRnzEm+GtKEUa01oFHZ+leuufAACOgCgr1vihpEc6m0OevlA3P1nb/vUS+qEndPOgYvZpOlnp6T9F0g23Cip3zAf160uruRM5VRIqtUdOMqzaqjK87H3NhAdhX4TOyOedwiP1eicG4cFie8Ga7WWE1Sb67wxdKhEs3VVGKgM=,iv:et25FYtdh093S/WnwKd51x8SgEJxngq4sNJTXnOShYg=,tag:TYrUq2FVP6X4wbxnF50G1w==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3
