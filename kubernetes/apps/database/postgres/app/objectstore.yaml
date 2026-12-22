@@ -12,12 +12,11 @@ spec:
   # Bounds the barman-cloud sidecar injected into the Postgres pod. Without
   # this it runs unbounded, and two of the four nodes only have 2 CPU total.
   #
-  # INFORMED GUESS — not measured. The sidecar is idle between WAL segments and
-  # bursts during gzip + multipart upload (base backups burst hardest). Requests
-  # reflect expected steady state; the memory limit is deliberately ~4x that to
-  # absorb upload buffers. No CPU limit by repo convention — throttling a backup
-  # mid-upload is worse than letting it burst. Revisit with real data:
-  # see docs/plan-cloudnative-pg.md.
+  # MEASURED (checked 2026-12-21, 14d): p99 108Mi or less, peak 159Mi on the
+  # instance taking base backups. 128Mi covers steady state; the 512Mi limit is
+  # ~3x the peak and stays, since upload buffers grow with the database. No CPU
+  # limit by repo convention — throttling a backup mid-upload is worse than
+  # letting it burst. See docs/plan-cloudnative-pg.md §3.
   instanceSidecarConfiguration:
     resources:
       requests:

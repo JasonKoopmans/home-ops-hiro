@@ -131,25 +131,22 @@ spec:
     storageClass: longhorn-1-no-backup
     size: 10Gi
 
-  # CPU request is MEASURED, memory is still an INFORMED GUESS.
-  #
-  # CPU, 2026-10-04, 8d of data (5m rate): primary p50 11m / p99 71m / max 296m,
-  # replicas never above 14m. CNPG applies one `resources` block to every instance,
-  # so the old 500m guess booked 1.5 cores across three nodes for ~100m of real
-  # use (p99, all three summed), and left hiro-cmp-03 (2 CPU) with 95% of its CPU
-  # requested at ~37% usage.
-  # 250m is ~3.5x the p99 and just under the single spike; there is no CPU limit,
-  # so a burst past it is not throttled. It also matches the restore drill's
-  # recovery cluster. See docs/plan-cloudnative-pg.md §3.
-  #
-  # Memory: no measurement yet. Revisit once there is ~14d of data (2026-10-10,
-  # docs/revisit-register.md #1).
+  # Both requests and the memory limit are MEASURED (checked 2026-12-21, 14d of
+  # data, 13 days of samples). CNPG applies one `resources` block to every
+  # instance, so it is sized for the primary.
+  # CPU: primary p99 23m / max 216m, replicas p99 14m or less. 250m covers the
+  # spike; the restore drill's recovery cluster uses the same value.
+  # Memory (working set): primary p99 672Mi / peak 675Mi,
+  # replicas mostly 100-190Mi with one 260Mi peak. 768Mi covers the peak.
+  # The limit stays 2Gi (~3x): the primary went from ~130Mi to 675Mi in the last
+  # two days of the window, so the peak is not settled.
+  # See docs/plan-cloudnative-pg.md §3.
   #
   # No CPU limit by repo convention: CFS throttling is especially harmful to a
   # database (latency spikes while locks are held). Memory limit only.
   resources:
     requests:
       cpu: 250m
-      memory: 1Gi
+      memory: 768Mi
     limits:
       memory: 2Gi
