@@ -59,19 +59,16 @@ After the first boot, run `sudo apt update && sudo apt install -y qemu-guest-age
 
 ## In the VM, as your normal user
 
-Copy the folder to your home directory and run from inside it, after `export NODE=<host>`.
-
-| # | Command | Pass |
-|---|---|---|
-| 10 | `bash guest-build.sh setup` | `SETUP DONE`. Open a new SSH session afterwards |
-| 11 | `bash guest-build.sh bench` | Both cards reach about 850 MHz core and 1,370 MHz memory, no GPU errors, about 20 tokens/s generation on Qwen3-8B |
-| 12 | `bash guest-server.sh install` | `SERVER OK`: 401 without the key, an answer with it |
+The software in the VM (llama.cpp build, model, service, keys, firewall, image server) is installed by the `ai_server` Ansible role in the private
+repository `home-ops-private`: `docs/runbooks/ai-server.md` there covers onboarding a fresh VM, apply, check, update, rollback and key changes. Nothing is run by hand in
+the VM any more. The benchmark scripts in this folder (`guest-*bench*`, copied to the VM by their `mac-*` wrappers) stay here; the context benchmark runs the role's
+`/opt/ai/llama.cpp/current/llama-server`.
 
 Then, on the host, let the VM start at boot: `qm set <VMID> --onboot 1`.
 
-- The build is pinned to `LLAMA_COMMIT`. Change it on purpose, then repeat step 11.
+- The build is pinned by `ai_server_llama_cpp_version` in the role, and updates go through `task ai:update` (with a rollback if the checks fail).
 - The server names both GPUs. If a card is missing it refuses to start, because overcommitting VRAM has crashed this machine.
-- The key is generated on the VM in `/etc/llama-server/api-key`. Put it in the cluster with `sops`, never in the settings file.
+- The keys are generated on the VM in `/etc/llama-server/keys/`. Put the gateway key in the cluster with `task ai:seal` (private repository), never in the settings file.
 
 ## In the cluster
 
@@ -164,7 +161,7 @@ Run the matching one after any change to a script.
 
 | To undo | Command |
 |---|---|
-| The service | `bash guest-server.sh remove` (VM) |
+| The service | the snapshot, or `task ai:update` to the previous version (private repository, `docs/runbooks/ai-server.md`) |
 | GPUs in the VM | `bash host-gpu.sh detach` (host) |
 | Hotplug fix and vfio | `bash host-gpu.sh unfix`, `bash host-prepare.sh undo-vfio`, then reboot the host |
 

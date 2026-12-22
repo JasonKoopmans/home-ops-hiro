@@ -23,7 +23,7 @@ import time
 import urllib.error
 import urllib.request
 
-BIN = os.environ.get("LLAMA_SERVER", os.path.expanduser("~/llama.cpp/build-vulkan/bin/llama-server"))
+BIN = os.environ.get("LLAMA_SERVER", "/opt/ai/llama.cpp/current/llama-server")
 OUT = os.path.expanduser("~/context-bench.csv")
 LOG = os.path.expanduser("~/context-bench-server.log")
 URL = "http://127.0.0.1:8081"
@@ -97,7 +97,9 @@ def start_server(model, threads, log):
                "--device", "Vulkan0,Vulkan1", "-ngl", "99", "--fit", "off", "-np", "1",
                "-c", str(model["ctx"]), "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
                "-t", str(threads), "--no-ui", *model["args"]]
-    server = subprocess.Popen(command, stdout=log, stderr=log)
+    # The build embeds the folder it was built in, so the libraries are found beside the binary.
+    env = {**os.environ, "LD_LIBRARY_PATH": os.path.dirname(os.path.realpath(BIN))}
+    server = subprocess.Popen(command, stdout=log, stderr=log, env=env)
     try:
         started = time.time()
         while time.time() - started < 5400:
@@ -228,7 +230,7 @@ def main():
     if os.geteuid() == 0:
         die("run as your normal user, not root")
     if not os.access(BIN, os.X_OK):
-        die("llama-server is missing: run guest-build.sh setup first")
+        die("llama-server is missing: apply the ai_server role first (docs/runbooks/ai-server.md in home-ops-private)")
     for process in ("llama-server", "llama-bench"):
         if subprocess.run(["pgrep", "-x", process], stdout=subprocess.DEVNULL).returncode == 0:
             die(f"{process} is already running. For the service: sudo systemctl stop llama-server")
