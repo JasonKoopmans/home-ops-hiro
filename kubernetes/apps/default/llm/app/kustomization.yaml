@@ -4,7 +4,9 @@ kind: Kustomization
 resources:
   - ./secret.sops.yaml
   - ./gateway-key.sops.yaml
+  - ./images-secret.sops.yaml
   - ./service.yaml
   - ./httproute.yaml
   - ./securitypolicy.yaml
   - ./backendtrafficpolicy.yaml
+  - ./images.yaml

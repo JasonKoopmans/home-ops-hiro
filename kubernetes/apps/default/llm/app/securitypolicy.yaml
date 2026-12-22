@@ -12,6 +12,10 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: llm
+    # Without this entry the image route has no authentication: the gateway adds the backend key for every caller.
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: llm-images
   apiKeyAuth:
     credentialRefs:
       - name: llm-client-keys

@@ -1,0 +1,96 @@
+---
+# nginx in front of sd-server, on the same VM as the LLM, CPU only (docs/local-llm.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-images
+spec:
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: llm-images-trashcan-ai
+  labels:
+    kubernetes.io/service-name: llm-images
+    endpointslice.kubernetes.io/managed-by: flux
+addressType: IPv4
+ports:
+  - name: http
+    port: 8082
+    protocol: TCP
+endpoints:
+  - addresses: ["192.168.1.33"]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+# One exact path, as in the VM's nginx. sd-server also serves an editor that runs scripts: never widen this.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: llm-images
+spec:
+  hostnames: ["llm.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /v1/images/generations
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: llm-images-backend-key
+      backendRefs:
+        - name: llm-images
+          port: 8082
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/httproutefilter_v1alpha1.json
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: llm-images-backend-key
+spec:
+  credentialInjection:
+    overwrite: true
+    credential:
+      valueRef:
+        name: llm-images-backend-key
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# Guesses (2026-12-21), counted by each of the 3 envoy-internal replicas on its own.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: llm-images
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: llm-images
+  mergeType: StrategicMerge
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - headers:
+                - name: x-llm-client
+                  type: Distinct
+          limit:
+            requests: 6
+            unit: Minute
+  circuitBreaker:
+    maxParallelRequests: 1
+  timeout:
+    http:
+      requestTimeout: 5m
