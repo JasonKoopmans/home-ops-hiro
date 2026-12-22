@@ -23,7 +23,7 @@ spec:
           extensionRef:
             group: gateway.envoyproxy.io
             kind: HTTPRouteFilter
-            name: llm-backend-key
+            name: llm-gateway-key
       backendRefs:
         - name: llm
           port: 8080
@@ -38,4 +38,4 @@ spec:
     overwrite: true
     credential:
       valueRef:
-        name: llm-backend-key
+        name: llm-gateway-key

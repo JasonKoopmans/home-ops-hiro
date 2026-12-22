@@ -3,6 +3,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./secret.sops.yaml
+  - ./gateway-key.sops.yaml
   - ./service.yaml
   - ./httproute.yaml
   - ./securitypolicy.yaml

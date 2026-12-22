@@ -75,7 +75,7 @@ Then, on the host, let the VM start at boot: `qm set <VMID> --onboot 1`.
 
 ## In the cluster
 
-Replacing `vm08`: change the address in `kubernetes/apps/default/llm/app/service.yaml` and `llm-backend-key`.
+Replacing `vm08`: change the address in `kubernetes/apps/default/llm/app/service.yaml` and `llm-gateway-key`.
 
 Adding a second server next to it: this needs a design choice first, since each server generates its own key and the route adds only one.
 The simplest way is to give both servers the same key, then add the second address as an endpoint. That only works when both serve
