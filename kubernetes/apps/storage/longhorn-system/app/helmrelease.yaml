@@ -128,8 +128,10 @@ spec:
       # unaffected. Cost: that single-replica workload is down until the node is
       # back (postgres keeps serving from its other two instances).
       # longhorn-manager applies a changed defaultSettings value to the existing
-      # install (it watches the longhorn-default-setting ConfigMap); confirm on
-      # the live settings.longhorn.io object after a merge.
+      # install: it watches the longhorn-default-setting ConfigMap (v1.13.1,
+      # datastore/longhorn.go shouldApplyCustomizedSettingValue), and the live
+      # node-drain-policy carried that ConfigMap's resourceVersion (checked
+      # 2026-12-22). Still confirm on the settings.longhorn.io object after a merge.
       nodeDrainPolicy: allow-if-replica-is-stopped
       orphanAutoDeletion: true
       # Deliberately FALSE (also the Longhorn default; stated explicitly to
