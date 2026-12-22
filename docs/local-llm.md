@@ -223,6 +223,30 @@ A 512x512 image takes about 19 s of 8 CPU cores (measured 2026-12-22: 18.3 s and
 - **No metrics from `sd-server`.** Request counts and times come from Envoy (dashboard *LLM*), logs from the journal. Probes: `llm-images-health` (GET `/health`), `llm-images-auth` (no key must give 401) and `llm-images-key` (empty body with a key must give 400 `prompt required`; it draws nothing). `LlmImagesDown` fires after 10 minutes when the health or key probe fails.
 - Image work on the GPUs stays off (revisit register #34).
 
+### Prompts and steps
+
+From 11 test images through the gateway on 2026-12-22, all 512x512. A small sample judged by eye, so treat it as a starting point.
+
+Steps, seed and other settings go inside the prompt text. The server removes the block before it draws:
+
+```json
+{"prompt": "Cartoon boy screaming in fear, giant black shadow monster with glowing yellow eyes behind him, dark haunted hallway <sd_cpp_extra_args>{\"seed\":107,\"sample_params\":{\"sample_steps\":4}}</sd_cpp_extra_args>", "size": "512x512"}
+```
+
+| Steps | Time | Looked best for |
+|---|---|---|
+| 1 (default) | 18 s | photo-like scenes: softer detail, better light |
+| 3 | 43 to 45 s | cartoons, usable |
+| 4 | 57 to 59 s | cartoons: crisp outlines |
+| 6 | 86 s | nothing seen; SDXL-Turbo is made for 1 to 4 steps |
+
+- **Describe the picture; do not give an instruction.** Main subject first, in one short line. A longer list of details lost several of them.
+- **Name the thing you want to see.** "A scary situation" gave five worried characters in a run-down street; naming a monster and a hallway gave a scary scene.
+- **Leaving things out is unreliable.** "No wildlife" still gave a bird-like shape once. Describe an empty scene instead ("deserted beach"; not tested).
+- **Make several seeds and pick one.** Two of three seeds dropped the boy and drew only the monster. Scenes with two characters miss most often.
+- **Small held objects may never appear.** No image in four showed the boy with the flashlight the prompt asked for.
+- **Send one request at a time.** The gateway allows one image at once and 6 requests a minute per app, per Envoy replica, and ends a request after 5 minutes.
+
 ## Traps
 
 - **A 401 from Envoy reads `Client authentication failed.`** Any other 401 comes from llama-server and means `llm-gateway-key` is wrong.
