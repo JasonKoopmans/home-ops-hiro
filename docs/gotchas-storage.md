@@ -260,6 +260,9 @@ the app had run since. `LonghornBackupFailuresDetected` watches failed backups, 
 - **Until the live value reads `true`, before scaling an app down for a while,** take a backup while the volume is still attached:
   `scripts/longhorn-backup-all.sh --volume <pv name>`.
 - **A workload can wait to start** while a job holds its volume (backup 02:45 UTC, snapshots every 6 h at :15).
+- **A node drain can wait for a job** if the job has attached a single-replica volume whose only replica is on that node
+  (`node-drain-policy` guards only a last replica). No detached single-replica volume was in a snapshot or backup group on
+  2026-12-22. If one is, avoid draining during the windows above.
 - **Trim jobs still skip detached volumes**, so this does not cause the `failed to find valid mountpoint` failure described above.
 - **To list stale volumes:** `kubectl -n storage get volumes.longhorn.io -o custom-columns='LAST:.status.lastBackupAt,STATE:.status.state,PVC:.status.kubernetesStatus.pvcName' | sort`.
   Volumes in a no-backup class also show old or empty dates, which is expected.
