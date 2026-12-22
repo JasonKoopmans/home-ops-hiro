@@ -151,6 +151,10 @@ The VM and `vm08` ship their kernel log and journal to Loki (checked 2026-12-22)
 `{host="trashcan-ai"} |= "amdgpu"` shows `timeout`, `reset` or `failed` lines from the stuck card. Queries for the other signals are in
 [local-llm](local-llm.md) (*Monitoring*).
 
+**Then stop the VM and start it again in Proxmox** (`qm stop 113`, then `qm start 113`). Use Stop, not Shutdown, which can hang on the stuck card. A reboot
+inside the VM or a service restart does not clear it. Check with a few requests: about 20 tokens/s after a slower first one. The hang this comes from is
+described under *Compare models at long context*.
+
 ## Testing the scripts
 
 `bash scripts/mac-pro-llm/host-scripts.test.sh` runs the host scripts against a simulated Proxmox host in Docker. It touches no real machine.

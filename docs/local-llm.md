@@ -9,6 +9,7 @@
 | Auth | `Authorization: Bearer <that app's own key>` |
 | Backend | `llama-server.service` in VM 113 `trashcan-ai` on `vm08`, port 8080, on two FirePro D700s through Vulkan. Address 192.168.1.33 |
 | Rebuild or add a machine | [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) |
+| How it came to be, what was rejected | [local-llm-history](local-llm-history.md) |
 | Speed | about 20 tokens/s generation, 137 tokens/s prompt (`llama-bench`, 2026-12-19) |
 
 ## How it fits together
@@ -118,7 +119,8 @@ Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses 
 
 ## Monitoring
 
-Two blackbox probes (`monitoring/blackbox-exporter/app/probe-llm.yaml`) and three warnings (`prometheusrule-llm.yaml`), added 2026-12-20.
+Six blackbox probes (`monitoring/blackbox-exporter/app/probe-llm.yaml`) and eight alerts, all warnings (`prometheusrule-llm.yaml`) (checked 2026-12-22). These two probes
+cover the LLM itself; the authentication probe and the VM's alerts are in the next section, and the three image probes are under *Images*.
 
 | Probe | Every | Checks | Alert |
 |---|---|---|---|
@@ -155,7 +157,7 @@ silent host is caught by `absent()`, not `up == 0`. The existing host alerts sel
 | `AiVmDiskFilling` | less than 10% free on `/` for 30 minutes |
 | `AiVmServiceFailed` | a failed unit on the VM other than `llama-server` and `sd-server`, which have probes (`nginx`, `alloy`, `ufw`, `apt-daily-upgrade`) |
 
-`LlmProbeMissing` now also covers `llm-auth`. The dashboard `grafana-dashboard-llm.yaml` shows requests, tokens per second, queue, GPU memory and temperature, CPU,
+`LlmAuthMissing` also watches the image route (`llm-images-auth`). `LlmProbeMissing` fires when any of the six probes has sent no result for 15 minutes. The dashboard `grafana-dashboard-llm.yaml` shows requests, tokens per second, queue, GPU memory and temperature, CPU,
 memory and disk. No temperature alert yet: two weeks of data first.
 
 Queries, run against Prometheus and Loki on the home network (`https://prometheus.<domain>`, `https://loki.<domain>`; checked 2026-12-22):
@@ -174,6 +176,22 @@ Queries, run against Prometheus and Loki on the home network (`https://prometheu
 Checked 2026-12-22: one chat call with an unusual word in the prompt, and a six-hour Loki search for it on both hosts found nothing.
 
 **After a hang, read the kernel log in Loki first**: a stuck card leaves `amdgpu` timeout or reset lines before anything else notices.
+
+### SSH to the AI VM over Tailscale
+
+**Open problem (2026-12-22):** from a phone hotspot with Tailscale on, `ssh` to 192.168.1.33 timed out. The cause is not known.
+
+Ruled out the same day, from the home network, by forcing connections through the Mac's Tailscale interface: port 22 on the VM opened and
+answered with its SSH banner, `vm08` answered on 22 and 8006, and Talos nodes on 192.168.25.0/24 answered. So the VM's firewall and the router's
+advertised routes work, and what is left is the hotspot side. SSH on the home network is not affected.
+
+On the hotspot, run these on the Mac, where `utunN` below means the Tailscale interface:
+
+1. `tailscale status`: is it connected, and is the router (`gw01`) listed as active and not offline?
+2. `tailscale ping gw01`: no answer means the Mac cannot reach the router from outside. Look at the router's Tailscale and firewall.
+3. `route -n get 192.168.1.33`: the interface must be `utunN`. If it is `en0`, the hotspot uses the same addresses as home, or the Mac is not
+   accepting the router's routes.
+4. `nc -vz -G 5 192.168.1.18 22` (the Proxmox host): if this works and the VM does not, the fault is specific to the VM after all.
 
 ## Keys
 
@@ -202,7 +220,7 @@ A 512x512 image takes about 19 s of 8 CPU cores (measured 2026-12-22: 18.3 s and
 - **Never widen the route.** `sd-server` also serves an editor that loads files by path, downloads models and runs scripts.
 - **Keys go to trusted apps only.** A caller can ask for more steps or images (`n`, or `sd_cpp_extra_args` inside the prompt).
 - **A 504 does not stop the job.** Checked on the VM 2026-12-22: a client that gave up after 3 s left `sd-server` using CPU for about 15 s more, until the image was finished. Callers that time out should wait before they retry.
-- **No metrics from `sd-server`.** Request counts and times come from Envoy (dashboard *LLM*), logs from the journal. Probes: `llm-images-health` (GET `/health`), `llm-images-auth` (no key must give 401) and `llm-images-key` (empty body with a key must give 400 `prompt required`; it draws nothing).
+- **No metrics from `sd-server`.** Request counts and times come from Envoy (dashboard *LLM*), logs from the journal. Probes: `llm-images-health` (GET `/health`), `llm-images-auth` (no key must give 401) and `llm-images-key` (empty body with a key must give 400 `prompt required`; it draws nothing). `LlmImagesDown` fires after 10 minutes when the health or key probe fails.
 - Image work on the GPUs stays off (revisit register #34).
 
 ## Traps
