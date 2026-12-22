@@ -179,6 +179,26 @@ Store client keys bare, without `Bearer `. Envoy strips that prefix from the cal
 
 `llm-gateway-key` (file `gateway-key.sops.yaml`, written by `task ai:seal SERVICE=llm` in the private repository) must match `/etc/llama-server/keys/gateway` on the VM, with `Bearer ` in front.
 
+## Images
+
+`sd-server` (stable-diffusion.cpp) runs on the same VM, **on the CPU only** (SDXL-Turbo, 1 step, tiny decoder). The VM keeps it off the network: it listens on a socket file and
+nginx on port 8082 passes it one path. The cluster routes exactly that path, with the same address and keys as the LLM, and its own backend key (`llm-images-backend-key`,
+file `images-secret.sops.yaml`, written by `task ai:seal SERVICE=images`).
+
+```bash
+curl -s https://llm.${SECRET_DOMAIN}/v1/images/generations \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"prompt":"a red fox in snow","size":"512x512"}'
+```
+
+A 512x512 image takes about 19 s of 8 CPU cores (measured 2026-12-22: 18.3 s and 20.3 s). `sd-server` runs at `Nice=10`, so the LLM comes first.
+
+- **Never widen the route.** `sd-server` also serves an editor that loads files by path, downloads models and runs scripts.
+- **Keys go to trusted apps only.** A caller can ask for more steps or images (`n`, or `sd_cpp_extra_args` inside the prompt).
+- **A 504 does not stop the job.** Checked on the VM 2026-12-22: a client that gave up after 3 s left `sd-server` using CPU for about 15 s more, until the image was finished. Callers that time out should wait before they retry.
+- **No metrics from `sd-server`.** Request counts and times come from Envoy (dashboard *LLM*), logs from the journal. Probes: `llm-images-health` (GET `/health`), `llm-images-auth` (no key must give 401) and `llm-images-key` (empty body with a key must give 400 `prompt required`; it draws nothing).
+- Image work on the GPUs stays off (revisit register #34).
+
 ## Traps
 
 - **A 401 from Envoy reads `Client authentication failed.`** Any other 401 comes from llama-server and means `llm-gateway-key` is wrong.
