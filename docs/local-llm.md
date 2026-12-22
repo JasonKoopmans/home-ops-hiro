@@ -134,7 +134,9 @@ against a fake server for healthy, loading, hung, wrong-key and gone.
 
 Checked live 2026-12-21: both probes succeed (`llm-generate` took 0.76 s), and all three rules are loaded with no evaluation errors.
 Checked live 2026-12-22: stopping `llama-server` on the VM at 15:24 UTC made `LlmServerDown` fire in Prometheus by 15:29 (not yet at 15:28); the stop and
-start lines were in Loki; after the start nothing fired, and `LlmNotAnswering` never did. Whether Telegram delivered the firing and resolved messages is for the owner to confirm.
+start lines were in Loki; after the start nothing fired, and `LlmNotAnswering` never did. Telegram got no message, as designed: the alert
+fired for about a minute, and warnings wait 5 minutes (`groupWait` in `alertmanagerconfig.yaml`) before the first message. In a real outage expect one about
+10 minutes after the server stops. Delivery of this alert to Telegram is therefore not tested; other alerts do arrive there.
 `LlmAuthMissing` is not tested live, because that would mean removing the SecurityPolicy and opening the endpoint; promtool covers it.
 
 **Known gap:** no check reads the GPU clocks directly any more (the old `guest-build.sh` bench did). `ai:check` has only the 18 tokens/s floor and the

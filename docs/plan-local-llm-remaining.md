@@ -1,6 +1,6 @@
 # Local LLM: remaining work
 
-> **Status:** historical (2026-12-22). The loop finished tasks 1 to 7; the owner still has to merge the role PR in `home-ops-private`, confirm the Telegram test and test SSH over Tailscale, and task 8 (tune the limits) waits for real calls. Kept for the reasoning: do not follow it as a procedure. `guest-server.sh` and `guest-build.sh`, named below, were removed in #1344.
+> **Status:** historical (2026-12-22). The loop finished tasks 1 to 7; the owner still has to merge the role PR in `home-ops-private` and test SSH over Tailscale, and task 8 (tune the limits) waits for real calls. Kept for the reasoning: do not follow it as a procedure. `guest-server.sh` and `guest-build.sh`, named below, were removed in #1344.
 
 Read [local-llm](local-llm.md) first, then only the parts of [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) a task names.
 
