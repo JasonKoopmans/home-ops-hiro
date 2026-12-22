@@ -40,7 +40,7 @@ spec:
             description: A one-token request through https://llm.<domain>/v1 fails while /health is ok. Most likely a hung GPU (look for `amdgpu` timeouts in the VM's dmesg, then stop and start the VM; docs/runbook-mac-pro-llm-node.md), otherwise a wrong key, route or model name (docs/local-llm.md, *Traps*).
 
         - alert: LlmProbeMissing
-          expr: count(probe_success{job=~"llm-(health|generate)"}) < 2 or absent(probe_success{job=~"llm-(health|generate)"})
+          expr: count(probe_success{job=~"llm-(health|generate|auth)"}) < 3 or absent(probe_success{job=~"llm-(health|generate|auth)"})
           for: 15m
           labels:
             severity: warning
@@ -48,4 +48,55 @@ spec:
             name: llm
           annotations:
             summary: LLM probe results missing
-            description: Fewer than 2 llm-* probe series exist, so the LLM alerts cannot fire. Check blackbox-exporter in monitoring and the Probe resources.
+            description: Fewer than 3 llm-* probe series exist, so the LLM alerts cannot fire. Check blackbox-exporter in monitoring and the Probe resources.
+
+        # The gateway adds the VM's key to every call it lets through, so a missing
+        # SecurityPolicy would open the endpoint to the whole network and nothing else
+        # would notice. llm-auth sends no key and must get 401. A 0 or 5xx is an outage,
+        # which the other alerts report.
+        - alert: LlmAuthMissing
+          expr: probe_http_status_code{job="llm-auth"} != 401 and probe_http_status_code{job="llm-auth"} > 0 and probe_http_status_code{job="llm-auth"} < 500
+          for: 5m
+          labels:
+            severity: warning
+            namespace: default
+            name: llm
+          annotations:
+            summary: The LLM endpoint answers a call without a key
+            description: A request with no key through https://llm.<domain>/v1/models did not get 401. The SecurityPolicy on the llm route is probably missing, so anyone on the home network can use the endpoint. Check `kubectl -n default get securitypolicy` and the Flux Kustomization for llm.
+
+        # Hosts that push through Alloy have no `up == 0`: their series just stop.
+        - alert: AiVmMetricsMissing
+          expr: absent(node_uname_info{host="trashcan-ai"})
+          for: 15m
+          labels:
+            severity: warning
+            namespace: default
+            name: trashcan-ai
+          annotations:
+            summary: trashcan-ai sends no metrics
+            description: No node_uname_info from host trashcan-ai for 15 minutes, so the VM alerts cannot fire. Check Alloy on the VM (`systemctl status alloy`) and the VM itself (docs/runbooks/ai-server.md in the private repository).
+
+        - alert: AiVmDiskFilling
+          expr: |
+            node_filesystem_avail_bytes{host="trashcan-ai", mountpoint="/", fstype!~"tmpfs|overlay"}
+              / node_filesystem_size_bytes{host="trashcan-ai", mountpoint="/", fstype!~"tmpfs|overlay"} < 0.10
+          for: 30m
+          labels:
+            severity: warning
+            namespace: default
+            name: trashcan-ai
+          annotations:
+            summary: Less than 10% free on / of trashcan-ai
+            description: The disk of the AI VM is almost full. Models and builds are under /var/lib/ai and /opt/ai; old versions can go (docs/runbooks/ai-server.md in the private repository).
+
+        # llama-server and sd-server have their own probes, so they are left out here.
+        - alert: AiVmServiceFailed
+          expr: node_systemd_unit_state{host="trashcan-ai", state="failed", name!~"(llama-server|sd-server)[.]service"} == 1
+          for: 10m
+          labels:
+            severity: warning
+            namespace: default
+          annotations:
+            summary: "{{ $$labels.name }} has failed on trashcan-ai"
+            description: A systemd unit that Alloy watches (nginx, alloy, ufw or apt-daily-upgrade) is in the failed state. Run `systemctl status {{ $$labels.name }}` and `journalctl -u {{ $$labels.name }}` on the VM.
