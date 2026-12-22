@@ -33,3 +33,20 @@ spec:
   targets:
     staticConfig:
       static: ["https://llm.${SECRET_DOMAIN}/v1/chat/completions"]
+---
+# No key: must be 401. If the SecurityPolicy goes missing the gateway injects the VM's key and
+# the endpoint opens to the whole network; LlmAuthMissing fires on this probe.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: llm-auth
+spec:
+  jobName: llm-auth
+  interval: 60s
+  module: http_llm_no_key
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static: ["https://llm.${SECRET_DOMAIN}/v1/models"]
