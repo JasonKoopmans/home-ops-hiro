@@ -62,8 +62,8 @@ spec:
             namespace: default
             name: llm
           annotations:
-            summary: The LLM endpoint answers a call without a key
-            description: A request with no key through https://llm.<domain>/v1/models did not get 401. The SecurityPolicy on the llm route is probably missing, so anyone on the home network can use the endpoint. Check `kubectl -n default get securitypolicy` and the Flux Kustomization for llm.
+            summary: The LLM or image route answers a call without a key (job label shows which)
+            description: A request with no key did not get 401. The job label says which route. llm-auth is GET https://llm.<domain>/v1/models (llm route); llm-images-auth is POST https://llm.<domain>/v1/images/generations (llm-images route). The SecurityPolicy on that route is probably missing, so anyone on the home network can use it. Check `kubectl -n default get securitypolicy` and the Flux Kustomization for llm.
 
         # Hosts that push through Alloy have no `up == 0`: their series just stop.
         - alert: AiVmMetricsMissing

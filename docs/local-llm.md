@@ -1,6 +1,6 @@
 # Local LLM on the Mac Pro (`default/llm`)
 
-> **Status:** manifests written 2026-12-19. The server is a Proxmox VM outside this cluster; the cluster provides the URL and access control.
+> **Status:** live since 2026-12-21. The server is a Proxmox VM outside this cluster; the cluster provides the URL and access control.
 
 | | |
 |---|---|
@@ -45,7 +45,7 @@ k8s-gateway is then authoritative for pods: names that exist only in Cloudflare 
 
 ## Concurrency and other models
 
-Not tried on this hardware. Flags are from the upstream `llama-server` README (2026-12-19); check `--help` on the installed build.
+Not tried on this hardware: `-np 2` and router mode. The 4B model at long context was measured (below). Flags are from the upstream `llama-server` README (2026-12-19); check `--help` on the installed build.
 
 - The model is split by layer across both cards, so one request uses both cards in turn.
 - `-np 2 -c 32768` would serve two requests at once with 16k context each. Estimated VRAM is about 10 of 12 GB. Measure before keeping it.
@@ -75,12 +75,11 @@ Researched 2026-12-19. Nothing in this section is built unless it says so.
   2026-12-18, one an unauthenticated admin takeover. Look again only if token budgets are needed, and read its advisories first.
 - **Hermes needs about 64K of context.** Its docs give every recommended model at least that, and users report an error below 64,000.
   Qwen3-8B is built for 40,960. Qwen3-4B-2507 at 64K with an 8-bit cache is calculated at about 7 of 12 GB; Qwen3-30B-A3B at about 20 GB,
-  so its expert layers must stay in RAM. Neither is measured; `guest-context-bench.py` does that
-  ([runbook](runbook-mac-pro-llm-node.md), *Compare models at long context*). Long prompts are the slow part: 10 to 20k tokens take 1.5 to 3 minutes at 120 tokens/s.
-- **Measured 2026-12-20: this machine is too slow for Hermes at long context.** Qwen3-4B-2507 at 64K fits (about 4 GB per card), but
+  so its expert layers must stay in RAM. Long prompts are the slow part: 10 to 20k tokens take 1.5 to 3 minutes at 120 tokens/s.
+  **Measured 2026-12-20: this machine is too slow for Hermes at long context.** The 4B model at 64K fits (about 4 GB per card), but
   writing fell from 21 tokens/s at 4K to 13 at 16K and 8.6 at 32K, and reading a 32K prompt from cold took 5m39s
-  (`guest-context-bench.py`; the 61K step and the 8B and 30B runs were stopped). Keep this endpoint for short jobs, under about 8K
-  tokens, and give Hermes a hosted model.
+  (`guest-context-bench.py`, [runbook](runbook-mac-pro-llm-node.md), *Compare models at long context*; the 61K step and the 8B runs were stopped).
+  The 30B was not measured. Keep this endpoint for short jobs, under about 8K tokens, and give Hermes a hosted model.
 - **Images: CPU only for now** (revisit register #34). Others report that `stable-diffusion.cpp` through Vulkan gives mirrored, wrong images on these cards,
   while the CPU backend is correct; a long GPU run hung a card here on 2026-12-20; and the LLM holds most of the VRAM. Moving image work to the
   GPU needs a same-seed CPU against GPU comparison with the LLM stopped.
@@ -115,7 +114,7 @@ Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses 
   - 120 `/v1/models` calls in a row: 92 got 200 and 28 got 429 with `retry-after: 1`. That fits 30 a minute on each of 3 replicas.
   - With that quota used up, 5 more calls with a faked `x-llm-client: n8n` all got 429. A wrong key got 401.
   - 6 generations at once: 5 got 200 and 1 got 503 straight away. The 5 finished one after another, from 3.6 s to 15.7 s.
-  - The 10-minute timeout has not been tested live.
+  - The 10-minute timeout was checked 2026-12-21 in the live config only: one `envoy-internal` replica has `timeout: 600s` on the `llm` route. Nobody held a request for 10 minutes.
 
 ## Monitoring
 
@@ -133,8 +132,13 @@ name is written in the probe module, so change it there when `ALIAS` changes. Si
 Tested 2026-12-20: promtool unit tests (including one slow job that blocks the probe for 8 minutes without an alert), and blackbox v0.29.1
 against a fake server for healthy, loading, hung, wrong-key and gone.
 
-Checked live 2026-12-21: both probes succeed (`llm-generate` took 0.76 s), and all three rules are loaded with no evaluation errors. No alert
-has been made to fire on the live cluster.
+Checked live 2026-12-21: both probes succeed (`llm-generate` took 0.76 s), and all three rules are loaded with no evaluation errors.
+Checked live 2026-12-22: stopping `llama-server` on the VM at 15:24 UTC made `LlmServerDown` fire in Prometheus by 15:29 (not yet at 15:28); the stop and
+start lines were in Loki; after the start nothing fired, and `LlmNotAnswering` never did. Whether Telegram delivered the firing and resolved messages is for the owner to confirm.
+`LlmAuthMissing` is not tested live, because that would mean removing the SecurityPolicy and opening the endpoint; promtool covers it.
+
+**Known gap:** no check reads the GPU clocks directly any more (the old `guest-build.sh` bench did). `ai:check` has only the 18 tokens/s floor and the
+kernel log check for `amdgpu` errors; nobody has tested that these catch a card stuck at low clocks (2026-12-22).
 
 ### The AI VM and the authentication probe
 
