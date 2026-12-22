@@ -148,6 +148,12 @@ Checked on `vm08`, 2026-12-19: 126 GB RAM with about 58 GB free, 8 cores / 16 th
 
 A Talos worker there also needs VLAN 25 on the host's switch port, CPU type `host`, a taint, and no Longhorn disk.
 
+## After a hang
+
+The VM and `vm08` ship their kernel log and journal to Loki (checked 2026-12-22). **Read the kernel log there first**, before touching the VM:
+`{host="trashcan-ai"} |= "amdgpu"` shows `timeout`, `reset` or `failed` lines from the stuck card. Queries for the other signals are in
+[local-llm](local-llm.md) (*Monitoring*).
+
 ## Testing the scripts
 
 `bash scripts/mac-pro-llm/host-scripts.test.sh` runs the host scripts against a simulated Proxmox host in Docker. It touches no real machine.

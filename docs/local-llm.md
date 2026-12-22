@@ -136,6 +136,39 @@ against a fake server for healthy, loading, hung, wrong-key and gone.
 Checked live 2026-12-21: both probes succeed (`llm-generate` took 0.76 s), and all three rules are loaded with no evaluation errors. No alert
 has been made to fire on the live cluster.
 
+### The AI VM and the authentication probe
+
+Added 2026-12-22. `trashcan-ai` and `vm08` push metrics and logs with Alloy (the `alloy` role in the private repository), so they have no `up` series: a
+silent host is caught by `absent()`, not `up == 0`. The existing host alerts select `job="node-exporter"` and do not cover them.
+
+| Probe or alert | Checks |
+|---|---|
+| `llm-auth` (60 s) | a call to `/v1/models` through the gateway **without** a key must give 401 |
+| `LlmAuthMissing` | the call gives a status other than 401 (and is below 500) for 5 minutes: the SecurityPolicy is missing and the endpoint is open. The gateway adds the VM's key to every call it lets through |
+| `AiVmMetricsMissing` | `node_uname_info{host="trashcan-ai"}` has been absent for 15 minutes |
+| `AiVmDiskFilling` | less than 10% free on `/` for 30 minutes |
+| `AiVmServiceFailed` | a failed unit on the VM other than `llama-server` and `sd-server`, which have probes (`nginx`, `alloy`, `ufw`, `apt-daily-upgrade`) |
+
+`LlmProbeMissing` now also covers `llm-auth`. The dashboard `grafana-dashboard-llm.yaml` shows requests, tokens per second, queue, GPU memory and temperature, CPU,
+memory and disk. No temperature alert yet: two weeks of data first.
+
+Queries, run against Prometheus and Loki on the home network (`https://prometheus.<domain>`, `https://loki.<domain>`; checked 2026-12-22):
+
+| Question | Query |
+|---|---|
+| Is the VM sending? | `node_uname_info{host=~"trashcan-ai\|vm08"}` |
+| Is the server up? | `node_systemd_unit_state{host="trashcan-ai", name="llama-server.service", state="active"}` (value 1) |
+| Tokens produced | `llamacpp:tokens_predicted_total` |
+| GPU temperature | `node_hwmon_temp_celsius{host="trashcan-ai"}` |
+| GPU memory | `node_drm_memory_vram_used_bytes{host="trashcan-ai"}` |
+| Server log | Loki `{host="trashcan-ai", unit="llama-server.service"}` |
+| Kernel log | Loki `{host="trashcan-ai"} \|= "amdgpu"` (kernel lines have no `unit`) |
+
+**Prompts stay out of the logs.** Both servers write request bodies only at debug level. Never run them with `-v`, `--verbose` or `--log-prompts-dir`.
+Checked 2026-12-22: one chat call with an unusual word in the prompt, and a six-hour Loki search for it on both hosts found nothing.
+
+**After a hang, read the kernel log in Loki first**: a stuck card leaves `amdgpu` timeout or reset lines before anything else notices.
+
 ## Keys
 
 `sops edit kubernetes/apps/default/llm/app/secret.sops.yaml`. In `llm-client-keys`, each entry is `<app name>: <key>`. Add an entry
