@@ -99,6 +99,14 @@ spec:
     persistence:
       defaultDataLocality: best-effort
     defaultSettings:
+      # Without this, recurring snapshot and backup jobs skip every detached
+      # volume, so an app that is scaled to zero or not running at job time keeps
+      # an old S3 backup with no alert (seen 2026-12-19 on minecraft-pvc).
+      # Longhorn attaches the volume for the job and detaches it afterwards. A
+      # workload starting in that window waits until the job finishes. Trim jobs
+      # still skip detached volumes (longhorn-manager v1.13.1,
+      # app/recurringjob/volume.go, taskRequiresAttachedVolume).
+      allowRecurringJobWhileVolumeDetached: true
       createDefaultDiskLabeledNodes: true
       defaultDataLocality: best-effort
       defaultDataPath: /var/mnt/longhorn

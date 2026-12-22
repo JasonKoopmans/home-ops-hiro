@@ -249,15 +249,14 @@ ran 24 minutes and ended `BackoffLimitExceeded`. Both attempts for the `n8n` vol
 - Do not confuse it with stuck snapshot CRs (names over 63 bytes can be created but never deleted):
   [runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md).
 
-## A stopped app gets no backups, and nothing alerts
+## Detached volumes are attached for recurring snapshot and backup jobs
 
-`allow-recurring-job-while-volume-detached` is `false`, so the 02:45 UTC backup and the 6-hourly snapshots skip every detached volume. An app that is
-scaled to zero, or just not running at 02:45, keeps its last S3 backup however old that is. On 2026-12-19 `minecraft-pvc` had last been backed
-up on 2026-12-07, although the app had run since, and four other stopped apps were weeks behind. `LonghornBackupFailuresDetected` watches failed
-backups, not missing ones.
+`allow-recurring-job-while-volume-detached` is `true` (set in the Longhorn HelmRelease). Before that, the 02:45 UTC backup and the 6-hourly
+snapshots skipped every detached volume, and nothing alerted: on 2026-12-19 `minecraft-pvc` had last been backed up on 2026-12-07, although
+the app had run since. `LonghornBackupFailuresDetected` watches failed backups, not missing ones.
 
-- **Before scaling an app down for a while,** take a backup while the volume is still attached:
-  `scripts/longhorn-backup-all.sh --volume <pv name>`.
+- **A workload can wait to start** while a job holds its volume (backup 02:45 UTC, snapshots every 6 h at :15).
+- **Trim jobs still skip detached volumes**, so this does not cause the `failed to find valid mountpoint` failure described above.
 - **To list stale volumes:** `kubectl -n storage get volumes.longhorn.io -o custom-columns='LAST:.status.lastBackupAt,STATE:.status.state,PVC:.status.kubernetesStatus.pvcName' | sort`.
   Volumes in a no-backup class also show old or empty dates, which is expected.
 
