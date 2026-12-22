@@ -38,6 +38,7 @@ nothing.
   kubeconform and flux-local all passed and only Flux's real dry-run failed, so n8n sat red for over a day. Copy every
   immutable field from the live object.
 - An admission webhook with no endpoints. During a Longhorn outage every PVC dry-run fails.
+- An admission webhook still listing a powered-off node's pod: intermittent `no route to host` ([gotchas-storage](gotchas-storage.md)).
 - SOPS decryption, or a bad `${VAR}` substitution.
 
 **Kustomization `DependencyNotReady`.** Follow `spec.dependsOn`. The root cause is the first dependency that is not

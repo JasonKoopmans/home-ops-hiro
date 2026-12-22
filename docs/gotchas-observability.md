@@ -227,3 +227,12 @@ about 37% real use):
   never committed, was missing on vm05 (the host with the degraded pool) on 2026-09-06, and no alert references its metrics, so
   a failing disk would page nobody. Alternatives: `smartctl_exporter`, or node_exporter's `smartmon.sh`. Being host-level it
   cannot go through Flux, but a committed script plus a documented install step would make drift reviewable.
+
+## The Thanos bucket against its quota
+
+`MinioBucketQuotaApproaching` on `observability-thanos`, checked 2026-12-22: 84GB of 107.4GB (78%), compactor healthy (not halted,
+nothing left to do). Retention is raw 7d, 5m 90d, 1h 1y. The oldest data was from 2026-09-10, so 5m deletion had only just
+started (a roughly 6GB block due about 12-23) and the 1h tier (about 6.5GB, growing about 2GB a month) had deleted nothing. At
+that rate the bucket could near the quota in late 2027. List what is in it with `thanos tools bucket ls`; an "oldest sample"
+PromQL query only sees raw data.
+
