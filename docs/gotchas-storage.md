@@ -179,6 +179,21 @@ to another node where the volume could not attach: `ContainerCreating` with `Fai
 qbittorrent's node (the pending pod already counts for affinity) and both come up within about a minute. Whenever qbittorrent
 moves, move bookshelf with it. Durable options not taken: bookshelf as a sidecar, an RWX volume, or a descheduler-aware rule.
 
+## A powered-off node can stay in the admission webhook's endpoints
+
+2026-12-22: `hiro-cmp-04` was shut down (NotReady from 03:30Z), but its `longhorn-manager` pod stayed `Ready=True` and so stayed in
+the `longhorn-admission-webhook` endpoints. About one call in six failed with `dial tcp <pod ip>:9502: connect: no route to host`.
+Why the pod was never marked not-ready is unknown.
+
+- **Looks like:** `FluxResourceNotReady` on several unrelated apps, `AdmissionWebhookRejectingContinuously`, and failed Longhorn
+  snapshot jobs. Intermittent, unlike the no-manager case above.
+- **Check:** `kubectl -n storage get endpointslices -l kubernetes.io/service-name=longhorn-admission-webhook -o yaml` and look for a
+  ready address whose `nodeName` is the dead node.
+- **Fix:** delete that node's manager pod (`kubectl -n storage delete pod <longhorn-manager-pod>`). It sits `Terminating` while the
+  node is off, but its endpoint turns `ready: false`; 30 server-side dry-run annotates of a PVC then had no failure.
+- **Expected afterwards:** DaemonSet alerts for `longhorn-manager` until the node returns or is removed. For a node that will stay
+  off, see [runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md): it still counts as an etcd member.
+
 ## A replica stuck "rebuilding" after an outage blocks snapshot purge, and so trim
 
 After the 2026-10-17 all-node drop ([gotchas-cluster](gotchas-cluster.md#unexplained-all-five-nodes-dropped-within-25-seconds-2026-10-17))
@@ -251,14 +266,11 @@ ran 24 minutes and ended `BackoffLimitExceeded`. Both attempts for the `n8n` vol
 
 ## Detached volumes are attached for recurring snapshot and backup jobs
 
-The Longhorn HelmRelease sets `allow-recurring-job-while-volume-detached` to `true`. The live Setting was still `false` before that change
-merged (checked 2026-12-22), so confirm it took effect:
-`kubectl -n storage get settings.longhorn.io allow-recurring-job-while-volume-detached`. Before the change, the 02:45 UTC backup and the 6-hourly
-snapshots skipped every detached volume, and nothing alerted: on 2026-12-19 `minecraft-pvc` had last been backed up on 2026-12-07, although
-the app had run since. `LonghornBackupFailuresDetected` watches failed backups, not missing ones.
+`allow-recurring-job-while-volume-detached` is `true` (set in the Longhorn HelmRelease; live value confirmed 2026-12-22, after the
+merge). Before the change, the 02:45 UTC backup and the 6-hourly snapshots skipped every detached volume, and nothing alerted: on
+2026-12-19 `minecraft-pvc` had last been backed up on 2026-12-07, although the app had run since.
+`LonghornBackupFailuresDetected` watches failed backups, not missing ones, so list stale volumes (below) after any change here.
 
-- **Until the live value reads `true`, before scaling an app down for a while,** take a backup while the volume is still attached:
-  `scripts/longhorn-backup-all.sh --volume <pv name>`.
 - **A workload can wait to start** while a job holds its volume (backup 02:45 UTC, snapshots every 6 h at :15).
 - **A node drain can wait for a job** if the job has attached a single-replica volume whose only replica is on that node
   (`node-drain-policy` guards only a last replica). No detached single-replica volume was in a snapshot or backup group on
