@@ -1,0 +1,140 @@
+---
+# Local LLM endpoint: gateway traffic (Envoy) and the AI VM (pushed by Alloy, label host="trashcan-ai").
+# Metric names checked against live Prometheus 2026-12-22. No temperature alert yet: two weeks of data first (docs/local-llm.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-llm
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  llm.json: |
+    {
+      "annotations": {"list": []},
+      "editable": true,
+      "graphTooltip": 1,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Requests per second by status code",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [
+            {
+              "expr": "sum by (envoy_response_code) (rate(envoy_cluster_upstream_rq{envoy_cluster_name=\"httproute/default/llm/rule/0\"}[5m]))",
+              "legendFormat": "{{envoy_response_code}}"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}
+        },
+        {
+          "type": "timeseries",
+          "title": "Mean request time",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [
+            {
+              "expr": "sum(rate(envoy_cluster_upstream_rq_time_sum{envoy_cluster_name=\"httproute/default/llm/rule/0\"}[5m])) / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=\"httproute/default/llm/rule/0\"}[5m]))",
+              "legendFormat": "mean"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "ms"}, "overrides": []}
+        },
+        {
+          "type": "timeseries",
+          "title": "Tokens per second (generation)",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [
+            {
+              "expr": "rate(llamacpp:tokens_predicted_total{host=\"trashcan-ai\"}[5m]) / rate(llamacpp:tokens_predicted_seconds_total{host=\"trashcan-ai\"}[5m])",
+              "legendFormat": "tokens/s"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 10}, {"color": "green", "value": 18}]
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Requests processing and deferred",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [
+            {"expr": "llamacpp:requests_processing{host=\"trashcan-ai\"}", "legendFormat": "processing"},
+            {"expr": "llamacpp:requests_deferred{host=\"trashcan-ai\"}", "legendFormat": "deferred"}
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "GPU memory used",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [
+            {
+              "expr": "node_drm_memory_vram_used_bytes{host=\"trashcan-ai\"}",
+              "legendFormat": "card {{card}}"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []}
+        },
+        {
+          "type": "timeseries",
+          "title": "Temperature",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "targets": [
+            {
+              "expr": "node_hwmon_temp_celsius{host=\"trashcan-ai\"}",
+              "legendFormat": "{{chip}} {{sensor}}"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "celsius"}, "overrides": []}
+        },
+        {
+          "type": "timeseries",
+          "title": "CPU busy %",
+          "gridPos": {"h": 8, "w": 8, "x": 0, "y": 24},
+          "targets": [
+            {
+              "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{host=\"trashcan-ai\",mode=\"idle\"}[5m])))",
+              "legendFormat": "trashcan-ai"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "percent", "max": 100, "min": 0}, "overrides": []}
+        },
+        {
+          "type": "timeseries",
+          "title": "Memory used %",
+          "gridPos": {"h": 8, "w": 8, "x": 8, "y": 24},
+          "targets": [
+            {
+              "expr": "100 * (1 - (node_memory_MemAvailable_bytes{host=\"trashcan-ai\"} / node_memory_MemTotal_bytes{host=\"trashcan-ai\"}))",
+              "legendFormat": "trashcan-ai"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "percent", "max": 100, "min": 0}, "overrides": []}
+        },
+        {
+          "type": "timeseries",
+          "title": "Root FS used %",
+          "gridPos": {"h": 8, "w": 8, "x": 16, "y": 24},
+          "targets": [
+            {
+              "expr": "100 * (1 - (node_filesystem_avail_bytes{host=\"trashcan-ai\",mountpoint=\"/\"} / node_filesystem_size_bytes{host=\"trashcan-ai\",mountpoint=\"/\"}))",
+              "legendFormat": "trashcan-ai"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "percent", "max": 100, "min": 0}, "overrides": []}
+        }
+      ],
+      "schemaVersion": 39,
+      "style": "dark",
+      "tags": ["llm", "ai-server"],
+      "templating": {"list": []},
+      "time": {"from": "now-6h", "to": "now"},
+      "title": "Local LLM",
+      "version": 1
+    }

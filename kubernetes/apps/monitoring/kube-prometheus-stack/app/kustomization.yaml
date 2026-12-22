@@ -10,6 +10,7 @@ resources:
   - ./grafana-dashboard-minio.yaml
   - ./grafana-dashboard-longhorn.yaml
   - ./grafana-dashboard-hosts.yaml
+  - ./grafana-dashboard-llm.yaml
   - ./grafana-dashboard-opnsense.yaml
   - ./grafana-dashboard-homelab-alerts.yaml
   - ./grafana-dashboard-homelab-overview.yaml
