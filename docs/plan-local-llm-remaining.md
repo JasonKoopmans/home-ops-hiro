@@ -1,6 +1,6 @@
 # Local LLM: remaining work
 
-> **Status:** in progress. Written 2026-12-21, for an agent that has not seen the earlier work and runs in a loop. Progress lives in the state file (*The loop*), not here.
+> **Status:** historical (2026-12-22). The loop finished tasks 1 to 7; the owner still has to merge the role PR in `home-ops-private` and test SSH over Tailscale, and task 8 (tune the limits) waits for real calls. Kept for the reasoning: do not follow it as a procedure. `guest-server.sh` and `guest-build.sh`, named below, were removed in #1344.
 
 Read [local-llm](local-llm.md) first, then only the parts of [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) a task names.
 
@@ -135,11 +135,11 @@ Branch `feat/ai-server` in `home-ops-private`, local until PR C. Read its `AGENT
 
 | Item | Value |
 |---|---|
-| Build | tag from `llama_cpp_version`, start at `b13529` (the commit measured in December). Flags as in `scripts/mac-pro-llm/guest-build.sh`: this Xeon has AVX but not AVX2, so the ready-made downloads are not safe to assume |
+| Build | tag from `llama_cpp_version`, start at `b13529` (the commit measured in December). Flags as in `guest-build.sh` (since removed; now in the role): this Xeon has AVX but not AVX2, so the ready-made downloads are not safe to assume |
 | Location | `/opt/ai/llama.cpp/<version>/`, with a symlink `current`. Built by an unprivileged user; installed files owned by root. Set `LD_LIBRARY_PATH` to that folder, because the build embeds the path it was built in |
 | Model | `Qwen3-8B-Q4_K_M.gguf` from `unsloth/Qwen3-8B-GGUF` at revision `a6adef130ffb23ddaf1a62fec9dced968c9bc482`, sha256 `120307ba529eb2439d6c430d94104dabd578497bc7bfe7e322b5d9933b449bd4`, into `/var/lib/ai/models/`. Use `-m`, not `-hf` |
 | User | system user `llama`, no login, `SupplementaryGroups=render video` |
-| Command | as in `scripts/mac-pro-llm/guest-server.sh` (both GPUs named, context, slots, alias, `--no-ui`), plus `--metrics` |
+| Command | as in `guest-server.sh` (since removed; now the role's unit template) (both GPUs named, context, slots, alias, `--no-ui`), plus `--metrics` |
 | Lockdown | `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `DevicePolicy=closed`, `DeviceAllow=char-drm rw`, `CacheDirectory=llama-server` with `XDG_CACHE_HOME=/var/cache/llama-server` |
 | Keys | one file per caller in `/etc/llama-server/keys/`: `gateway` (take over the existing `/etc/llama-server/api-key`) and `metrics` (new, for Alloy). Each file ends with a newline, or two keys run together when the role joins them into the file the server reads, one key per line. `root:root` 600, passed with `LoadCredential`. Generated on the VM if missing, `no_log: true` |
 
@@ -163,7 +163,7 @@ systemctl stop llama-server; systemd-run --collect --unit=gpu-test --setenv=LD_L
 **Done when** `ai:apply` then `ai:check` pass, a second `ai:apply` reports no changes, both pass again after a reboot, and `task lint` is clean. Write
 `docs/runbooks/ai-server.md` in the private repository: onboarding from a fresh Ubuntu VM, apply, check, undo.
 
-**Undo:** the snapshot, or `guest-server.sh install` from this repository, which puts the old unit back.
+**Undo:** the snapshot, or the Undo section of `docs/runbooks/ai-server.md` in `home-ops-private` (`guest-server.sh install` no longer exists).
 
 ## Task 2: firewall and system updates
 
@@ -491,7 +491,7 @@ Then add an *Images* section to `local-llm.md` with an example call. **Undo:** r
   between two steps. The `metrics` key stays on the VM, so changing it needs only a restart of `llama-server` and Alloy.
 - **Later, hands-off:** when the planned runner exists (the automated-updates plan in the private repository), add `ai` as one more target there. Until then an update is one merge and one command. Add this to that plan as a line, no more.
 
-Then retire what the role replaces: remove `guest-server.sh` and `guest-build.sh` here, and point the runbook at the role. Keep the benchmark scripts and fix their paths. Keep the
+Then retire what the role replaces: `guest-server.sh` and `guest-build.sh` were removed here (#1344), and point the runbook at the role. Keep the benchmark scripts and fix their paths. Keep the
 host scripts.
 
 **Done when** the bad update rolled back, the real one passed, `ai:seal` refuses a file that holds anything else, and the runbook covers update, rollback, key change and rebuild from a fresh VM. Then publish PR C with everything from tasks 1 to 6.
