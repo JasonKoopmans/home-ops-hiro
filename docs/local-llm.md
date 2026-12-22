@@ -175,6 +175,22 @@ Checked 2026-12-22: one chat call with an unusual word in the prompt, and a six-
 
 **After a hang, read the kernel log in Loki first**: a stuck card leaves `amdgpu` timeout or reset lines before anything else notices.
 
+### SSH to the AI VM over Tailscale
+
+**Open problem (2026-12-22):** from a phone hotspot with Tailscale on, `ssh` to 192.168.1.33 timed out. The cause is not known.
+
+Ruled out the same day, from the home network, by forcing connections through the Mac's Tailscale interface: port 22 on the VM opened and
+answered with its SSH banner, `vm08` answered on 22 and 8006, and Talos nodes on 192.168.25.0/24 answered. So the VM's firewall and the router's
+advertised routes work, and what is left is the hotspot side. SSH on the home network is not affected.
+
+On the hotspot, run these on the Mac, where `utunN` below means the Tailscale interface:
+
+1. `tailscale status`: is it connected, and is the router (`gw01`) listed as active and not offline?
+2. `tailscale ping gw01`: no answer means the Mac cannot reach the router from outside. Look at the router's Tailscale and firewall.
+3. `route -n get 192.168.1.33`: the interface must be `utunN`. If it is `en0`, the hotspot uses the same addresses as home, or the Mac is not
+   accepting the router's routes.
+4. `nc -vz -G 5 192.168.1.18 22` (the Proxmox host): if this works and the VM does not, the fault is specific to the VM after all.
+
 ## Keys
 
 `sops edit kubernetes/apps/default/llm/app/secret.sops.yaml`. In `llm-client-keys`, each entry is `<app name>: <key>`. Add an entry
