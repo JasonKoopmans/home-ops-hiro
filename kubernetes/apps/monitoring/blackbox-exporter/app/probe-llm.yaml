@@ -50,3 +50,51 @@ spec:
   targets:
     staticConfig:
       static: ["https://llm.${SECRET_DOMAIN}/v1/models"]
+---
+# nginx on the VM, through the llm-images Service. Draws nothing.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: llm-images-health
+spec:
+  jobName: llm-images-health
+  interval: 60s
+  module: http_llm_images
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static: ["http://llm-images.default.svc.cluster.local:8082/health"]
+---
+# No key: must be 401. LlmAuthMissing fires on this probe, as on llm-auth.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: llm-images-auth
+spec:
+  jobName: llm-images-auth
+  interval: 60s
+  module: http_llm_images_no_key
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static: ["https://llm.${SECRET_DOMAIN}/v1/images/generations"]
+---
+# The client key and an empty body through the gateway: 400, nothing drawn.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: llm-images-key
+spec:
+  jobName: llm-images-key
+  interval: 2m
+  module: http_llm_images_key
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static: ["https://llm.${SECRET_DOMAIN}/v1/images/generations"]

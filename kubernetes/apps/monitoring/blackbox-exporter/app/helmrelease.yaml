@@ -65,6 +65,41 @@ spec:
             method: GET
             preferred_ip_protocol: ip4
             valid_status_codes: [401]
+        # The image server's page through the llm-images Service (nginx on the VM). It draws
+        # nothing. Never probe with a real image: each one takes 19 s of 8 CPU cores.
+        http_llm_images:
+          prober: http
+          timeout: 10s
+          http:
+            method: GET
+            preferred_ip_protocol: ip4
+            valid_status_codes: [200]
+        # No key, empty body. If authentication ever fails open the empty body draws nothing (400).
+        http_llm_images_no_key:
+          prober: http
+          timeout: 10s
+          http:
+            method: POST
+            preferred_ip_protocol: ip4
+            headers:
+              Content-Type: application/json
+            body: '{}'
+            valid_status_codes: [401]
+        # The client key and an empty body: draws nothing, answers 400 "prompt required". The only
+        # probe that sees the gateway and the VM disagree about the image key.
+        http_llm_images_key:
+          prober: http
+          timeout: 10s
+          http:
+            method: POST
+            preferred_ip_protocol: ip4
+            headers:
+              Content-Type: application/json
+            body: '{}'
+            authorization:
+              credentials_file: /etc/blackbox/llm/key
+            valid_status_codes: [400]
+            fail_if_body_not_matches_regexp: ['prompt required']
         dns_k8s_gateway_internal:
           prober: dns
           timeout: 5s
