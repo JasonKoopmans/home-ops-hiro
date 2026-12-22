@@ -29,9 +29,8 @@ checkable, not aspirational — "once 14d of data exists" rather than "later".
 
 | # | What | Trigger — look again when | Lives in |
 |---|---|---|---|
-| 1 | CNPG postgres memory + barman sidecar resource values are unmeasured guesses (postgres CPU request was measured and cut 500m → 250m on 2026-10-04; re-check its p99 at the same time) | ~14d of real workload data exists (2026-10-10) | `kubernetes/apps/database/postgres/app/cluster.yaml`, `objectstore.yaml`; [plan-cloudnative-pg.md](plan-cloudnative-pg.md) §3 |
 | 2 | `postgres` `storage.size: 10Gi` is a pure placeholder — no schema existed when set | Real data volume is known (LifeOS lands) | `kubernetes/apps/database/postgres/app/cluster.yaml` |
-| 3 | `shared_buffers` deliberately left at the 128MB default | Alongside #1 — tuning without a workload is guessing | [plan-cloudnative-pg.md](plan-cloudnative-pg.md) §3 |
+| 3 | `shared_buffers` deliberately left at the 128MB default (`lifeos` 42MB, hit ratio 99.9%, checked 2026-12-21) | The largest database passes ~128MB, or its cache hit ratio falls below 99% | [plan-cloudnative-pg.md](plan-cloudnative-pg.md) §3 |
 | 4 | Restore drill proves correctness but **not real RTO** — 3 live runs so far are all against a near-empty database (151-377s recovered-in-N-s, correctness proxy only) | A real tenant has data; then read the `recovered in N s` line the drill prints | [runbook-postgres-recovery.md](runbook-postgres-recovery.md) §3 |
 | 5 | Restore-drill script is ~230 lines of shell embedded in YAML — no shellcheck, no tests | It grows another meaningful step or needs branching logic → move to `containers/` + GHCR | `kubernetes/apps/database/postgres-restore-drill/app/cronjob.yaml` (header) |
 | 6 | Tenant databases inherit PostgreSQL's default `CONNECT` grant to `PUBLIC` | Each new tenant `Database` CR → pair it with `REVOKE CONNECT ... FROM PUBLIC` | [runbook-postgres-recovery.md](runbook-postgres-recovery.md) §5 |
@@ -67,6 +66,7 @@ checkable, not aspirational — "once 14d of data exists" rather than "later".
 
 | What | Outcome |
 |---|---|
+| CNPG postgres and barman sidecar resource values were unmeasured guesses (old row 1) | Closed 2026-12-21 — measured over 14d: postgres memory request cut 1Gi → 768Mi, limit and CPU request kept, sidecar values confirmed. Figures and new thresholds in [plan-cloudnative-pg.md](plan-cloudnative-pg.md) §3 |
 | openreel rebuilt itself (`git clone` + `pnpm build`) on every pod start, a poor scale-to-zero candidate (old row 12) | Closed 2026-12-20 — dropped: OpenReel was removed (phase 1 in #1330) and replaced by `default/kdenlive`, which is scaled by hand, not by KEDA |
 | `default/pq-sops-test`, the throwaway proof that Flux decrypts a file encrypted to a post-quantum age recipient alone (old row 29) | Closed 2026-12-07 — passed: kustomize-controller v1.10.2 decrypted it and the value read back correctly. Result recorded in [crypto-posture.md](crypto-posture.md); app removed. Delete the hand-made Secret `pq-sops-test-age` in `default` once the removal has merged |
 | CNPG backups unproven (no base backup had ever fired) | Closed 2026-08-25 — first backup verified, restore drill passed, now automated weekly |

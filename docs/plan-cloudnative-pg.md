@@ -232,9 +232,9 @@ one.
 
 ## §3 Informed guesses to revisit with real data
 
-These were set without measurement because no workload exists yet. They are
-starting points chosen to be slightly generous, **not** tuned values. Each needs
-~14d of real runtime data before it means anything.
+These were set without measurement because no workload existed. The resource
+rows were measured on 2026-12-21 and now carry the threshold that should make you
+look again; `storage.size` is still a placeholder.
 
 The measurement method is in the instructions' Resource Requests & Limits section — in short,
 `max_over_time(container_memory_working_set_bytes{...}[14d])` via Thanos, then
@@ -250,16 +250,16 @@ behaviour under load.
 
 | Setting | Current | Basis | Revisit when |
 |---|---|---|---|
-| Operator `requests` / `limit` | 50m / 128Mi, limit 512Mi | Measured 78Mi idle; headroom for reconciling 3 instances | After phase 2 runs |
-| Plugin controller `requests` / `limit` | 50m / 64Mi, limit 256Mi | Measured 29Mi idle | After first base backups |
-| Postgres `requests` | 250m CPU / 1Gi | CPU measured 2026-10-04 over 8d: primary p99 71m, max 296m, replicas ≤14m, so cut from a 500m guess (see below). Memory is still the original guess | Memory: 14d of data exists (2026-10-10) |
-| Postgres memory `limit` | 2Gi | ~2x the request | 14d of data exists |
-| Sidecar `requests` | 50m CPU / 128Mi | Idle between WAL segments; matches repo's 50m convention | After first few base backups |
-| Sidecar memory `limit` | 512Mi | ~4x request, to absorb gzip + multipart upload buffers | After first few base backups |
+| Operator `requests` / `limit` | 50m / 128Mi, limit 512Mi | Peak 124Mi over 14d (checked 2026-12-21) | Peak passes ~250Mi |
+| Plugin controller `requests` / `limit` | 50m / 64Mi, limit 256Mi | Peak 50Mi over 14d (checked 2026-12-21) | Peak passes ~128Mi |
+| Postgres `requests` | 250m CPU / 768Mi | Measured 2026-12-21 over 14d: primary CPU p99 23m, max 216m; memory p99 672Mi, peak 675Mi (see below) | Primary memory p99 passes 768Mi |
+| Postgres memory `limit` | 2Gi | ~3x the 675Mi peak; kept above the usual 2x because the peak rose in the last two days measured | Peak passes 1Gi |
+| Sidecar `requests` | 50m CPU / 128Mi | Memory p99 108Mi or less over 14d (checked 2026-12-21) | Memory p99 passes 128Mi |
+| Sidecar memory `limit` | 512Mi | ~3x the 159Mi peak; upload buffers grow with the database | Peak passes 256Mi |
 | `storage.size` | 10Gi | Pure placeholder — no schema exists yet | Once real data volume is known |
 
 **These are now multiplied by three.** At `instances: 3` the cluster books
-**750m CPU / 3Gi** in requests (plus 150m / 384Mi across the three sidecars), and
+**750m CPU / 2.25Gi** in requests (plus 150m / 384Mi across the three sidecars), and
 30Gi of Longhorn capacity. The aggregate is what constrains scheduling. Replicas
 mostly replay WAL and are lighter than the primary, but CNPG applies one
 `resources` block to every instance — so when measurement showed replicas idling,
@@ -279,20 +279,30 @@ a guess**, and `shared_buffers` still waits on the same data. The revisit on
 it still sits well under 250m. A change to the shared `resources` block restarts the primary in place
 (`primaryUpdateMethod` defaults to `restart`), not a switchover.
 
+**Memory measured and the request cut 1Gi → 768Mi (2026-12-21).** 14d window,
+13 days of samples, no OOM kills. Primary working set p99 672Mi, peak 675Mi (RSS
+peak 450Mi); it sat near 130Mi until the last two days of the window. Replicas
+mostly 100-190Mi with one 260Mi peak. The request covers the primary's peak and
+returns 256Mi per instance to the scheduler (`hiro-cmp-01`, which holds a
+replica, had 94% of its memory requested). The 2Gi limit is unchanged. CPU: p99
+23m, max 216m, so 250m stays. Sidecar values are confirmed unchanged. As with
+the CPU cut, the change restarts the primary in place.
+
 **No CPU limits anywhere**, by repo convention (74 memory limits vs. 12 CPU
 limits across `kubernetes/apps/`). CFS throttling is particularly bad for a
 database — latency spikes while locks are held — and worse for a backup sidecar
 mid-upload than simply letting it burst.
 
-**`shared_buffers` is unset**, so PostgreSQL's stock 128MB default applies.
-That is conservative for a 1–2Gi container, but tuning it without a workload to
-measure would be guessing. Revisit alongside the resource numbers.
+**`shared_buffers` is unset**, so PostgreSQL's stock 128MB default applies. Left
+that way (checked 2026-12-21): `lifeos` is 42MB, smaller than the buffer pool,
+with a 99.9% cache hit ratio. Look again when the database outgrows the pool or
+the hit ratio falls below 99%.
 
 **Central `barman-cloud` Deployment** ships as `resources: {}` in the vendored
 manifest. Bounded at 50m/64Mi requests and a 256Mi memory limit via a Kustomize
 `patches:` entry in the app's `kustomization.yaml` — *not* by editing the
 vendored file, so re-vendoring on upgrade stays a clean copy of the release
-asset. Also an informed guess: it is a single mostly-idle Go gRPC service that
+asset. Set as a guess, confirmed by the 14d peak of 50Mi: it is a single mostly-idle Go gRPC service that
 brokers backup calls and does not move backup data itself (the per-instance
 sidecars do that).
 
