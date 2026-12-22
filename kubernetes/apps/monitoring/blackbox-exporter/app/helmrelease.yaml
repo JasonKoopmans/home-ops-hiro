@@ -56,6 +56,15 @@ spec:
               credentials_file: /etc/blackbox/llm/key
             valid_status_codes: [200]
             fail_if_body_not_matches_regexp: ['"choices"']
+        # No key at all. The gateway adds the VM's key to every call it lets through, so if the
+        # SecurityPolicy were ever missing the endpoint would be open. 401 is the healthy answer.
+        http_llm_no_key:
+          prober: http
+          timeout: 10s
+          http:
+            method: GET
+            preferred_ip_protocol: ip4
+            valid_status_codes: [401]
         dns_k8s_gateway_internal:
           prober: dns
           timeout: 5s
