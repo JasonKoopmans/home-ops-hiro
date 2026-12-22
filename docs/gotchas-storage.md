@@ -251,10 +251,14 @@ ran 24 minutes and ended `BackoffLimitExceeded`. Both attempts for the `n8n` vol
 
 ## Detached volumes are attached for recurring snapshot and backup jobs
 
-`allow-recurring-job-while-volume-detached` is `true` (set in the Longhorn HelmRelease). Before that, the 02:45 UTC backup and the 6-hourly
+The Longhorn HelmRelease sets `allow-recurring-job-while-volume-detached` to `true`. The live Setting was still `false` before that change
+merged (checked 2026-12-22), so confirm it took effect:
+`kubectl -n storage get settings.longhorn.io allow-recurring-job-while-volume-detached`. Before the change, the 02:45 UTC backup and the 6-hourly
 snapshots skipped every detached volume, and nothing alerted: on 2026-12-19 `minecraft-pvc` had last been backed up on 2026-12-07, although
 the app had run since. `LonghornBackupFailuresDetected` watches failed backups, not missing ones.
 
+- **Until the live value reads `true`, before scaling an app down for a while,** take a backup while the volume is still attached:
+  `scripts/longhorn-backup-all.sh --volume <pv name>`.
 - **A workload can wait to start** while a job holds its volume (backup 02:45 UTC, snapshots every 6 h at :15).
 - **Trim jobs still skip detached volumes**, so this does not cause the `failed to find valid mountpoint` failure described above.
 - **To list stale volumes:** `kubectl -n storage get volumes.longhorn.io -o custom-columns='LAST:.status.lastBackupAt,STATE:.status.state,PVC:.status.kubernetesStatus.pvcName' | sort`.
