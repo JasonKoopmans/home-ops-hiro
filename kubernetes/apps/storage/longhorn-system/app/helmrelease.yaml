@@ -106,6 +106,8 @@ spec:
       # workload starting in that window waits until the job finishes. Trim jobs
       # still skip detached volumes (longhorn-manager v1.13.1,
       # app/recurringjob/volume.go, taskRequiresAttachedVolume).
+      # Confirm after a merge that the live Setting
+      # allow-recurring-job-while-volume-detached reads true.
       allowRecurringJobWhileVolumeDetached: true
       createDefaultDiskLabeledNodes: true
       defaultDataLocality: best-effort
@@ -125,8 +127,9 @@ spec:
       # the drain's own pod eviction does. Volumes with 2+ replicas are
       # unaffected. Cost: that single-replica workload is down until the node is
       # back (postgres keeps serving from its other two instances).
-      # Chart defaults only seed a fresh install: the live Setting
-      # (settings.longhorn.io node-drain-policy) must be checked after a merge.
+      # longhorn-manager applies a changed defaultSettings value to the existing
+      # install (it watches the longhorn-default-setting ConfigMap); confirm on
+      # the live settings.longhorn.io object after a merge.
       nodeDrainPolicy: allow-if-replica-is-stopped
       orphanAutoDeletion: true
       # Deliberately FALSE (also the Longhorn default; stated explicitly to
