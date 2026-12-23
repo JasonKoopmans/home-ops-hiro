@@ -128,8 +128,7 @@ spec:
           #
           # apiserver_request_duration_seconds_bucket (~42.4k series, ~14% of the
           # TSDB) is dropped: its only consumer was the API Server Watch Cache
-          # tuning dashboard, retired in this commit once that exercise concluded
-          # (see talos/patches/controller/cluster.yaml default-watch-cache-size).
+          # tuning dashboard, retired once that exercise concluded.
           # No PrometheusRule reads it, and the chart's own API Server dashboard
           # does not either — it reads recording rules derived from the _sli_
           # variant below, not this metric.
@@ -353,10 +352,12 @@ spec:
         # Alertmanager or the Thanos storegateway, to avoid CPU contention
         # (see monitoring/thanos helmrelease.yaml for the matching rule).
         affinity:
-          # Soft preference for the 3-CPU nodes (cmp-01/cmp-02). Prometheus is
-          # the heaviest stateful I/O workload here; keeping it off the 2-CPU
-          # node (cmp-03) avoids saturating it. Preference, not a
-          # hard requirement — it still schedules elsewhere if these are full.
+          # Soft preference for the worker, cmp-06 (3 vCPU). Prometheus is the
+          # heaviest stateful I/O workload here; keeping it off the 2-CPU node
+          # (cmp-03) avoids saturating it. It moved off cmp-01 to make room for
+          # the kube-apiserver memory request (talos/control-plane/00-cluster.yaml):
+          # with it, cmp-01 would have been 97% requested (checked 2026-12-23).
+          # Preference, not a hard requirement — it still schedules elsewhere.
           # Matched by hostname since the nodes carry no CPU-tier label.
           nodeAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
@@ -365,7 +366,7 @@ spec:
                   matchExpressions:
                     - key: kubernetes.io/hostname
                       operator: In
-                      values: ["hiro-cmp-01", "hiro-cmp-02"]
+                      values: ["hiro-cmp-06"]
           podAntiAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
               - weight: 100
