@@ -14,3 +14,9 @@ patches:
     target:
       kind: DaemonSet
       name: kube-multus-ds
+# install.yaml is vendored from upstream and names the floating `snapshot-thick`
+# tag. The released version is pinned here, for the daemon and the
+# install-multus-binary init container alike. Renovate updates tag and digest.
+images:
+  - name: ghcr.io/k8snetworkplumbingwg/multus-cni
+    newTag: v4.3.2-thick@sha256:109b885d8752fe7a7bc3b2371750bfad6789b8b8e2d0b0820b337386ba9b93c9
