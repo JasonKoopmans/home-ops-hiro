@@ -26,7 +26,7 @@ node runs short (mostly of memory) the things that matter are the last to suffer
 | D1 | The implementor opens PRs; the owner merges all of them | decided |
 | D2 | Memory: request is 45-day P90 plus 10%, limit is 1.5 to 2.0 times the 45-day peak | decided |
 | D3 | Postgres: accept the in-place restart, about 13 seconds without writes; keep `primaryUpdateMethod: restart` | recommended |
-| D4 | Every workload names a class. `homelab-standard` is the chosen default; `homelab-unclassified` is given automatically, and alerts | **to confirm** |
+| D4 | Every workload names a class. `homelab-standard` is the chosen default; `homelab-unclassified` is given automatically, and alerts | decided |
 | D5 | KEDA: `HTTPScaledObject` like `audacity`, no Service aliases, internet traffic may wake `rsvp-reader` | assumed |
 | D6 | The Longhorn engine upgrade is its own task | decided |
 | D7 | `hiro-cmp-04` is retired (its own session) before PR 4 and PR 7 | done 2026-12-23 (#1351) |

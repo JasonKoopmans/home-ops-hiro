@@ -1,0 +1,54 @@
+---
+# Which workload gets which class, and why: docs/priority-classes.md.
+# `value` and `preemptionPolicy` cannot be changed in place, and deleting a class
+# that a manifest still names gets that pod rejected, hence `prune: disabled`.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: homelab-critical
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+value: 1000000
+globalDefault: false
+description: Infrastructure that applications stand on.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: homelab-apps
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+value: 100000
+globalDefault: false
+description: Applications that matter.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: homelab-standard
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+value: 0
+globalDefault: false
+description: Ordinary workloads, chosen deliberately.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: homelab-unclassified
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+value: 0
+globalDefault: true
+description: No one has chosen a class. See docs/priority-classes.md.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: homelab-low
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+value: -100
+preemptionPolicy: Never
+globalDefault: false
+description: Safe to kill at any moment.

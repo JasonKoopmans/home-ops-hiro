@@ -41,6 +41,7 @@ New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spik
 | Doc | Use it when | Status |
 |---|---|---|
 | [runbook-add-app](runbook-add-app.md) | Adding an application: namespace group, chart source, `kustomization.yaml`, registering it | live |
+| [priority-classes](priority-classes.md) | Choosing a workload's priority class (every workload names one), who is in which class, where it is set and what keeps bootstrap safe | live |
 | [runbook-remove-app](runbook-remove-app.md) | Removing an application: the two-phase GitOps removal, PVC data, shared-resource watchouts | live |
 | [runbook-renovate-prs](runbook-renovate-prs.md) | Merging Renovate PRs around a maintenance window, paired chart PRs, the CRDs-first Prometheus upgrade order, the updates that never auto-merge | live |
 | [runbook-review-dependency-pr](runbook-review-dependency-pr.md) | Judging whether a version bump is safe to merge (bundled versions, upstream issues, testing with real values), then watching it land with `scripts/flux-rollout-check.sh` | live |
