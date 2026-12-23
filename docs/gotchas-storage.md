@@ -192,7 +192,7 @@ Why the pod was never marked not-ready is unknown.
 - **Fix:** delete that node's manager pod (`kubectl -n storage delete pod <longhorn-manager-pod>`). It sits `Terminating` while the
   node is off, but its endpoint turns `ready: false`; 30 server-side dry-run annotates of a PVC then had no failure.
 - **Expected afterwards:** DaemonSet alerts for `longhorn-manager` until the node returns or is removed. For a node that will stay
-  off, see [runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md): it still counts as an etcd member.
+  off, see [removing a dead control-plane node](runbook-talos-demote-control-plane.md#removing-a-dead-control-plane-node): it still counts as an etcd member.
 
 ## A replica stuck "rebuilding" after an outage blocks snapshot purge, and so trim
 

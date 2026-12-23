@@ -84,6 +84,8 @@ Why Helm gives up early:
 - A single-replica Deployment on a ReadWriteOnce volume with `RollingUpdate` deadlocks when the new pod lands on another
   node (`ContainerCreating` forever). Set `Recreate`; see Storage in `.github/copilot-instructions.md`.
 - A slow image pull on one node. Compare `kubelet_image_pull_duration_seconds` by node.
+- A node is down, so a DaemonSet in the release never reads ready, even one the upgrade does not change
+  ([gotchas-flux-helm](gotchas-flux-helm.md#a-node-that-is-down-fails-upgrades-of-charts-with-a-daemonset)).
 - helm-controller restarted mid-upgrade. Seen once, on 2026-10-03 (#737), during a Renovate batch that included the
   flux-operator group: three interrupted upgrades ended `Stalled` with `MissingRollbackTarget` and a single-entry
   `.status.history`, so there was no earlier release to roll back to. That mechanism is inferred (helm-controller dropping

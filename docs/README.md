@@ -57,7 +57,7 @@ New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spik
 |---|---|---|
 | [runbook-flux-not-ready](runbook-flux-not-ready.md) | `FluxResourceNotReady`: a Kustomization/HelmRelease/source is stuck | live |
 | [runbook-thanos-query-memory](runbook-thanos-query-memory.md) | `PodMemoryRestartedWhileHot` on `thanos-query`, or a Grafana dashboard that times out: why heavy dashboards OOM it, the guards, the slow-query log, profiling safely | live |
-| [runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md) | Demoting a control-plane node to a worker (or promoting): reset, etcd quorum order for 5 to 3, VIP, Longhorn, topf layout; what is unverified | live |
+| [runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md) | Demoting a control-plane node to a worker (or promoting): reset, etcd quorum, VIP, Longhorn, topf layout, the etcd scrape list; what is unverified; removing a dead node | live |
 | [runbook-node-disk-slow](runbook-node-disk-slow.md) | `NodeSystemDiskWriteLatencyHigh`, or the etcd fsync alerts | live |
 | [runbook-longhorn-volume-trim](runbook-longhorn-volume-trim.md) | `instance-manager` CPU pegged, Prometheus rule groups missing evaluations, bloated Longhorn volumes | live |
 | [runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md) | `AdmissionWebhookRejectingContinuously` on `validator.longhorn.io`: a Snapshot CR that cannot be deleted | live |
@@ -72,7 +72,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 
 | Doc | Covers |
 |---|---|
-| [gotchas-flux-helm](gotchas-flux-helm.md) | Rollback on one-way charts, dead per-app `upgrade:` blocks, hook Jobs that stall an upgrade, what static validation cannot catch, chart schemas Helm 4.3.3 rejects, PVC growth, chart sources, private images, app-template resource naming, orphaning a stray HelmRelease |
+| [gotchas-flux-helm](gotchas-flux-helm.md) | Rollback on one-way charts, dead per-app `upgrade:` blocks, hook Jobs that stall an upgrade, upgrades failing while a node is down, what static validation cannot catch, chart schemas Helm 4.3.3 rejects, PVC growth, chart sources, private images, app-template resource naming, orphaning a stray HelmRelease |
 | [gotchas-storage](gotchas-storage.md) | Trim versus snapshot-chain removal, a replica stuck rebuilding, backup S3 lock contention, the robustness metric shape, hypervisor pool faults behind guest disk errors, why a volume grow is rejected, manager-outage amplifiers, silent chart changes, a dropped iSCSI NetworkPolicy rule (1.13.1), the post-upgrade attach test, engine upgrades, node and disk config, shared RWO volumes |
 | [gotchas-observability](gotchas-observability.md) | Alertmanager routing, alerts that cannot clear on their own, PodMonitor ports, node request alerts, Loki and Alloy (including how to find a pod's logs and what labels they carry, and the log level names each source uses), Thanos, known monitoring blind spots |
 | [gotchas-cluster](gotchas-cluster.md) | Dormant BGP, the `Database` CRD clash, the 50-image cap on `node.status.images`, a node rebuilt with less RAM, one node's pods unable to reach ClusterIPs, a Cilium upgrade stuck on one agent's init container (memory limit smaller than the binary), CoreDNS `autopath` versus `toFQDNs`, Cilium dropping (not rejecting) blocked egress so clients hang, `RuntimeDefault` seccomp blocking user namespaces, the unexplained all-node drop, high CPU on a 2-CPU node, the 2026-11-14 etcd defrag (per member, followers first, leader last) |
