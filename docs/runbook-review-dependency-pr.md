@@ -114,6 +114,8 @@ Compare the list with what step 1 predicted. A Helm release you did not expect t
 
 - confirm the new version is the one running (`kubectl get deploy -o wide`, or the operator's status)
 - look at the alerts again, and separate new ones from those firing before the merge
+- for a chart with many metrics (kube-prometheus-stack, Cilium, Longhorn, Envoy Gateway), a few hours later, compare head series
+  with the trigger under *When to run it* in [runbook-prometheus-cardinality](runbook-prometheus-cardinality.md): upgrades add names
 - look at etcd on hiro-cmp-05 again. Several image pulls at once on its slow disk pushed commit latency to about 1.4 s for roughly
   three minutes after #1245, and the API server there failed a probe. It recovered by itself. If it does not, use
   [runbook-node-disk-slow](runbook-node-disk-slow.md)

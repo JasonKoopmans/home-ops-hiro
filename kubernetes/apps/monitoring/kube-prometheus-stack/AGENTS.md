@@ -23,3 +23,7 @@ Alert rules live with the Prometheus stack, not with the app they watch: `kubern
 **What already alerts, and where it routes,** needs no cluster credentials through the Grafana MCP (`grafana_api_request`, GET only): `/api/datasources/proxy/uid/prometheus/api/v1/rules?type=alert` lists every loaded rule with its state, and `/api/datasources/proxy/uid/alertmanager/api/v2/alerts` lists firing alerts with their `receivers` (`.../telegram-warnings` is the digest, `null` is a blackhole). Datasource uids: `thanos` (default; raw 7d, then 5m/1h), `prometheus` (3d), `alertmanager`. Range queries through the MCP return raw JSON and can exceed the token limit, so prefer instant queries built on `count_over_time` / `max_over_time`.
 
 The `jq` filters, the three post-merge checks and how to read raw (not downsampled) Thanos data are in the same runbook, [`docs/runbook-alert-rule-testing.md`](../../../../docs/runbook-alert-rule-testing.md).
+
+## Trimming metrics
+
+After upgrading this chart, or when a query comes back empty, read [`docs/runbook-prometheus-cardinality.md`](../../../../docs/runbook-prometheus-cardinality.md): upgrades add metric names, and drop rules (most are in this directory's `helmrelease.yaml`) remove the large unread ones.
