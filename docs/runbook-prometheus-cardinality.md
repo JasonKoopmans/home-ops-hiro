@@ -25,7 +25,8 @@ dashboard in the monitoring Grafana came from a ConfigMap, and the LifeOS Grafan
 - **`_bucket` first.** Keep `_sum` and `_count` when you can, so rates and averages still work.
 - **Keep what you would reach for in an incident**, even unread, and write it under *Kept on purpose*.
 - **Search `docs/` for the name.** A query written in a runbook or plan is a reader the script cannot see (its last column shows these).
-- **The owner approves the list** before anything is dropped. A dropped series cannot be recovered.
+- **The owner approves the list** before anything is dropped. Samples not scraped are gone for good; removing the rule only restores
+  the series from then on. History already in Thanos stays.
 
 ## Where a drop goes
 
