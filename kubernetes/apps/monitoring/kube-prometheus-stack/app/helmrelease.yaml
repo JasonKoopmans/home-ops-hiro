@@ -166,6 +166,18 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: prober_probe_duration_seconds_bucket|kubernetes_feature_enabled|workqueue_work_duration_seconds_bucket|workqueue_queue_duration_seconds_bucket
+          # Unread histograms, approved 2026-12-23 (~3,900 series): no rule or
+          # dashboard reads them (docs/runbook-prometheus-cardinality.md).
+          - action: drop
+            sourceLabels: [__name__]
+            regex: apiserver_admission_controller_admission_duration_seconds_bucket|apiserver_flowcontrol_request_execution_seconds_bucket|apiserver_flowcontrol_priority_level_request_utilization_bucket|rest_client_request_size_bytes_bucket|rest_client_response_size_bytes_bucket
+          # Per-resource counters, and _sum/_count left over from histograms,
+          # approved 2026-12-23 (~30,600 series; they grow with every CRD). This
+          # gives up per-resource request rates and averages for these names.
+          # apiserver_request_sli_duration_seconds_sum is kept on purpose.
+          - action: drop
+            sourceLabels: [__name__]
+            regex: etcd_requests_total|etcd_bookmark_total|watch_cache_capacity|apiextensions_openapi_v2_regeneration_count|apiextensions_openapi_v3_regeneration_count|apiserver_storage_consistency_checks_total|apiserver_storage_list_total|apiserver_storage_list_fetched_objects_total|apiserver_storage_list_evaluated_objects_total|apiserver_storage_list_returned_objects_total|apiserver_watch_cache_events_dispatched_total|apiserver_watch_cache_initializations_total|apiserver_watch_cache_resource_version|apiserver_watch_events_total|etcd_request_duration_seconds_sum|etcd_request_duration_seconds_count|apiserver_request_duration_seconds_sum|apiserver_request_duration_seconds_count|apiserver_response_sizes_sum|apiserver_response_sizes_count|apiserver_storage_list_duration_seconds_sum|apiserver_storage_list_duration_seconds_count|apiserver_watch_cache_initialization_duration_seconds_sum|apiserver_watch_cache_initialization_duration_seconds_count|apiserver_watch_cache_read_wait_seconds_sum|apiserver_watch_cache_read_wait_seconds_count|apiserver_watch_events_dispatch_duration_seconds_sum|apiserver_watch_events_dispatch_duration_seconds_count|apiserver_watch_events_sizes_sum|apiserver_watch_events_sizes_count|apiserver_watch_list_duration_seconds_sum|apiserver_watch_list_duration_seconds_count
 
     # Not otherwise customized — chart defaults for scrape config are fine. This
     # block exists only to drop the same client-go workqueue/feature-gate series
@@ -178,6 +190,10 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: kubernetes_feature_enabled|workqueue_work_duration_seconds_bucket|workqueue_queue_duration_seconds_bucket
+          # Unread histograms, approved 2026-12-23 (~1,400 series).
+          - action: drop
+            sourceLabels: [__name__]
+            regex: scheduler_event_handling_duration_seconds_bucket|rest_client_request_size_bytes_bucket|rest_client_response_size_bytes_bucket|rest_client_rate_limiter_duration_seconds_bucket
 
     # See kubeScheduler above — same client-go workqueue/feature-gate series,
     # emitted by kube-controller-manager under its own job.
@@ -187,6 +203,10 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: kubernetes_feature_enabled|workqueue_work_duration_seconds_bucket|workqueue_queue_duration_seconds_bucket
+          # Unread histograms, approved 2026-12-23 (~400 series).
+          - action: drop
+            sourceLabels: [__name__]
+            regex: rest_client_request_size_bytes_bucket|rest_client_response_size_bytes_bucket|rest_client_rate_limiter_duration_seconds_bucket
 
     kubelet:
       serviceMonitor:
@@ -207,6 +227,44 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: kubernetes_feature_enabled|workqueue_work_duration_seconds_bucket|workqueue_queue_duration_seconds_bucket
+          # Unread histograms, approved 2026-12-23 (~900 series).
+          - action: drop
+            sourceLabels: [__name__]
+            regex: rest_client_request_size_bytes_bucket|rest_client_response_size_bytes_bucket|rest_client_rate_limiter_duration_seconds_bucket
+        # cAdvisor (/metrics/cadvisor), the source of container_*. Setting this key
+        # replaces the chart's list, so the first eight rules are the chart's own
+        # defaults (93.11.1), restated. Compare them after a chart upgrade.
+        cAdvisorMetricRelabelings:
+          - action: drop
+            sourceLabels: [__name__]
+            regex: "container_cpu_(cfs_throttled_seconds_total|load_average_10s|system_seconds_total|user_seconds_total)"
+          - action: drop
+            sourceLabels: [__name__]
+            regex: "container_fs_(io_current|io_time_seconds_total|io_time_weighted_seconds_total|reads_merged_total|sector_reads_total|sector_writes_total|writes_merged_total)"
+          - action: drop
+            sourceLabels: [__name__]
+            regex: "container_memory_mapped_file"
+          - action: drop
+            sourceLabels: [__name__]
+            regex: "container_(file_descriptors|tasks_state|threads_max)"
+          - action: drop
+            sourceLabels: [__name__, scope]
+            regex: "container_memory_failures_total;hierarchy"
+          - action: drop
+            sourceLabels: [__name__, interface]
+            regex: "container_network_.*;(cali|cilium|cni|lxc|nodelocaldns|tunl).*"
+          - action: drop
+            sourceLabels: [__name__]
+            regex: "container_spec.*"
+          - action: drop
+            sourceLabels: [id, pod]
+            regex: ".+;"
+          # Kernel memory and block I/O detail, approved 2026-12-23 (~9,500
+          # series). Kept, though unread: working set and usage, active file cache,
+          # OOM and memory events, pressure, processes, threads, network errors.
+          - action: drop
+            sourceLabels: [__name__]
+            regex: container_blkio_device_usage_total|container_creation_time_seconds|container_health_state|container_last_seen|container_memory_failcnt|container_memory_failures_total|container_memory_file_dirty_bytes|container_memory_file_writeback_bytes|container_memory_kernel_usage|container_memory_pgscan_total|container_memory_pgsteal_total|container_memory_total_inactive_file_bytes|container_memory_workingset_refault_anon_total|container_memory_workingset_refault_file_total|container_sockets
         # kubelet's per-container probe-result histogram, served on its own
         # /metrics/probes endpoint — a separate scrape path with its own
         # relabelings key, not covered by metricRelabelings above. Measured
@@ -420,6 +478,12 @@ spec:
       enabled: true
       deploymentStrategy:
         type: Recreate
+      serviceMonitor:
+        metricRelabelings:
+          # Unread histograms, approved 2026-12-23 (~2,300 series).
+          - action: drop
+            sourceLabels: [__name__]
+            regex: grafana_http_response_size_bytes_bucket|grafana_apiserver_request_duration_seconds_bucket|grafana_apiserver_request_sli_duration_seconds_bucket
       # Keep Grafana's persisted datasource rows aligned with the provisioned
       # file once the one-time stale sqlite rows from the pre-uid setup are
       # removed.
@@ -628,6 +692,14 @@ spec:
 
     kube-state-metrics:
       enabled: true
+      prometheus:
+        monitor:
+          metricRelabelings:
+            # Unread, approved 2026-12-23 (~4,900 series). kube_replicaset_owner
+            # is read by rules and stays.
+            - action: drop
+              sourceLabels: [__name__]
+              regex: kube_pod_tolerations|kube_replicaset_created|kube_replicaset_metadata_generation|kube_replicaset_spec_replicas|kube_replicaset_status_fully_labeled_replicas|kube_replicaset_status_observed_generation|kube_replicaset_status_ready_replicas|kube_replicaset_status_replicas|kube_replicaset_status_terminating_replicas
       resources:
         requests:
           cpu: 10m
