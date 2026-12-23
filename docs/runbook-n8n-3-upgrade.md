@@ -1,8 +1,8 @@
 # Runbook: upgrading n8n from 2.50.7 to 3.4.5
 
-> **Status:** cut over 2026-12-09 (04:27 UTC); soaking. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7`; the target was `3.4.4`
-> and became `3.4.5`. Remaining: the 14-day soak, then remove the rollback patch (*After the upgrade*). The *Log* at the bottom says what
-> has happened; fill it in as you go and fix what turns out wrong.
+> **Status:** cut over 2026-12-09 (04:27 UTC); soak passed and rollback patch removed
+> 2026-12-23. Written 2026-12-06 against `ghcr.io/n8n-io/n8n:2.50.7`; the target was `3.4.4` and became `3.4.5`. The rest of *After the upgrade* may still be open. The *Log* at the bottom says what has happened; fill it in as
+> you go and fix what turns out wrong.
 > Renovate PR #1019 is the 2.x ➔ 3.x bump. It floats (it pointed at `3.5.3` on 2026-12-06), so read the version in its title, not in this
 > doc, before merging.
 
@@ -344,7 +344,7 @@ restore. Counts, triggers and metrics matched the rehearsal. **Do not run the `n
 
 ## After the upgrade
 
-- **Remove the rollback patch** (#1212) 14 days after the cutover, if no n8n upgrade has failed in that time: delete the `n8n` entry
+- **Remove the rollback patch** (#1212; done 2026-12-23) 14 days after the cutover, if no n8n upgrade has failed in that time: delete the `n8n` entry
   from `kubernetes/flux/cluster/ks.yaml` and revisit-register row 27 (move it to *Closed*), in their own PR, then check
   `kubectl get hr -A -o custom-columns=NAME:.metadata.name,STRATEGY:.spec.upgrade.strategy.name` shows `RemediateOnFailure` for
   `n8n` again. Put the cutover date in the *Log* so the 14 days can be counted.
@@ -371,6 +371,7 @@ restore. Counts, triggers and metrics matched the rehearsal. **Do not run the `n
 | 2026-12-09 | Longhorn volume trimmed ([gotchas-storage](gotchas-storage.md)), then backup `backup-1912ceac9a0d4c94` | Volume 9.3 GB to 1.25 GB; backup 9.16 GB to 1.34 GB |
 | 2026-12-09 | Offline rehearsal on `3.4.5` (*Phase 3*) | Passed; editor click-through left to the owner |
 | 2026-12-09 04:27 UTC | Prep #1223 merged (package setting dropped, 10m timeout, no Renovate automerge); backup `n8n-pre-cutover-20261209` (1.35 GB, Completed); #1019 merged at 04:27:30 | 3.4.5 live at 04:30:53, 0 restarts, 36 workflows / 11 active / 19 credentials unchanged, 32 triggers activated, Health inbox puller succeeded at 04:34:33 |
-| 2026-12-09 | **Cutover date for the 14-day rule: remove the rollback patch on or after 2026-12-23** | Pending |
+| 2026-12-09 | **Cutover date for the 14-day rule: remove the rollback patch on or after 2026-12-23** | Done 2026-12-23 |
 | 2026-12-09 06:57 UTC | Soak check, 2.5 h after cutover | 0 restarts. Health inbox puller succeeded on all 21 runs; Todoist Metrics, Gmail to Obsidian and Package Delivery also succeeded. **The digests did not run at 06:00 UTC because n8n's timezone is America/Chicago: their `0 6 * * *` fires at 12:00 UTC.** First check of them is 12:00 UTC |
 | 2026-12-09 12:39 UTC | First digest runs on 3.4.5 | Sports Digest and Tech News Digest both succeeded at 12:00 UTC (FreshRSS MCP, Anthropic and `readwiseApi` all worked). 0 restarts in 8 h; Health inbox puller still succeeding |
+| 2026-12-23 | Soak review and rollback patch removal | Helm revisions 102 to 105 all succeeded, none failed; `n8n` HelmRelease back on `RemediateOnFailure` |
