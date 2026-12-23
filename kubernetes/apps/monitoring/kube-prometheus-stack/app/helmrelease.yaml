@@ -152,8 +152,8 @@ spec:
           # group/resource pairs = ~37.7k series, ~12.7% of the whole TSDB.
           #
           # Nothing reads it: no PrometheusRule references it, and no dashboard
-          # queries it under job="apiserver". _count/_sum are retained, so
-          # rate/avg queries still work.
+          # queries it under job="apiserver". _count/_sum were kept for rate/avg
+          # queries until 2026-12-23, then dropped too (last rule of this list).
           - action: drop
             sourceLabels: [__name__]
             regex: etcd_request_duration_seconds_bucket
