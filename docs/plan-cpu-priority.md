@@ -1,7 +1,7 @@
 # CPU priority tiers, request right-sizing and contention alerting
 
-> **Status:** in progress (see *Progress*). Reviewed for unattended execution, with the owner's answers folded in (2026-12-23). **D4 waits for a
-> yes.** Live figures are from 2026-12-23.
+> **Status:** in progress (see *Progress*). Reviewed for unattended execution, with the owner's answers folded in (2026-12-23). Live figures are
+> from 2026-12-23.
 
 ## Goal
 
@@ -26,7 +26,7 @@ node runs short (mostly of memory) the things that matter are the last to suffer
 | D1 | The implementor opens PRs; the owner merges all of them | decided |
 | D2 | Memory: request is 45-day P90 plus 10%, limit is 1.5 to 2.0 times the 45-day peak | decided |
 | D3 | Postgres: accept the in-place restart, about 13 seconds without writes; keep `primaryUpdateMethod: restart` | recommended |
-| D4 | Every workload names a class. `homelab-standard` is the chosen default; `homelab-unclassified` is given automatically, and alerts | **to confirm** |
+| D4 | Every workload names a class. `homelab-standard` is the chosen default; `homelab-unclassified` is given automatically, and alerts | decided |
 | D5 | KEDA: `HTTPScaledObject` like `audacity`, no Service aliases, internet traffic may wake `rsvp-reader` | assumed |
 | D6 | The Longhorn engine upgrade is its own task | decided |
 | D7 | `hiro-cmp-04` is retired (its own session) before PR 4 and PR 7 | done 2026-12-23 (#1351) |
@@ -123,9 +123,9 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 
 | PR | Scope | State |
 |---|---|---|
-| 1 | Remove the request warning | in review, one PR with 2 (2026-12-23) |
-| 2 | Contention alert | in review, one PR with 1 (2026-12-23) |
-| 3 | Classes, bootstrap, docs | not started |
+| 1 | Remove the request warning | merged, #1359 (2026-12-23) |
+| 2 | Contention alert | merged, #1359 (2026-12-23) |
+| 3 | Classes, bootstrap, docs | in review, #1360 (2026-12-23) |
 | 4 | System-tier gaps | not started |
 | 5 | `homelab-low`, park Ollama | not started |
 | 6 | `homelab-apps` | not started |
