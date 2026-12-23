@@ -114,12 +114,10 @@ Do the demotions in separate sessions.
 ## Mapping onto the topf layout
 
 - `talos/topf.yaml`: change the node's `role: control-plane` to `role: worker`. Per `talos/README.md`, topf then applies
-  `all/` and `worker/` (a directory that does not exist yet; it is optional) and **no longer applies `control-plane/`**.
-- **`talos/control-plane/01-network.yaml.tpl` holds the node's `LinkAliasConfig`, `LinkConfig` (address, gateway) and the
-  `Layer2VIPConfig`.** A worker would get none of it and come up with no static address. Before demoting, move the
-  `LinkAliasConfig` and `LinkConfig` documents (they use `.Node.Data.mac` and `.Node.IP`, which every node has) to `all/`, and
-  leave only `Layer2VIPConfig` in `control-plane/`. That change renders identically for every control plane, so it can be
-  shipped, diffed with `task talos:apply-node IP=<ip> MODE=no-reboot DRY_RUN=1`, and applied first, as its own PR.
+  `all/` and `worker/` and **no longer applies `control-plane/`**.
+- **The demoted node's network comes from `talos/worker/01-network.yaml.tpl`**: the same `LinkAliasConfig` and `LinkConfig`
+  as `control-plane/01-network.yaml.tpl`, without the `Layer2VIPConfig`. Nothing needs moving first (checked 2026-12-23).
+  A change to the gateway or prefix length has to go into both files.
 - `talos/control-plane/00-cluster.yaml` (etcd `advertisedSubnets`, apiserver SANs and args, the PodSecurity delete, the taint
   delete, CoreDNS off, kube-proxy off) is control-plane scoped and drops away for a worker. kube-proxy stays off cluster-wide
   (Cilium); check that the 1.14 worker defaults do not re-add `KubeProxyConfig` or `KubeFlannelCNIConfig`. The Flannel delete
@@ -169,7 +167,7 @@ With all of that done, `etcdMembersDown`, `TargetDown`, `KubeNodeUnreachable`, `
 ## Before doing this for real
 
 - Before rendering any role change, compare `kubectl version` with `kubernetesVersion` in `talos/topf.yaml`. Git ahead of the
-  cluster brings a newer kubelet or apiserver in with the new role (on 2026-12-23 Git had v1.38.0 and the nodes v1.37.2).
+  cluster brings a newer kubelet or apiserver in with the new role (on 2026-12-23 Git had v1.38.0 and the nodes v1.37.2 until #1356 pinned it back).
 - Test steps 5 to 7 once (preferably on a throwaway VM cloned from the same schematic) and write down what a default reset
   wiped and what the VM booted into, then replace the UNVERIFIED notes above.
 - Both candidate nodes: `hiro-cmp-05` is the 4-CPU node, `-01`/`-02` have 3, `-03` has 2 (`.github/copilot-instructions.md`).
