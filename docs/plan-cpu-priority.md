@@ -12,7 +12,8 @@ node runs short (mostly of memory) the things that matter are the last to suffer
 
 1. `NodeCpuRequestsHigh` is not loaded in Prometheus, and no doc or comment still tells a reader to expect it.
 2. `NodeCpuContention` is loaded, was tested with `promtool` (result in its PR), and is inactive.
-3. Every running pod names a class, the one the tables below give it. None is `homelab-unclassified`.
+3. Every running pod names a class, the one the tables below give it. None is `homelab-unclassified`, except the Knative Serving pods the
+   operator creates, which cannot take one (PR 11).
 4. Every request and limit in the PR tables is applied, and two weeks later none of those containers has been OOM-killed.
 5. A bootstrap from Git still works: nothing installed before Flux names a class that Flux creates.
 6. `docs/priority-classes.md` exists, adding an app asks for a class, and `PodWithoutPriorityClass` is loaded and inactive.
@@ -466,7 +467,8 @@ earlier 1.9 GiB spikes and the OOM kill on 12-06.
 **Measure Prometheus again before setting its request.** #1352 removed about 55,000 of its series on 2026-12-23, so the figure in the
 table below is probably high: apply the sizing rule to data from after that date, once there are 14 days.
 
-**Also drop five histograms** that no rule or dashboard reads ([issue 358](https://github.com/JasonKoopmans/home-ops-hiro/issues/358)), about 55,000 of Prometheus's 261,000 series (checked 2026-12-23). In the
+**Also drop five histograms** that no rule or dashboard reads ([issue 358](https://github.com/JasonKoopmans/home-ops-hiro/issues/358)), 55,652 of Prometheus's 260,000 active series by `count({__name__=~"..."})`, mostly the first three below (checked 2026-12-23, after
+#1352, which did not touch them). In the
 `metricRelabelings` drop rules: `apiserver_watch_events_dispatch_duration_seconds_bucket`, `apiserver_storage_list_duration_seconds_bucket`
 and `apiserver_watch_cache_initialization_duration_seconds_bucket` under `kubeApiServer`; `scheduler_plugin_execution_duration_seconds_bucket`
 under `kubeScheduler`; `informer_processing_latency_seconds_bucket` under both and `kubeControllerManager`. Afterwards
@@ -550,8 +552,11 @@ same, the Postgres pods show the class, a Thanos and a Loki query answer, and re
 
 ### PR 11: everything else
 
-1. `homelab-standard` on every workload no other PR covers, CronJobs included. Where a chart or operator offers no way (check Knative), say
-   so in `docs/priority-classes.md` and exclude its namespace in the alert.
+1. `homelab-standard` on every workload no other PR covers, CronJobs included. The `knative-operator` chart's two Deployments take it
+   through `postRenderers`. The pods that operator creates cannot: `KnativeServing` has no field for a class (live CRD, 1.23.0, checked
+   2026-12-23). They stay `homelab-unclassified`, which ranks the same as standard; the alert leaves `knative-serving` out, and
+   `docs/priority-classes.md` says why. `knative-smoke` can take one once `kubernetes.podspec-priorityclassname` is enabled under
+   `spec.config.features` in `knativeserving.yaml`. For any other workload with no way to set a class, stop and ask.
 2. Apply the sizing rule to the other containers whose memory this repo sets. **Not Cilium, Longhorn or the static control-plane pods.** List
    each change in the PR.
 3. Add the alert, once the first part is live:
@@ -561,7 +566,7 @@ same, the Postgres pods show the class, a Thanos and a Loki query answer, and re
      expr: |
        count by (namespace, workload) (
          label_replace(
-           last_over_time(kube_pod_info{priority_class=~"|homelab-unclassified"}[10m])
+           last_over_time(kube_pod_info{priority_class=~"|homelab-unclassified", namespace!="knative-serving"}[10m])
            and on (namespace, pod) (last_over_time(kube_pod_status_phase{phase=~"Running|Pending"}[10m]) == 1),
            "workload", "$$1", "created_by_name", "(.*?)(-[bcdfghjklmnpqrstvwxz2456789]{6,10})?"
          )
