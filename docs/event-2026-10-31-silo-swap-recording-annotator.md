@@ -656,6 +656,9 @@ recording-annotator-minio` to recreate the scoped user and policy on the empty i
 
 ### Decision D1 - HelmRelease remediation
 
+> **Correction (2026-12-23): do not reuse option (c).** `remediateLastFailure: false` with `retries: 2` still rolls back twice.
+> See [gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback).
+
 `cluster-apps` patches `upgrade.remediation: {remediateLastFailure: true, retries: 2}` onto every HelmRelease
 (`kubernetes/flux/cluster/ks.yaml`); only `longhorn` is exempt. The HR `timeout` is the default 5m.
 

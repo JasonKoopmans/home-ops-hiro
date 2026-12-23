@@ -47,7 +47,7 @@ spec:
     # THIS IS A ONE-WAY UPGRADE. Once Silo has written persistent IAM revocation
     # metadata into `.minio.sys`, a rolling downgrade is unsupported. The swap-time guard
     # (`upgrade.disableWait`) was removed after the soak (PR #960), so Flux CAN now roll
-    # a failed upgrade back (cluster-apps forces remediateLastFailure; retries: 3 below)
+    # a failed upgrade back (cluster-apps forces retries: 2, over the 3 below)
     # onto the previous Silo revision, on a volume the newer binary may have written to.
     # Before approving a Silo bump from the Dependency Dashboard (.renovaterc.json5 holds
     # them for this reason): take a Longhorn snapshot and `flux suspend hr minio -n storage`

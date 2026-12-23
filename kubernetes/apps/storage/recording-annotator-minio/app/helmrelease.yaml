@@ -47,7 +47,7 @@ spec:
     #
     # MERGE ORDER / ROLLBACK: this volume holds the only copy of the recordings. The swap-time
     # guard (`upgrade.disableWait`) was removed after the soak (PR #960), so Flux CAN now roll a
-    # failed upgrade back (cluster-apps forces remediateLastFailure; a `remediation:` override in
+    # failed upgrade back (cluster-apps forces retries: 2; a `remediation:` override in
     # THIS file would be overwritten by that patch) onto the previous Silo revision, on a volume the
     # newer binary may have written to. Before any Silo bump: take a Longhorn snapshot of the
     # volume, `flux suspend hr recording-annotator-minio -n storage` and suspend the mirror

@@ -7,8 +7,8 @@ observed: read the live object before trusting a number. Triage for a stuck rele
 
 ## Rollback is unsafe for charts that record their own version
 
-`kubernetes/flux/cluster/ks.yaml` patches `upgrade.remediation.remediateLastFailure: true, retries: 2` onto every
-HelmRelease. For an app that persists its own version and refuses to run on an older binary, a slow upgrade then turns into
+`kubernetes/flux/cluster/ks.yaml` patches `upgrade.strategy: RemediateOnFailure` with `retries: 2` onto every
+HelmRelease, so Flux rolls a failed upgrade back (Longhorn is patched out, below). For an app that persists its own version and refuses to run on an older binary, a slow upgrade then turns into
 an outage that repairs nothing and repeats.
 
 Longhorn, 2026-08-16 (#461, 7.5h of storage control-plane outage): chart `1.12.0 ➔ 1.12.1` rolled the managers
@@ -45,19 +45,27 @@ the `upgrade:` block. A `patches` target that matches nothing is a silent no-op 
 To override remediation for one app, add a second scoped patch in `cluster-apps` (`target.name: <app>`): the app's own
 `ks.yaml` cannot win.
 
-- **`strategy: {name: RetryOnFailure}` turns rollback off entirely.** A failed upgrade is retried every `retryInterval` (5m)
-  with no remediation. Used for n8n's 3.x upgrade (#1212, removed in #1362; not tested by forcing a failure).
-- **`remediateLastFailure: false` with `retries` above 0 spares only the last failure:** the CRD says remediation "is performed
-  between each attempt", so an earlier failure still rolls back.
+- **`upgrade.strategy.name: RetryOnFailure` stops the rollback** (Longhorn; n8n during its 3.x cut-over, #1212, removed in #1362). A failed
+  upgrade is run again every `retryInterval` (default 5m) with no remediation and no retry limit, so it never ends
+  `Stalled`: it stays `Ready=False` until an attempt passes or Git changes. The `remediation` block is ignored meanwhile.
+- **`remediateLastFailure: false` does not stop the rollback.** It only skips the one after the final attempt. Remediation
+  runs "between each attempt", so `retries: 2` still rolls back twice. Reproduced on helm-controller v1.7.3 in a kind
+  cluster (2026-12-23), with an upgrade that could never pass:
+
+  | `upgrade` setting | Attempts | Rollbacks | End state |
+  |---|---|---|---|
+  | `retries: 2, remediateLastFailure: false` (Longhorn from #468 until this was found) | 3 | 2 | `Stalled`, new version |
+  | `retries: 0, remediateLastFailure: false` (#461) | 1 | 0 | `Stalled`, new version |
+  | `strategy: RetryOnFailure` | every interval | 0 | retrying, new version |
+
+  `retries: 0` alone also blocks it, but a plain `flux reconcile` then does nothing: unstick with
+  `flux -n <ns> reconcile hr <name> --reset --force`. Keep it as the fallback under `RetryOnFailure`.
 - **The patch must live in the parent.** An app's own `patches:` block is replaced by the parent's, so every child Kustomization
   carries a copy of the entry.
-- **`retries: 0` overshoots.** #461 set it beside `remediateLastFailure: false`:
-  Flux records a failure and stops retrying, so a plain `flux reconcile` does nothing. Unstick with
-  `flux -n <ns> reconcile hr <name> --reset --force`. `retries: 2` (#468) keeps automatic recovery without any rollback.
 - **No `kubernetes/flux/` edit needed:** `spec.upgrade.disableWait: true` on the HelmRelease (used for the MinIO to Silo swap,
   #899/#900). The cluster patch sets only `install.{crds,strategy}`, `rollback.cleanupOnFail` and
   `upgrade.{cleanupOnFail,crds,strategy,remediation}`, so `disableWait` survives. With the wait off Helm never times out and
-  `remediateLastFailure` has nothing to act on. Cost: the HelmRelease reads Ready while the pod is broken, so judge by
+  remediation has nothing to act on. Cost: the HelmRelease reads Ready while the pod is broken, so judge by
   pod, imageID and logs. Remove it after the soak; a spec-only change leaves the release InSync, so removing it rolls nothing.
 
 ## A hook Job with an unpullable image stalls the upgrade

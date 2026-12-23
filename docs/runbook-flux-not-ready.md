@@ -29,6 +29,8 @@ max by (kind, name, exported_namespace) (flux_resource_info{ready!="True", suspe
 
 Check `Stalled` too. `Stalled=True` means Flux has stopped retrying: there is no requeue, and the 1h `interval` does
 nothing.
+A release with `upgrade.strategy.name: RetryOnFailure` (`longhorn`) never gets there: it stays `Ready=False` and retries the
+upgrade every 5 minutes until one passes.
 
 ## 2. Triage by reason
 
