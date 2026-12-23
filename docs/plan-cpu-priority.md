@@ -281,7 +281,9 @@ Verified 2026-12-23 by rendering each chart with marker values (versions as pinn
   limit also stays at least 1.5 times the **working-set** peak, so the binary and its cache still fit, and never goes below 128Mi. A
   container with no limit today gets none.
 - **Before lowering a limit,** check the size of the binary in the image (`ls -lL`); the limit stays well above it (`.github/copilot-instructions.md`).
-- **After an OOM kill** the sampled peak is a floor: use the limit then in force as the peak.
+- **After an OOM kill** the sampled peak is a floor: the peak is at least the limit that was in force when the kill happened.
+- **Flux keeps its 1Gi limits** (`flux-operator` and the four controllers); only their requests change. This is an exception to D2: a
+  controller killed mid-reconcile can stall the very thing that would apply the fix, and renders spike between scrapes.
 - **Never below what the process is configured to hold.** The Loki caches run `memcached -m 768` and `-m 256`, so their limits stay.
 
 What follows from it:
@@ -451,6 +453,9 @@ Class on all four. CPU: `n8n` request 50m to 150m.
 `n8n` uses the last 14 days: a very large automation that accumulated assets has been retired (owner, 2026-12-23), and it accounts for the
 earlier 1.9 GiB spikes and the OOM kill on 12-06.
 
+`mcp-freshrss` was OOM-killed on 12-06 under its former 384Mi limit (#1199 raised it to 768). The 547 peak was measured after that, so
+960 is 1.75 times it.
+
 ### PR 7: monitoring
 
 **Measure Prometheus again before setting its request.** #1352 removed about 55,000 of its series on 2026-12-23, so the figure in the
@@ -502,14 +507,16 @@ Class: `homelab-critical` on the ingress and DNS rows; `system-cluster-critical`
 | `cert-manager` | 30 | 36 | 128 to 48 | 256 to 128 |
 | `cainjector` | 73 | 76 | 64 to 80 | keep |
 | cert-manager `webhook` | 16 | 18 | 64 to 32 | keep |
-| `flux-operator` | 182 | 201 | 64 to 208 | 1024 to 448 |
-| `helm-controller` | 92 | 160 | 64 to 112 | 1024 to 320 |
-| `kustomize-controller` | 103 | 246 | 64 to 128 | 1024 to 448 |
-| `source-controller` | 88 | 300 | 64 to 112 | 1024 to 576 |
-| `notification-controller` | 28 | 29 | 64 to 32 | 1024 to 192 |
+| `flux-operator` | 182 | 201 | 64 to 208 | keep |
+| `helm-controller` | 92 | 160 | 64 to 112 | keep |
+| `kustomize-controller` | 103 | 246 | 64 to 128 | keep |
+| `source-controller` | 88 | 300 | 64 to 112 | keep |
+| `notification-controller` | 28 | 29 | 64 to 32 | keep |
 
-The `flux-instance` HelmRelease sets one limit for helm, kustomize and source together (*Increase the memory limits*): split that patch per
-controller. `cloudflare-tunnel` has one replica, so outside access drops briefly. Afterwards: both Gateways in `network` are Programmed, one
+For Flux, leave the limits and the shared *Increase the memory limits* patch alone. Set each request per controller, beside the CPU
+request patches in the `flux-instance` HelmRelease (`flux-operator` has its own values).
+
+`cloudflare-tunnel` has one replica, so outside access drops briefly. Afterwards: both Gateways in `network` are Programmed, one
 internal and one external hostname from `kubectl get httproute -A` answer `curl` (302 and 200 on 2026-12-23), certificates still Ready.
 
 ### PR 9: data
