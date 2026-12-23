@@ -19,12 +19,30 @@ certExtraSANs:
 extraArgs:
   # https://kubernetes.io/docs/tasks/extend-kubernetes/configure-aggregation-layer/
   enable-aggregator-routing: true
-  default-watch-cache-size: 50
+env:
+  # Collect when the heap is 50% past the live data, not Go's default 100%.
+  # Live heap was about 750Mi, so this saves up to about 380Mi per apiserver for
+  # twice the garbage collections: about 0.006 cores more on average, more in
+  # bursts (checked 2026-12-23).
+  GOGC: "50"
+resources:
+  # Memory requests only. A memory limit would also make Talos set GOMEMLIMIT to
+  # 95% of it.
+  requests:
+    # An estimate of use with GOGC=50, not yet a measurement: before it, the
+    # 45-day P90 of unreclaimable memory was 1.3 to 2.9Gi by node (checked
+    # 2026-12-23). Recheck: docs/revisit-register.md #42.
+    memory: 1792Mi
 ---
 apiVersion: v1alpha1
 kind: KubeControllerManagerConfig
 extraArgs:
   bind-address: 0.0.0.0
+resources:
+  requests:
+    # The leader's 45-day P90 was 241Mi; followers use about 22Mi (checked
+    # 2026-12-23).
+    memory: 272Mi
 ---
 apiVersion: v1alpha1
 kind: KubeSchedulerConfig
