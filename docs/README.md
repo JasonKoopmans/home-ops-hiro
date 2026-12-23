@@ -36,6 +36,17 @@ to it instead of restating it, and `docs/revisit-register.md` is the model (an i
 New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spike-<topic>` or `<app-or-area>` for reference, and put a
 `> **Status:** ...` banner under the title when the doc is not **live** or **reference**. Add a row here in the same PR.
 
+## Retiring a finished plan
+
+A one-off plan or migration runbook is retired once the work is done and its soak or register row is closed. Reusable runbooks stay.
+End every new plan with a "retire this doc" step.
+
+1. Move facts that still matter to their one home (area doc, gotchas, `AGENTS.md`).
+2. Move follow-ups still open to [revisit-register](revisit-register.md), or drop them on purpose.
+3. Replace the plan with `<topic>-history.md`, status **historical**: what was done, choices and rejected options, what broke,
+   lessons, and `git show <sha>:<path>` for the full plan. Use a commit on `main` (branch commits do not survive a squash merge).
+4. Repoint every reference to the old file (`git grep <name>`).
+
 ## Doing a routine task
 
 | Doc | Use it when | Status |
@@ -45,7 +56,6 @@ New docs: name them `runbook-<topic>`, `incident-<topic>`, `plan-<topic>`, `spik
 | [runbook-remove-app](runbook-remove-app.md) | Removing an application: the two-phase GitOps removal, PVC data, shared-resource watchouts | live |
 | [runbook-renovate-prs](runbook-renovate-prs.md) | Merging Renovate PRs around a maintenance window, paired chart PRs, the CRDs-first Prometheus upgrade order, the updates that never auto-merge | live |
 | [runbook-review-dependency-pr](runbook-review-dependency-pr.md) | Judging whether a version bump is safe to merge (bundled versions, upstream issues, testing with real values), then watching it land with `scripts/flux-rollout-check.sh` | live |
-| [runbook-n8n-3-upgrade](runbook-n8n-3-upgrade.md) | Upgrading n8n from 2.50.7 to 3.4.5: what was checked live (the 7 GB SQLite was compacted to 77 MB on 2026-12-07 UTC), the removed nodes, the Flux rollback trap, rehearsal on a copy, cutover and rollback | cut over 2026-12-09, soak passed 2026-12-23 |
 | [runbook-prometheus-cardinality](runbook-prometheus-cardinality.md) | Trimming Prometheus metrics, or a query that comes back empty: what is unread, what was asked for and is not collected, what to cut and where the drop rule goes | live |
 | [runbook-local-render](runbook-local-render.md) | Rendering or schema-checking manifests with flux-local and kubeconform in Docker, including from a worktree; sizing a memory limit | live |
 | [runbook-alert-rule-testing](runbook-alert-rule-testing.md) | Writing or changing a PrometheusRule: promtool unit tests, mutation testing, listing what already alerts and verifying a merged rule | live |
@@ -113,7 +123,8 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 |---|---|---|
 | [agent-pipeline](agent-pipeline.md) | Running or debugging the Claude Code agents in `agents`: secrets and their rotation (setup-token truncation trap), running one step by hand, reading a run, probe pods for a stalled step, what the pilot hit | reference |
 | [mcp-onboarding](mcp-onboarding.md) | Adding or debugging an MCP server: the contract every server shares (`mcp` namespace, port 3000, auth phases), known traps, per-server notes (proxmox, n8n, grafana, the SSE-only postgres) | reference |
-| [n8n](n8n.md) | Touching n8n: what lives only in its database (workflows, the Telegram Error Workflow), testing a workflow offline, n8n 2.x gotchas, calling local Ollama from the Text Classifier | reference |
+| [n8n](n8n.md) | Touching n8n: what lives only in its database (workflows, the Telegram Error Workflow), testing a workflow offline, one-way database upgrades and rehearsing one, compaction, testing gotchas, calling local Ollama from the Text Classifier | reference |
+| [n8n-3-upgrade-history](n8n-3-upgrade-history.md) | How n8n went from 2.50.7 to 3.4.5: timeline, choices and rejected options, what broke, lessons, and where the full plan is in Git | historical |
 | [spike-local-llm-hosting](spike-local-llm-hosting.md) | Why local models run as CPU Ollama for n8n classification, why a Hermes-class model does not fit the current hosts, what would change that, plan for a Mac Pro 6,1 as a seventh host (GPU limits, image generation) | design |
 | [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) | Turning a 2013 Mac Pro (dual FirePro) into a Proxmox host with a GPU VM that serves an LLM: what to buy, scripts in `scripts/mac-pro-llm/`, checks after each step, undo | reference |
 | [local-llm](local-llm.md) | Calling or changing the LLM on the Mac Pro (`https://llm.${SECRET_DOMAIN}/v1`): per-app keys, how the gateway reaches a server outside the cluster, traps | reference |
