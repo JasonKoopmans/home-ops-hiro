@@ -102,8 +102,8 @@ spec:
             resources:
               requests:
                 # 1000m, not the ~2.3 CPUs it burned: cmp-01 has 2.95 allocatable
-                # and ~1.2 requested by others, and 1500m would cross the 85%
-                # NodeCpuRequestsHigh line (91%) and not fit on cmp-02 at all.
+                # and ~1.2 requested by others, and 1500m would have put cmp-01
+                # at 91% requested and not fit on cmp-02 at all.
                 # The limit below, not the request, bounds usage. Revisit with
                 # docs/revisit-register.md #20.
                 cpu: 1000m
