@@ -179,7 +179,8 @@ system disk. The limit is now 256Mi (#1255).
   the rollback pod in between, which had no limit, had just cached the binary.
 - **A longer `timeout` is not the fix.** A normal roll takes about 1 minute with cached images. `timeout: 10m` (#1254) is there for image
   pulls, and it also means a stuck agent waits 10 minutes for the rollback.
-- **Decision: automatic rollback stays on for Cilium**, unlike Longhorn (`kubernetes/flux/cluster/ks.yaml`). Longhorn's is off
+- **Decision: automatic rollback stays on for Cilium**, unlike Longhorn (`kubernetes/flux/cluster/ks.yaml`,
+  `strategy: RetryOnFailure`; see [gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback)). Longhorn's is off
   because an upgrade migrates state that the older version refuses. Here the rollback is what recovered the node, and if a bad CNI
   release breaks pod networking, Flux may not be able to fetch a fix from Git. Read Cilium's downgrade notes before a minor bump.
 

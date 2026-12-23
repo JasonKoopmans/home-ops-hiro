@@ -249,9 +249,9 @@
       // Silo (github.com/pgsty/silo, the maintained fork of MinIO) upgrades are
       // one-way: once a newer server has written persistent IAM revocation
       // metadata into `.minio.sys`, rolling downgrades are unsupported, and
-      // cluster-apps forces `upgrade.remediation.remediateLastFailure: true`, so a
-      // failed upgrade is rolled back by Flux onto the old binary (the same trap as
-      // Longhorn, see flux-rollback-poisons-one-way-charts). A bump must therefore
+      // cluster-apps sets `upgrade.remediation.retries: 2`, so a failed upgrade is
+      // rolled back by Flux onto the old binary (the trap Longhorn is patched out of,
+      // see docs/gotchas-flux-helm.md). A bump must therefore
       // be a deliberate act with a snapshot taken first, never a Saturday automerge.
       // `dependencyDashboardApproval` goes one step further than `automerge: false`:
       // Renovate opens no PR at all until the box is ticked on the Dependency

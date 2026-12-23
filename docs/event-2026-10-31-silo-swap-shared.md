@@ -446,6 +446,9 @@ Watch for 7 days (a Thanos compaction + retention cycle is raw 7d):
 
 ## 8. Open decisions
 
+> **Correction (2026-12-23): do not reuse option (c) of D1.** `remediateLastFailure: false` with `retries: 2` still rolls back twice.
+> See [gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback).
+
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Rollback behaviour: (a) default (Flux rolls back to the unpullable quay image on a Silo-touched volume); (b) suspend/resume (no effect on remediation); (c) temporary patch in `kubernetes/flux/cluster/ks.yaml` beside the Longhorn one (`remediateLastFailure: false`, `retries: 2`; the YAML is in the RA runbook D1, do both instances in one PR and one revert); (d) `upgrade.disableWait: true` in the HR (in PR #900) | **(d)**, no `ks.yaml` change needed. Both HelmReleases (this one and the RA one) carry `upgrade.disableWait: true`; both lines come out together after both soaks. Use (c) instead only if you also want Flux to report a truthful failure; then drop the `disableWait` lines from #900 |
