@@ -58,7 +58,7 @@ All in `kubernetes/apps/monitoring/thanos/app/helmrelease.yaml` (the manifest co
 | `--store.limits.request-samples=30000000` | One store request over the cap fails that query instead of killing the pod | Guess, set above the computed 7d floor of ~14M |
 | `--store.limits.request-series=500000` | Stops a match-everything selector | Guess; Prometheus head ~316k series (checked 2026-11-29) |
 | `GOMEMLIMIT=850MiB` | The GC works harder before the 1Gi cgroup limit | 85% of the limit |
-| `--log.level=debug` + `--request.logging-config` | Slow-query log (below) | Thanos logs 2xx requests at debug only |
+| `--log.level=debug` + `--request.logging-config` | Slow-query log (below); the matchers also feed the metrics report ([runbook-prometheus-cardinality](runbook-prometheus-cardinality.md)) | Thanos logs 2xx requests at debug only |
 
 Limits apply per store request, not per whole query, and memory is bounded mainly by concurrency and `GOMEMLIMIT`, not by the sample
 limit. Four concurrent 7d fine-step queries could still approach 1Gi. The memory limit itself stays 1Gi: raising it only lets the next

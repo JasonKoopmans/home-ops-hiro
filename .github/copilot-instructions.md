@@ -246,6 +246,10 @@ Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`
 
 Alert rules live with the Prometheus stack, not with the app they watch: `kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusrule-<area>.yaml`. The gap here has been alert noise, not missing detection, so list what already alerts, and where it routes, before writing a rule. Shape, routing, promtool testing and the read-only recipe for listing live rules are in `kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md`, which loads when you read a file there. Triage runbooks: `docs/runbook-flux-not-ready.md`, `docs/runbook-node-disk-slow.md`.
 
+**An empty metric query can mean the metric is dropped, not that nothing happened.** Ask for its metadata (`get_metric_metadata` in the
+Prometheus MCP server; histograms without `_bucket`): listed but no series means a drop rule, so say that and name the rule
+(`docs/runbook-prometheus-cardinality.md`).
+
 ---
 
 ## Secrets Management

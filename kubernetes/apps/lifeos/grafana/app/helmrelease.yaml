@@ -507,6 +507,12 @@ spec:
     # up in the monitoring stack without any change over there.
     serviceMonitor:
       enabled: true
+      metricRelabelings:
+        # Unread histograms, approved 2026-12-23 (~1,400 series); see
+        # docs/runbook-prometheus-cardinality.md.
+        - action: drop
+          sourceLabels: [__name__]
+          regex: grafana_http_response_size_bytes_bucket|grafana_apiserver_request_duration_seconds_bucket|grafana_apiserver_request_sli_duration_seconds_bucket
 
     # Measured 2026-09-28: 7d peak working set was 502Mi against the 512Mi
     # limit (98%, thin OOM headroom on the one instance whose PVC state isn't

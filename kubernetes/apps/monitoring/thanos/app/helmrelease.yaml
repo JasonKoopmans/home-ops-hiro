@@ -80,6 +80,8 @@ spec:
               # carries the metric matchers and min_time/max_time. Find slow ones in Loki:
               #   {namespace="monitoring", container="app", pod=~"thanos-query.*"}
               #     |= "finished call" | logfmt | http_time_ms > 1000
+              # The proxy lines are also the record of which metrics get asked for, read by
+              # scripts/prometheus-metrics-report.py. Keep debug on after the limits are tuned.
               - --log.level=debug
               - "--request.logging-config=http:\n  options:\n    level: DEBUG\n    decision:\n      log_start: false\n      log_end: true"
             env:
