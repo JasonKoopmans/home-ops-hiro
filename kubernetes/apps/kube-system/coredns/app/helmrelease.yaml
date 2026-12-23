@@ -19,6 +19,9 @@ spec:
       name: kube-dns
       clusterIP: "10.43.0.10"
     replicaCount: 2
+    # Built-in class: bootstrap installs this chart before Flux creates the
+    # repo's own classes (docs/priority-classes.md).
+    priorityClassName: system-cluster-critical
     resources:
       requests:
         cpu: 50m

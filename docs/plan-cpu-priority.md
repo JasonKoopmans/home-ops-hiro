@@ -125,8 +125,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 |---|---|---|
 | 1 | Remove the request warning | merged, #1359 (2026-12-23) |
 | 2 | Contention alert | merged, #1359 (2026-12-23) |
-| 3 | Classes, bootstrap, docs | in review, #1360 (2026-12-23) |
-| 4 | System-tier gaps | not started |
+| 3 | Classes, bootstrap, docs | merged, #1360 (2026-12-23) |
+| 4 | System-tier gaps | in review (2026-12-23) |
 | 5 | `homelab-low`, park Ollama | not started |
 | 6 | `homelab-apps` | not started |
 | 7 | Monitoring | not started |
