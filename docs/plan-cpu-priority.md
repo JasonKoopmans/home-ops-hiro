@@ -287,6 +287,8 @@ Verified 2026-12-23 by rendering each chart with marker values (versions as pinn
   `cert-manager`'s webhook and `longhorn-manager`: their webhooks fail closed and their Kustomizations hold objects they validate, so
   while one is down its own fix cannot apply. No table below lowers any of these, but the band rule alone would. Gateways, the tunnel and
   `k8s-gateway` are not on the path: Flux polls GitHub every minute and `coredns` forwards to public resolvers (checked 2026-12-23).
+- **The two Envoy proxies keep their 1Gi limit** (`envoy-external`, `envoy-internal`), though Flux does not need them: all traffic into
+  the services goes through them. Only their requests change.
 - **Never below what the process is configured to hold.** The Loki caches run `memcached -m 768` and `-m 256`, so their limits stay.
 
 What follows from it:
@@ -502,8 +504,8 @@ Class: `homelab-critical` on the ingress and DNS rows; `system-cluster-critical`
 | Container | P90 | Peak | Request | Limit |
 |---|---|---|---|---|
 | `envoy-gateway` | 122 | 184 | 256 to 144 | 1024 to 448 |
-| `envoy-external` proxy | 44 | 44 | 256 to 64 | 1024 to 192 |
-| `envoy-internal` proxy | 52 | 77 | 256 to 64 | 1024 to 256 |
+| `envoy-external` proxy | 44 | 44 | 256 to 64 | keep |
+| `envoy-internal` proxy | 52 | 77 | 256 to 64 | keep |
 | `cloudflare-tunnel` | 21 | 25 | 64 to 32 | 256 to 128 |
 | `cloudflare-dns` | 25 | 32 | 64 to 32 | keep |
 | `k8s-gateway` | 23 | 25 | 64 to 32 | keep |
