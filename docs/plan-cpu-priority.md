@@ -1,7 +1,7 @@
 # CPU priority tiers, request right-sizing and contention alerting
 
-> **Status:** in progress (see *Progress*). Reviewed for unattended execution, with the owner's answers folded in (2026-12-23). **D4 waits for a
-> yes.** Live figures are from 2026-12-23.
+> **Status:** in progress (see *Progress*). Reviewed for unattended execution, with the owner's answers folded in (2026-12-23). Live figures are
+> from 2026-12-23.
 
 ## Goal
 
@@ -123,9 +123,9 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 
 | PR | Scope | State |
 |---|---|---|
-| 1 | Remove the request warning | in review, one PR with 2 (2026-12-23) |
-| 2 | Contention alert | in review, one PR with 1 (2026-12-23) |
-| 3 | Classes, bootstrap, docs | not started |
+| 1 | Remove the request warning | merged, #1359 (2026-12-23) |
+| 2 | Contention alert | merged, #1359 (2026-12-23) |
+| 3 | Classes, bootstrap, docs | in review, #1360 (2026-12-23) |
 | 4 | System-tier gaps | not started |
 | 5 | `homelab-low`, park Ollama | not started |
 | 6 | `homelab-apps` | not started |
