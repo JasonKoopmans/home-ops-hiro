@@ -13,7 +13,7 @@
 #
 # What stays reachable is still powerful: stop_vm, reset_vm, migrate_vm and
 # update_vm_config all work on the five VMs that ARE this Kubernetes cluster
-# (pointed at a five-node Proxmox cluster, vm01-vm05), so a wrong VMID is an
+# (pointed at the whole Proxmox cluster), so a wrong VMID is an
 # outage. update_vm_config can also set cloud-init SSH keys, attach an ISO
 # already on storage and change a NIC's bridge.
 #

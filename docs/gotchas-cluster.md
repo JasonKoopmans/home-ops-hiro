@@ -39,7 +39,7 @@ cmp-01..05). A pre-pulled image can also vanish from a node before the window th
 
 ## High CPU on a 2-CPU node is usually I/O, not a runaway process
 
-`hiro-cmp-03` and `-04` have 2 CPU (the node table is in `.github/copilot-instructions.md`). On 2026-07-19 `hiro-cmp-04` hit 98% CPU
+`hiro-cmp-03` has 2 CPU, as did `-04` until it was removed on 2026-12-23 (the node table is in `.github/copilot-instructions.md`). On 2026-07-19 `hiro-cmp-04` hit 98% CPU
 (9m idle) and tripped `HostHighCpuUsage`, `NodeCPUHighUsage` and `NodeSystemSaturation` with nothing malfunctioning: no rebuilds, no
 failing backups, no snapshot-chain bloat, all volumes healthy. About 60% of the CPU was kernel space (`system` 751m plus `softirq`
 312m, storage and network I/O servicing) and the Longhorn `instance-manager` added about 590m in user space. The cause was the

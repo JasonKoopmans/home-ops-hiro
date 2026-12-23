@@ -76,7 +76,7 @@ spec:
                 - key: node-role.kubernetes.io/control-plane
                   operator: Exists
       # Both replicas landed on one node, so draining it stopped cluster DNS.
-      # Required, as in k8s-gateway: 2 replicas on 5 control-plane nodes.
+      # Required, as in k8s-gateway: 2 replicas on 4 control-plane nodes.
       podAntiAffinity:
         requiredDuringSchedulingIgnoredDuringExecution:
           - topologyKey: kubernetes.io/hostname

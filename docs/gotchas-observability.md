@@ -80,7 +80,7 @@ and MiB). A per-container sum is wrong in three ways:
   *restartable* init container (`restartPolicy: Always`) the scheduler adds on top. kube-state-metrics has no restartPolicy;
   a restartable init container is still running (`kube_pod_init_container_status_running == 1`) where a plain one has exited.
   CNPG's `bootstrap-controller` repeats the main container's request, so summing init containers double-counts: use `max`.
-- Nodes are CPU-asymmetric (cmp-01/02 = 3, cmp-03/04 = 2, cmp-05 = 4), so the same request is a different fraction per node.
+- Nodes are CPU-asymmetric (cmp-01/02/06 = 3, cmp-03 = 2, cmp-05 = 4), so the same request is a different fraction per node.
 
 When one fires (the 2026-10-03/04 `NodeCpuRequestsHigh`/`Critical` pages on cmp-03 read as "high CPU" but were 95% **requested** against
 about 37% real use):

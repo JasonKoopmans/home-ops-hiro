@@ -6,7 +6,7 @@ latency of the system disk (`sda`, or `vda` on `hiro-cmp-06`) over 10 minutes st
 which holds containerd's image store, kubelet's ephemeral storage and the etcd data. Longhorn's data disks are not
 watched. It resolves on its own, about 8 minutes after the load ends (the 10-minute window has to drain).
 
-`instance` is the node's IP: `hiro-cmp-01` to `-06` are `192.168.25.21` to `.26`.
+`instance` is the node's IP: `hiro-cmp-01` to `-06` are `192.168.25.21` to `.26` (no `-04` since 2026-12-23).
 
 ## What normal looks like
 
@@ -157,8 +157,8 @@ iowait, not CPU), and GC tuning for cmp-05 (137 GiB `/var` at 60%, while the oth
 - **Measured 2026-11-24** (node-exporter, 2-day mean of `sda`, a different window from the 7-day figures above): write 0.56 / 1.57 /
   0.73 / 0.78 ms on the other four nodes against **8.9 ms on cmp-05**; read 0.27-0.33 ms against **22.4 ms**. This is what the
   guest sees, so it is consistent with a spinning disk but is not proof; the host's `lsblk` is the proof.
-- **etcd runs on all five nodes** (`allowSchedulingOnControlPlanes`), and the leader was hiro-cmp-03 on 2026-10-04, so cmp-05's slow
-  disk does not gate commits. Quiet-cluster baseline (2026-10-05): p99 WAL fsync 51 ms on cmp-05 against 4-15 ms, backend commit
+- **etcd runs on every control-plane node** (four since 2026-12-23), and the leader was hiro-cmp-03 on 2026-10-04, so cmp-05's slow
+  disk does not gate commits while the other three members are up (quorum is 3). Quiet-cluster baseline (2026-10-05): p99 WAL fsync 51 ms on cmp-05 against 4-15 ms, backend commit
   63 ms against 4-16 ms.
 - **Why pods land on cmp-05 is unproven.** 12 of the 30 pods created 00:20-00:45Z on 2026-10-03 did (cmp-03 10, the rest 2-3), but
   cmp-05 holds a normal share of pods (41 against 28-44) and the highest memory requests (83%), so default LeastAllocated scoring

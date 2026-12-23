@@ -114,8 +114,8 @@ The Flux Local workflow proves the YAML builds. Look for what it cannot see:
   Check `talosVersion`/`kubernetesVersion` stay a compatible pair and are not bumped as a
   side effect, `$patch: delete` documents are preserved, the secretbox key stays `key2`,
   and no one-node-at-a-time assumption is broken. There is no CI gate for `talos/`.
-- Scheduling that can leave a pod Pending: node selectors/affinity toward the 2-CPU nodes
-  (`hiro-cmp-03`/`-04`), heavy stateful I/O on a 2-CPU node, CPU requests that push a node
+- Scheduling that can leave a pod Pending: node selectors/affinity toward the 2-CPU node
+  (`hiro-cmp-03`), heavy stateful I/O on a 2-CPU node, CPU requests that push a node
   past what the scheduler can place. CPU is the scarce resource; compare in mCPU.
 - Resource limits: a **CPU limit** (repo convention is memory limit, no CPU limit), no
   memory limit, a `resources:` override that replaces chart defaults wholesale, or an

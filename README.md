@@ -487,7 +487,7 @@ task talos:generate-config
 task talos:apply-node IP=192.168.25.21
 task talos:apply-node IP=192.168.25.22
 task talos:apply-node IP=192.168.25.23
-task talos:apply-node IP=192.168.25.24
+task talos:apply-node IP=192.168.25.25
 ```
 
 ### Confirm that new user volumes are created
@@ -531,17 +531,6 @@ NODE            NAMESPACE   TYPE               ID      VERSION   TYPE        SIZ
 192.168.25.23   runtime     DiscoveredVolume   sdb     2         disk        54 GB    gpt
 192.168.25.23   runtime     DiscoveredVolume   sdb1    2         partition   53 GB    xfs                          u-longhorn
 192.168.25.23   runtime     DiscoveredVolume   sr0     1         disk        1.1 GB
-192.168.25.24   runtime     DiscoveredVolume   loop2   1         disk        475 kB   squashfs
-192.168.25.24   runtime     DiscoveredVolume   loop3   1         disk        73 MB    squashfs
-192.168.25.24   runtime     DiscoveredVolume   sda     1         disk        22 GB    gpt
-192.168.25.24   runtime     DiscoveredVolume   sda1    1         partition   105 MB   vfat         EFI             EFI
-192.168.25.24   runtime     DiscoveredVolume   sda2    1         partition   1.0 MB                                BIOS
-192.168.25.24   runtime     DiscoveredVolume   sda3    1         partition   2.1 GB   xfs          BOOT            BOOT
-192.168.25.24   runtime     DiscoveredVolume   sda4    1         partition   1.0 MB   talosmeta                    META
-192.168.25.24   runtime     DiscoveredVolume   sda5    1         partition   105 MB   xfs          STATE           STATE
-192.168.25.24   runtime     DiscoveredVolume   sda6    1         partition   19 GB    xfs          EPHEMERAL       EPHEMERAL
-192.168.25.24   runtime     DiscoveredVolume   sdb     2         disk        54 GB    gpt
-192.168.25.24   runtime     DiscoveredVolume   sdb1    2         partition   53 GB    xfs                          u-longhorn
 ```
 
 Volume will be available at `var/mnt/[uservolumename]

@@ -94,7 +94,7 @@ spec:
                 # and its input is untrusted documents — a malformed file that
                 # sends LibreOffice into a spin loop would otherwise have no
                 # ceiling on a 2-core node. Throttling is the correct failure mode
-                # here; starving hiro-cmp-03/04 is not.
+                # here; starving hiro-cmp-03 is not.
                 cpu: 1500m
                 # INFORMED GUESS for the ceiling. Idle is measured (~215Mi) but
                 # peak depends on document complexity, for which there is no

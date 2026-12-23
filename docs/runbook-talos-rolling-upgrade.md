@@ -1,4 +1,4 @@
-# Runbook: rolling a Talos release across the six nodes
+# Runbook: rolling a Talos release across the five nodes
 
 For a `talosVersion` bump in `talos/topf.yaml` (first written for v1.14.5 ➔ v1.14.7, 2026-11-25), rolled one node at a time with
 `task talos:upgrade-node`. A Kubernetes bump is `task talos:upgrade-k8s` and is not covered here; step 1 of *Before the first node*
@@ -12,8 +12,8 @@ come from reading topf's docs page ([upgrade](https://postfinance.github.io/topf
 
 ## What a roll does to the cluster
 
-- **Five nodes are control-plane nodes and etcd members; `hiro-cmp-06` is a worker.** Quorum is 3 of the five members, so one
-  control-plane node out is safe and two out is the limit. Never start a control-plane node while another is still out. The worker
+- **Four nodes are control-plane nodes and etcd members; `hiro-cmp-06` is a worker.** Quorum is 3 of the four members, so one
+  control-plane node out is the limit and two out loses quorum (`hiro-cmp-04` was removed on 2026-12-23). Never start a control-plane node while another is still out. The worker
   has no etcd member, no apiserver and no VIP, so it does not count toward quorum and cannot be the etcd leader or VIP holder; it can
   hold Longhorn replicas and, if one is ever scheduled there, a Postgres instance (check `task pg:status`).
 - **`topf upgrade` on one node** (topf docs, defaults): pulls the installer image from Image Factory (the node needs egress),
@@ -57,7 +57,7 @@ Read the three roles live before every node (commands under *For each node*). Th
 4. The **etcd leader last**, so leadership changes once, onto an upgraded node.
 
 The three roles cannot all be last, so the leader gets that place and the VIP (a few seconds of API blips, retry) and the primary
-(one switchover) take the rest. Node names map to IPs: `hiro-cmp-01` to `-06` are `192.168.25.21` to `.26` (`-06` is the worker).
+(one switchover) take the rest. Node names map to IPs: `hiro-cmp-01` to `-06` are `192.168.25.21` to `.26` (`-06` is the worker; there is no `-04`/`.24` since 2026-12-23).
 
 **Example, 2026-11-25** (a snapshot, not a rule; re-read before using): etcd leader cmp-03, VIP cmp-02, Postgres primary cmp-05
 with replicas on cmp-02 and cmp-03, so cmp-01, cmp-04, cmp-02, cmp-05, cmp-03. Replicas / attached Longhorn volumes per node that
@@ -75,8 +75,8 @@ kubelet or delete pods to speed it up. Measurements and what is under it: [runbo
 Once, from a shell with the repo's mise environment (`KUBECONFIG`, `TALOSCONFIG`, `SOPS_AGE_KEY_FILE` set; tools on the PATH):
 
 ```bash
-export IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.24,192.168.25.25,192.168.25.26
-export CP_IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.24,192.168.25.25   # etcd commands: a worker has no etcd
+export IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.25,192.168.25.26
+export CP_IPS=192.168.25.21,192.168.25.22,192.168.25.23,192.168.25.25                 # etcd commands: a worker has no etcd
 ```
 
 **1. The target is merged and the versions are what you think.**
@@ -189,7 +189,7 @@ members.
 
 ```bash
 talosctl -n $CP_IPS etcd status | awk 'NR>1 && $2==$8 {print "etcd leader:", $1}'
-for ip in 21 22 23 24 25; do   # control-plane nodes only: the VIP is never on a worker
+for ip in 21 22 23 25; do   # control-plane nodes only: the VIP is never on a worker
   talosctl -n 192.168.25.$ip get addresses | grep -q '192.168.25.20/32' && echo "API VIP: 192.168.25.$ip"; done
 task pg:status
 ```
@@ -356,7 +356,7 @@ task pg:status
 kubectl get kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io -A --no-headers | grep -v True
 ```
 
-All six on the target tag, all `Ready` and schedulable, five etcd members on one leader (it will not be the one that led before),
+All five on the target tag, all `Ready` and schedulable, four etcd members on one leader (it will not be the one that led before),
 cluster health clean, Postgres 3/3, and the last command printing nothing. Compare the Longhorn spread with step 5; with
 `replica-auto-balance` back on, a little movement afterwards is it catching up, not a fault.
 
@@ -378,7 +378,7 @@ Finally fill in the *Roll log* below and anything this runbook got wrong.
   `task node:predrain node=<name>` and `kubectl get pdb -A`. To stop, `kubectl uncordon <name>`. To retry, fix the blocker and run the
   task again (the node still differs from `topf.yaml`, so it should be picked up; not yet exercised). Do not add `--delete-if-eviction-fails`.
 - **A node does not come back Ready.** Do not touch another node. Look at the console (Proxmox: cmp-05 is VM 104 on host vm05, and
-  the Proxmox MCP's `get_vms` finds the others), then `talosctl -n <ip> dmesg | tail -50` and `talosctl -n <ip> service`. Four of five etcd members keep quorum. If it
+  the Proxmox MCP's `get_vms` finds the others), then `talosctl -n <ip> dmesg | tail -50` and `talosctl -n <ip> service`. Three of four etcd members keep quorum, with none to spare. If it
   will be back within the hour, leave maintenance on; if it will not, run `mode=off` so Longhorn rebuilds its replicas elsewhere.
   `talosctl rollback` reverts a node to the previous install, but has not been tried here: read its help first.
 - **A Postgres instance does not rejoin** after its node is back, or `PostgresReplicationDegraded` fires (15 m): `task pg:status`,
