@@ -171,21 +171,6 @@ spec:
               max by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Running"} == 1)
             )
 
-        - alert: NodeCpuRequestsHigh
-          expr: |
-            100 *
-            (
-              node:pod_requests_cpu_cores:sum
-              /
-              clamp_min(max by (node) (kube_node_status_allocatable{resource="cpu", unit="core"}), 1)
-            ) > 85
-          for: 10m
-          labels:
-            severity: warning
-          annotations:
-            summary: Node CPU requests are high
-            description: Node {{ $$labels.node }} has CPU requests above 85% of allocatable for more than 10 minutes, which can block scheduling for critical pods. Currently {{ $$value | printf "%.1f" }}%.
-
         - alert: NodeCpuRequestsCritical
           expr: |
             100 *
@@ -262,6 +247,29 @@ spec:
           annotations:
             summary: Host CPU usage is high
             description: Host {{ $$labels.instance }} has sustained CPU usage above 90% for more than 15 minutes. Currently {{ $$value | printf "%.1f" }}%.
+
+        # CPU pressure (PSI), the share of time at least one task was waiting for
+        # a CPU. It replaces a warning on CPU *requests*, which stood for weeks
+        # while use was far below them. HostHighCpuUsage above stays: a node can
+        # be busy without anything waiting, and the reverse. The 0.5 for 30m
+        # comes from 90 days of data (checked 2026-12-23): it fires on the known
+        # episodes and nothing else. `sum by` keeps one series per node, so a
+        # node-exporter rollout does not restart the 30 minutes: after one, the
+        # old and new pod each cover part of the 15m window, and only their sum
+        # is the node's rate (`max by` dips under 0.5 and resets the clock).
+        # `Node` prefix: keeps its own message (alertmanagerconfig.yaml).
+        - alert: NodeCpuContention
+          expr: |
+            sum by (instance, nodename) (
+              rate(node_pressure_cpu_waiting_seconds_total{job="node-exporter"}[15m])
+              * on (instance) group_left (nodename) node_uname_info{job="node-exporter"}
+            ) > 0.5
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Node has tasks waiting for CPU
+            description: Node {{ $$labels.nodename }} has had tasks waiting for CPU {{ $$value | humanizePercentage }} of the time for 30 minutes.
 
         - alert: HostMemoryPressure
           expr: 100 * (1 - (node_memory_MemAvailable_bytes{job="node-exporter"} / node_memory_MemTotal_bytes{job="node-exporter"})) > 90

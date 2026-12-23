@@ -120,8 +120,8 @@ task pg:status
 
 `task pg:status` shows the primary and the node of each instance: all three `Ready`, a recent base backup. Run
 `kubectl cnpg version` too: step B2 needs the `kubectl-cnpg` plugin, and `unknown command "cnpg" for "kubectl"` means it is not
-installed (install it below). Look at what already fires (Alertmanager or Grafana); on 2026-11-25 cmp-03 had 87% of its CPU requested, above the 85% line of `NodeCpuRequestsHigh`
-([gotchas-observability](gotchas-observability.md), *Node request alerts*).
+installed (install it below). Look at what already fires (Alertmanager or Grafana). High CPU *requests* on a node (cmp-03 had 87%
+on 2026-11-25) no longer alert until 95% ([gotchas-observability](gotchas-observability.md), *Node request alerts*).
 
 **Installing `kubectl-cnpg`.** On 2026-11-25 it was in neither the Mac shell nor the devcontainer, and it is not in `.mise.toml`.
 Match the operator's version (`kubectl -n database get deploy cloudnative-pg -o jsonpath='{.spec.template.spec.containers[0].image}'`
