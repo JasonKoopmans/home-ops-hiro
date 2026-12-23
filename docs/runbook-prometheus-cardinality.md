@@ -6,7 +6,8 @@ measurements: [issue 358](https://github.com/JasonKoopmans/home-ops-hiro/issues/
 
 ## When to run it
 
-- Head series is 15% above the last row of *Reviews* below: `prometheus_tsdb_head_series > 1.15 * <last value>`.
+- Head series is 15% above *Series after* in the last row of *Reviews* below: `prometheus_tsdb_head_series > 1.15 * <that>`. It reads
+  high for a few hours after a drop or a rollout, until the head block is compacted.
 - After a kube-prometheus-stack upgrade, or one of another chart with many metrics (Cilium, Longhorn, Envoy Gateway): upgrades add names.
 - After a diagnosis that came up empty. The query log it reads keeps 14 days, so do not wait.
 
@@ -92,6 +93,6 @@ Unread by rules and dashboards, not to be dropped. Do not propose these again wi
 
 ## Reviews
 
-| Date | Head series | Unread | Done |
-|---|---|---|---|
-| 2026-12-23 | 317,284 (before) | 254,778 series in 4,674 names | 66 names, about 55,400 series: apiserver, Grafana and client histograms; apiserver per-resource counters; cAdvisor kernel memory and block I/O; ReplicaSet series. Not taken: Cilium histograms (about 5,500) |
+| Date | Series before | Series after | Unread before | Done |
+|---|---|---|---|---|
+| 2026-12-23 | 317,284 | 261,403 | 254,778 series in 4,674 names | 66 names, about 55,400 series: apiserver, Grafana and client histograms; apiserver per-resource counters; cAdvisor kernel memory and block I/O; ReplicaSet series. Not taken: Cilium histograms (about 5,500) |
