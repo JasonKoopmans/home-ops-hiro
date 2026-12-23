@@ -282,8 +282,11 @@ Verified 2026-12-23 by rendering each chart with marker values (versions as pinn
   container with no limit today gets none.
 - **Before lowering a limit,** check the size of the binary in the image (`ls -lL`); the limit stays well above it (`.github/copilot-instructions.md`).
 - **After an OOM kill** the sampled peak is a floor: the peak is at least the limit that was in force when the kill happened.
-- **Flux keeps its 1Gi limits** (`flux-operator` and the four controllers); only their requests change. This is an exception to D2: a
-  controller killed mid-reconcile can stall the very thing that would apply the fix, and renders spike between scrapes.
+- **The repair path keeps its limits.** An exception to D2: never lower a memory limit on what Flux needs to apply a fix, which is
+  `flux-operator` and the four controllers (1Gi, only their requests change), `coredns`, `cilium` and `kube-multus-ds`. The same goes for
+  `cert-manager`'s webhook and `longhorn-manager`: their webhooks fail closed and their Kustomizations hold objects they validate, so
+  while one is down its own fix cannot apply. No table below lowers any of these, but the band rule alone would. Gateways, the tunnel and
+  `k8s-gateway` are not on the path: Flux polls GitHub every minute and `coredns` forwards to public resolvers (checked 2026-12-23).
 - **Never below what the process is configured to hold.** The Loki caches run `memcached -m 768` and `-m 256`, so their limits stay.
 
 What follows from it:
