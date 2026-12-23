@@ -374,7 +374,7 @@
       // GitHub pre-releases (the "next" channel). Renovate cannot see that flag
       // on an image tag, so it had retargeted #1019 at 3.5.3. Stay on the stable
       // line until 3.5 is promoted, then remove this cap (checked 2026-12-06).
-      // The upgrade itself is a runbook, not a merge: docs/runbook-n8n-3-upgrade.md.
+      // How the 3.x upgrade was done: docs/n8n-3-upgrade-history.md.
       //
       // `automerge: false`: n8n migrates its SQLite file forward on start, and 2.x
       // is not expected to read it back, so no unattended Saturday merge of a 3.x

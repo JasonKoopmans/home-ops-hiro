@@ -45,7 +45,13 @@ the `upgrade:` block. A `patches` target that matches nothing is a silent no-op 
 To override remediation for one app, add a second scoped patch in `cluster-apps` (`target.name: <app>`): the app's own
 `ks.yaml` cannot win.
 
-- **`remediateLastFailure: false` is the only setting that stops the rollback.** #461 also set `retries: 0`, which overshot:
+- **`strategy: {name: RetryOnFailure}` turns rollback off entirely.** A failed upgrade is retried every `retryInterval` (5m)
+  with no remediation. Used for n8n's 3.x upgrade (#1212, removed in #1362; not tested by forcing a failure).
+- **`remediateLastFailure: false` with `retries` above 0 spares only the last failure:** the CRD says remediation "is performed
+  between each attempt", so an earlier failure still rolls back.
+- **The patch must live in the parent.** An app's own `patches:` block is replaced by the parent's, so every child Kustomization
+  carries a copy of the entry.
+- **`retries: 0` overshoots.** #461 set it beside `remediateLastFailure: false`:
   Flux records a failure and stops retrying, so a plain `flux reconcile` does nothing. Unstick with
   `flux -n <ns> reconcile hr <name> --reset --force`. `retries: 2` (#468) keeps automatic recovery without any rollback.
 - **No `kubernetes/flux/` edit needed:** `spec.upgrade.disableWait: true` on the HelmRelease (used for the MinIO to Silo swap,

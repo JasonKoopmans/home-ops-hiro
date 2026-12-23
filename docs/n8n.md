@@ -1,8 +1,8 @@
 # n8n: what Git does not hold, and how to test a workflow
 
-> **Status:** reference. n8n runs in `default` (`kubernetes/apps/default/n8n/`); the image was `2.46.3` when this was written, the
-> gotchas below were found on `2.44.3`. Read the live tag and re-check a gotcha before assuming it still holds.
-> The 2.x ➔ 3.x upgrade is planned in [runbook-n8n-3-upgrade](runbook-n8n-3-upgrade.md); re-check each gotcha on 3.x afterwards.
+> **Status:** reference. n8n runs in `default` (`kubernetes/apps/default/n8n/`), on `3.4.5` (checked 2026-12-23). The testing
+> gotchas below were found on `2.44.3` and have not been re-checked on 3.x: check one before relying on it.
+> How the 2.x to 3.x upgrade went: [n8n-3-upgrade-history](n8n-3-upgrade-history.md).
 
 **Every n8n workflow and credential lives in n8n's SQLite database on the `n8n` Longhorn PVC, not in Git.** Nothing under
 `kubernetes/apps/default/n8n/` describes a workflow, an unwanted edit has no `git revert` (recovery is a Longhorn restore), and a
@@ -12,6 +12,56 @@ Flux does not apply a workflow. The MCP server for n8n therefore ships with dele
 
 Workflows delivered as files for this repository's data: the calendar ingest and apply flows ([lifeos-calendar](lifeos-calendar.md))
 and the queue puller ([event-gateway](event-gateway.md)).
+
+## The database: upgrades are one-way
+
+The SQLite file is migrated forward on start, and 2.x is not expected to read a migrated file (not verified). Take a Longhorn
+backup before merging an n8n bump; Renovate never automerges it (`.renovaterc.json5`). Flux rolls a failed upgrade back by
+default, which would start the old image on the new schema. For an upgrade with a risky migration, switch rollback off first
+([gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback)).
+
+- **Never read `execution_data.data` on the live database** (`length(data)` included). SQLite loads each blob whole, and on
+  2026-12-06 such a query got n8n `OOMKilled`. Counts over `execution_entity` are safe.
+- **Do not run the `n8n` CLI inside the live pod.** On 2026-12-09 `n8n export:credentials` hung for over three minutes (cause
+  not confirmed) and had to be killed. Use a copy.
+- **An export carries credential ids, and credentials are encrypted with the key in `~/.n8n/config`.** Keep both outside Git.
+
+### Compaction on restart
+
+`DB_SQLITE_VACUUM_ON_STARTUP: "true"` returns free pages to the volume on every restart (image bump, drain, config change), so
+no CronJob touches the file. It took the database from 7.06 GB to 77 MB on 2026-12-07; one workflow's large execution payloads
+were the cause.
+
+- **No liveness or startup probe, on purpose:** it would kill a long vacuum, which would then start again. So the pod and the
+  HelmRelease read Ready while n8n is not listening yet: judge a restart by the editor answering.
+- `VACUUM` writes a copy to `/tmp` (node ephemeral storage) and then through the WAL on the PVC. Cost follows the live data,
+  so keep history small; a workflow with big payloads should not save successful executions.
+- The file shrinks a minute or two after start, when the WAL is checkpointed. n8n logs nothing at `warn`: check the file size or
+  `PRAGMA freelist_count`.
+
+### Rehearsing an upgrade on a copy
+
+> **The copy must have no way out.** It holds the real workflows, credentials and encryption key, and n8n activates every
+> published workflow on start. Use a Docker network created with `--internal`, and before the first start prove from a container
+> on it that `1.1.1.1:443` and a LAN address fail and `api.telegram.org` does not resolve.
+
+1. Restore a Longhorn backup to a throwaway `Volume` (`spec.fromBackup`, one replica), never copy from the live pod. Mount it in a
+   busybox pod and stream it into a Docker volume:
+   `kubectl exec <pod> -- tar cf - -C /data . | docker run --rm -i --user 0 -v <volume>:/d --entrypoint sh <n8n image> -c 'tar xf - -C /d && chown -R 1000:1000 /d'`.
+2. Start the target image with the HelmRelease's env, but `N8N_PORT=5678`, `N8N_PROTOCOL=http`, `N8N_SECURE_COOKIE=false` and
+   `N8N_LOG_LEVEL=info`. Time it until `/healthz/readiness` answers.
+3. Compare workflow, active, credential and execution counts, and read `workflow_publication_trigger_status`. A scheduled run
+   that fails on DNS shows that triggers fire.
+4. Run a probe workflow with `n8n execute` (give the CLI its own `N8N_PORT` and `N8N_RUNNERS_BROKER_PORT`).
+5. For the editor, publish the port through a forwarder container on the default bridge (`127.0.0.1` only) that is also connected
+   to the internal network.
+6. Delete the containers, network, volumes (the Docker one holds the key), namespace and Longhorn volume.
+
+### The Readwise community package
+
+`n8n-nodes-readwise` supplies a Reader node and the `readwiseApi` credential type, and four active workflows depended on one or
+the other (checked 2026-12-07). `N8N_UNVERIFIED_PACKAGES_ENABLED` is left unset: on 3.4.5 the installed package still loads. If
+it stops loading, or must be reinstalled or updated, set it to `"true"`.
 
 ## The catch-all Error Workflow
 
