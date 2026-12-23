@@ -308,6 +308,17 @@
       automerge: false,
     },
     {
+      // Talos 1.14 cannot run Kubernetes 1.38: its compatibility code stops at
+      // 1.37.99 and `talosctl upgrade-k8s` refuses the path (checked 2026-12-23).
+      // The 1.38.0 bump (#1150) was merged anyway and left Git ahead of the nodes,
+      // where `apply-node` would have rendered it. Raise or remove this limit
+      // together with the Talos 1.15 bump.
+      description: "Hold the kubelet below 1.38 while Talos is on 1.14",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/siderolabs/kubelet"],
+      allowedVersions: "<1.38",
+    },
+    {
       // kubernetes-sigs/kustomize is a multi-module monorepo whose release tags
       // are prefixed per module (`kustomize/v5.8.1`, `api/v0.21.1`, `kyaml/...`).
       // aqua resolves them with `version_prefix: kustomize/`, but Renovate saw no
