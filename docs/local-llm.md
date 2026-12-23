@@ -15,9 +15,8 @@
 ## How it fits together
 
 1. `envoy-internal` receives the request. The `SecurityPolicy` checks the caller's key against the `llm-client-keys` Secret and removes it.
-   **Confirmed live (checked 2026-12-21, reused for `monitoring/alertmanager`'s SecurityPolicy):** apiKeyAuth's `extractFrom.headers: ["Authorization"]`
-   does strip the `Bearer ` prefix before comparing — the stored credential is the bare key, not `Bearer <key>`. Envoy Gateway's own docs don't say
-   this explicitly, so don't re-derive it from first principles; point at this app's working example instead.
+   See *Keys* below: the stored key is bare, no `Bearer ` prefix, because Envoy strips that prefix before comparing
+   (tested on Envoy 1.40.2, 2026-12-19 — this is the actual verification, not a re-derivation).
 2. The `HTTPRouteFilter` adds the backend's own key (`llm-gateway-key`). No app ever holds that key.
 3. A Service with a hand-written `EndpointSlice` points at the VM. Envoy Gateway cannot resolve `ExternalName` backends.
 

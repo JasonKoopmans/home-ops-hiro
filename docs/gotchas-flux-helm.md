@@ -5,6 +5,23 @@ observed: read the live object before trusting a number. Triage for a stuck rele
 [runbook-flux-not-ready](runbook-flux-not-ready.md); the rules that apply to every change are in
 [`.github/copilot-instructions.md`](../.github/copilot-instructions.md).
 
+## A new secret's placeholder must stay out of `kustomization.yaml` until it has real ciphertext
+
+The instructed pattern (`.github/copilot-instructions.md`) for a new secret is: write the YAML with `ENC[AES256_GCM,...]`
+placeholder values, leave the owner a note to fill in and encrypt manually. Two things about that placeholder file will bite:
+
+- **Never hand-write a `sops:` block on the placeholder.** `sops -e` refuses to encrypt a file that already has a top-level
+  `sops:` key (tested locally against `sops` 3.13.2/3.13.3, 2026-12-22: a file with a fake `sops:` section is rejected with
+  "The file you have provided contains a top-level entry called 'sops'..."; the same file without one encrypts fine). A
+  placeholder meant to be filled in with `sops -e -i` later must have no `sops:` section at all — plain `key: FILL_ME_IN`.
+- **Don't list the placeholder file in `kustomization.yaml` before it has real ciphertext.** Flux decrypts every resource in
+  the Kustomization as one batch; an unencrypted or fake-ciphertext value there fails decryption for the *whole* app, not
+  just that Secret. Keep the new file (and anything that references it, e.g. a SecurityPolicy's `credentialRef`) out of
+  `kustomization.yaml`, commented with why, until the owner has replaced the placeholder with real `sops -e` output — then
+  uncomment all of it together. A plaintext/guessable placeholder value is also a real risk if it ever gets applied before
+  being swapped out, so prefer leaving the secret file out of the repo entirely (template in the PR description instead)
+  over committing a guessable placeholder.
+
 ## Rollback is unsafe for charts that record their own version
 
 `kubernetes/flux/cluster/ks.yaml` patches `upgrade.remediation.remediateLastFailure: true, retries: 2` onto every
