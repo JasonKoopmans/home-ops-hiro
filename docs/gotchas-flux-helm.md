@@ -68,6 +68,24 @@ retried, and both releases reached `RetriesExceeded` (minio restarted four times
 - The MinIO images moved to the Silo fork (see [minio-exit-assessment](minio-exit-assessment.md)), so this specific 401 no
   longer applies; the pattern does.
 
+## A node that is down fails upgrades of charts with a DaemonSet
+
+Helm waits for every resource in a release to be ready, including ones the upgrade does not change. A DaemonSet with a
+`Pending` pod on a node that is off never reads ready, so the upgrade runs to its `timeout` and Flux rolls all of it back,
+unrelated changes included.
+
+2026-12-23: `hiro-cmp-04` was off. The `kube-prometheus-stack` upgrade carrying #1351 and #1352 timed out after 5m on
+`DaemonSet/monitoring/kube-prometheus-stack-prometheus-node-exporter status: 'InProgress'`, although that DaemonSet's pod
+template had not changed since 2026-12-06. A retry succeeded once the node object was deleted.
+
+- `cilium` and `alloy` had a `Pending` pod on that node too, so their upgrades were exposed the same way (not tried).
+- **Rollouts stall as well.** A DaemonSet with `maxUnavailable: 1` (`alloy`, `node-exporter`, `kube-multus-ds`, checked
+  2026-12-23) spends it on the down node and updates no healthy one.
+- **What to do:** bring the node back, or remove it if it is gone for good
+  ([runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md#removing-a-dead-control-plane-node)), before
+  merging. A release that used up its retries meanwhile needs
+  [unsticking](runbook-flux-not-ready.md#4-unstick-it).
+
 ## Static validation misses what only Flux or the node will reject
 
 `kustomize build`, kubeconform, flux-local and `kubectl apply --dry-run=server` all validate the manifest in isolation.

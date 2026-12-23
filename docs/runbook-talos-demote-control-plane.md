@@ -1,8 +1,8 @@
 # Runbook: demoting a control-plane node to a worker (and promoting one)
 
 Researched 2026-11-23 against the official Talos **v1.14** docs (the version pinned in `talos/topf.yaml`). The docs moved from
-`talos.dev` to `docs.siderolabs.com/talos/`; old `talos.dev` URLs 301 to the landing page. Nothing here was executed against the
-cluster. Anything marked **UNVERIFIED** is an inference or a gap in the docs; resolve it on a spare node or with a dry run
+`talos.dev` to `docs.siderolabs.com/talos/`; old `talos.dev` URLs 301 to the landing page. The demote and promote steps have not been run
+against the cluster; [removing a dead node](#removing-a-dead-control-plane-node) has, on 2026-12-23. Anything marked **UNVERIFIED** is an inference or a gap in the docs; resolve it on a spare node or with a dry run
 before relying on it.
 
 ## Short answer
@@ -126,6 +126,10 @@ Do the demotions in separate sessions.
   is in `all/10-disabled-defaults.yaml`, so it still applies.
 - `all/` patches (`UserVolumeConfig`, Longhorn node annotations and labels, sysctls, trim, install disk, hostname) apply to
   workers unchanged.
+- **`kubeEtcd.endpoints` in `kubernetes/apps/monitoring/kube-prometheus-stack/app/helmrelease.yaml` is a hand-kept list of the
+  etcd members' IPs.** Change it with every demotion, promotion or removal. A listed address that is no longer a member keeps
+  `TargetDown` and `etcdMembersDown` firing. A new member left off is not scraped, and no alert says so
+  (`EtcdMetricsMissing` fires only when the metrics are gone altogether).
 - Do not change `talosVersion` or `kubernetesVersion` in the same PR, and keep `secrets.sops.yaml` untouched.
 - Apply procedure: `talos/AGENTS.md` still governs the *remaining* control planes, one node at a time with the etcd leader
   last; the reset in step 5 replaces `apply-node` for the demoted node.
@@ -136,6 +140,31 @@ Not exercised and the docs give only the generic add-node path: set `role: contr
 (`talosctl reset`), `apply-config --insecure` with the control-plane config, no bootstrap, then confirm `etcd members` shows
 it. Per the control-plane page, when replacing a healthy node add the new member first, then remove the old one. Adding an
 etcd member to a cluster with existing members is the supported join; adding one while another is unhealthy is not.
+
+## Removing a dead control-plane node
+
+Run once, on 2026-12-23: `hiro-cmp-04` was powered off and not coming back. This is a removal, not a demotion: no reset, and
+no Talos config to apply to the other nodes. `<cp-ip>` is a healthy control plane.
+
+1. **Check.** The node's VM is off and does not start by itself (Proxmox `onboot`). Every other etcd member is healthy and
+   agrees on one leader (`talosctl etcd status`). No Longhorn replica is on the node
+   (`kubectl -n storage get replicas.longhorn.io -o wide`); there were none that day, and a node holding some was not tried.
+2. **Snapshot etcd**, to a path outside the repo: `talosctl -n <cp-ip> etcd snapshot <file>`. It holds every Secret.
+3. **Remove the member.** Get its ID from `talosctl -n <cp-ip> etcd members`, then
+   `talosctl -n <cp-ip> etcd remove-member <id>`.
+4. **Longhorn, then Kubernetes.**
+   `kubectl -n storage patch nodes.longhorn.io <node> --type merge -p '{"spec":{"allowScheduling":false}}'`, then
+   `kubectl delete node <node>`. Longhorn removed its own node object within a minute. `validator.longhorn.io` refused three
+   earlier attempts (422, `reason is KubernetesNodeNotReady`), which left `AdmissionWebhookRejectingContinuously` pending;
+   it did not need action.
+5. **Then merge the repo change** (`topf.yaml`, `kubeEtcd.endpoints`, the docs that list nodes). Merged before step 4, the
+   monitoring upgrade [rolls back](gotchas-flux-helm.md#a-node-that-is-down-fails-upgrades-of-charts-with-a-daemonset).
+6. **Local files.** Run `talosctl config endpoint <ips>` and `talosctl config node <ips>` with the remaining control planes
+   (on `talos/clusterconfig/talosconfig`), and delete `talos/clusterconfig/<node>.yaml`, which holds plaintext secrets.
+7. **Do not start the old VM again**: its disks still hold a config for this cluster. Delete it (`qm destroy <vmid> --purge`).
+
+With all of that done, `etcdMembersDown`, `TargetDown`, `KubeNodeUnreachable`, `KubeDaemonSetRolloutStuck` and
+`KubePodNotReady` cleared.
 
 ## Before doing this for real
 
