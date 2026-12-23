@@ -208,7 +208,7 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
   A `DiskFilesystemChanged` condition means the disk carried an old Longhorn filesystem: recover it as in `docs/gotchas-storage.md`.
 - **Cluster.** `task cluster:health`, and the Prometheus stack's node-level alerts stay quiet for 15 minutes (`KubeNodeNotReady`,
   `LonghornNodeNotReady`, `NodeExporterDown`). Note the node is 3 vCPU / 16 GiB, unlike the others (about 11.8 GiB): allocatable CPU
-  and memory change and `NodeCpuRequestsHigh` is computed per node.
+  and memory change and the node request alerts are computed per node.
 
 ## 4. After it is up
 

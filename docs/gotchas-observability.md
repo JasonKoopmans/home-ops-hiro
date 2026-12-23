@@ -67,22 +67,25 @@ Established with #414 (2026-08-08), after #410 restored Telegram delivery and ex
 
 ## Node request alerts
 
-`NodeCpuRequests*` and `NodeMemoryRequests*` read the recording rules `node:pod_requests_cpu_cores:sum` and
+`NodeCpuRequestsCritical` and `NodeMemoryRequests*` read the recording rules `node:pod_requests_cpu_cores:sum` and
 `node:pod_requests_memory_bytes:sum`, which mirror the scheduler (#740, verified equal to `kubectl describe node` to the mCPU
-and MiB). A per-container sum is wrong in three ways:
+and MiB). There is no CPU request *warning* (removed 2026-12-23): it stood for weeks while use was far below requests.
+Waiting for CPU is what `NodeCpuContention` warns on (node PSI above 0.5 for 30 minutes), and `KubeCPUOvercommit` covers
+requests no longer fitting after a node is lost. A per-container sum is wrong in three ways:
 
 - `kube_pod_container_resource_requests` is emitted for a pod **in any phase** until the object is deleted. A DiskPressure
   eviction storm left 3,271 dead compactor pods and pushed several nodes over 95% on phantom requests (2026-07-19). The rule
   now counts Pending and Running pods only. When these alerts fire, first look for a mass of non-running pods
   (`kubectl get pods -A --field-selector status.phase=Failed`) and delete them before touching real requests.
-- Per pod the scheduler takes `max(sum(containers) + running sidecars, max(init containers))`. Cilium's 100m request lives
-  **only** on the `install-cni-binaries` init container (every node read 100m low), and CNPG's barman sidecar is a
+- Per pod the scheduler takes `max(sum(containers) + running sidecars, max(init containers))`. Cilium's 100m request then lived
+  **only** on the `install-cni-binaries` init container (every node read 100m low; `cilium-agent` now sets its own 100m too,
+  checked 2026-12-23), and CNPG's barman sidecar is a
   *restartable* init container (`restartPolicy: Always`) the scheduler adds on top. kube-state-metrics has no restartPolicy;
   a restartable init container is still running (`kube_pod_init_container_status_running == 1`) where a plain one has exited.
   CNPG's `bootstrap-controller` repeats the main container's request, so summing init containers double-counts: use `max`.
 - Nodes are CPU-asymmetric (cmp-01/02/06 = 3, cmp-03 = 2, cmp-05 = 4), so the same request is a different fraction per node.
 
-When one fires (the 2026-10-03/04 `NodeCpuRequestsHigh`/`Critical` pages on cmp-03 read as "high CPU" but were 95% **requested** against
+When one fires (the 2026-10-03/04 CPU request pages on cmp-03 read as "high CPU" but were 95% **requested** against
 about 37% real use):
 
 - Compare the alert to `kubectl describe node` in mCPU first. If they disagree the rule is wrong, not the node.
@@ -90,7 +93,7 @@ about 37% real use):
   absolute CPU requests end up near-equal (about 1.8 cores on cmp-01/02/03) and the smallest nodes hit the CPU wall first.
 - Free capacity by right-sizing **measured** over-reservations (rank request minus the 7-day p95 through Thanos) before moving pods.
   #741 cut the CNPG request 500m to 250m (primary p99 71m, max 296m) and #746 cut five more requests, each with a full 7-day usage
-  window; cmp-03 went 95.0% to 83.7% to 68%. Margin stays thin (85% is about 1657m of 1950m).
+  window; cmp-03 went 95.0% to 83.7% to 68%. Margin stays thin (95% is about 1850m of 1950m).
 - A partial `resources.requests.cpu` override deep-merges with some charts' defaults (flux-operator 0.61.0, verified with `helm template`)
   and replaces them wholesale in others, so render before assuming.
 - Expect a rolling pod to hold its request while Terminating: the knative activator has `terminationGracePeriodSeconds: 600`.

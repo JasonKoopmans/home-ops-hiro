@@ -1,6 +1,6 @@
 # CPU priority tiers, request right-sizing and contention alerting
 
-> **Status:** plan, nothing built. Reviewed for unattended execution, with the owner's answers folded in (2026-12-23). **D4 waits for a
+> **Status:** in progress (see *Progress*). Reviewed for unattended execution, with the owner's answers folded in (2026-12-23). **D4 waits for a
 > yes.** Live figures are from 2026-12-23.
 
 ## Goal
@@ -123,8 +123,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 
 | PR | Scope | State |
 |---|---|---|
-| 1 | Remove the request warning | not started |
-| 2 | Contention alert | not started |
+| 1 | Remove the request warning | in review, one PR with 2 (2026-12-23) |
+| 2 | Contention alert | in review, one PR with 1 (2026-12-23) |
 | 3 | Classes, bootstrap, docs | not started |
 | 4 | System-tier gaps | not started |
 | 5 | `homelab-low`, park Ollama | not started |
@@ -341,6 +341,10 @@ Add to the same file:
 
 On 11-06 the existing CPU alerts fired for only about 95 minutes. So 0.5 held for 30 minutes catches the known episode and is quiet
 otherwise; no load test is needed. The existing CPU alerts stay.
+
+The shipped expression wraps this in `sum by (instance, nodename)`, so a node-exporter rollout does not restart the 30
+minutes (`kube-prometheus-stack/AGENTS.md`, *Keep the `for:` clock stable*). `max by` is not enough: each pod covers only
+part of the 15-minute window (found by the `promtool` test).
 
 Remaining work: add the rule, a `promtool` test that fails when the rule is broken on purpose, and a server-side dry-run
 (`kube-prometheus-stack/AGENTS.md`, *Verifying a rule*).
