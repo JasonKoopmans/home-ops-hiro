@@ -123,21 +123,23 @@ a replica, using `pg_rewind` if its PVC survived.
 
 **Reasoned, not observed here** — no failover has been exercised on this cluster.
 
-### A change to the instance pods rolls the primary in place — **observed: about 3 minutes with no writes**
+### A change to the instance pods rolls the primary in place — **observed: about 13 seconds with no writes**
+
+**Current behaviour** (2026-12-22, the first roll after `smartShutdownTimeout: 0`): replicas first, then the primary, which got its fast
+shutdown request at 06:00:49Z and accepted connections again at 06:01:02Z. Open connections are closed at once, so clients must reconnect.
+The history below explains the older, longer figure.
 
 Not a failure, but the same effect. When #741 cut the CPU request from 500m to 250m (2026-10-04), CloudNativePG rolled the replicas
 and then **restarted the primary in place** (`primaryUpdateMethod` is left at its default, `restart`; there was no switchover). The
 primary was down from 12:42 to 12:45Z, about 3 minutes rather than the "seconds to a minute" predicted beforehand. There were no
-errors in its log and replication lag was 0 on all three instances afterwards. Plan about a 3-minute write gap for any change that
-rolls the pods (resources, image, parameters that need a restart).
+errors in its log and replication lag was 0 on all three instances afterwards.
 
 **An operator update does the same**, because it changes the bootstrap image in every instance pod. CloudNativePG 1.30.2 to 1.31.0 (2026-12-19,
 merged by Renovate) stopped the primary at 22:45:46Z and had it Ready at 22:49:06Z, 3m20s later.
 
-**Most of that gap is a setting.** The replacement pod was created 182 s after the stop and was Ready 18 s later. `smartShutdownTimeout` is 180 on the
-live cluster: Postgres waits that long for clients to disconnect by themselves, and pooled clients never do. It is not set in Git. It comes from
-the old CRD default, which 1.31 changed to 0 for new clusters only. Setting `smartShutdownTimeout: 0` in `cluster.yaml` should cut the gap to about
-20 seconds (**reasoned, not tested**); open connections are then closed at once and clients must reconnect.
+**Most of that gap was a setting.** The replacement pod was created 182 s after the stop and was Ready 18 s later. `smartShutdownTimeout` was 180 on
+the live cluster: Postgres waited that long for clients to disconnect by themselves, and pooled clients never do. It was the old CRD default, which
+1.31 changed to 0 for new clusters only. `cluster.yaml` now sets `smartShutdownTimeout: 0` (#1312).
 
 ### A node is lost entirely — **self-healing, but with a rebuild**
 

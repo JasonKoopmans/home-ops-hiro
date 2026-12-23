@@ -62,9 +62,8 @@ bites with a copy holding an invalid enum value (`waitStrategy.name: bogus` is r
 ## Before overriding a chart's `resources:`
 
 Read the chart's defaults first. Several charts (minio's `makeBucketJob`) ship a request that a values override replaces
-wholesale; see [gotchas-flux-helm](gotchas-flux-helm.md). To size a memory limit from data, query
-`max_over_time(container_memory_working_set_bytes{...}[14d])` through Thanos, take about 2x the peak (the rule is in the
-Resource Requests section of `.github/copilot-instructions.md`), and read `avg_over_time` as well: it separates a bursty workload
+wholesale; see [gotchas-flux-helm](gotchas-flux-helm.md). To size from data, follow *Size memory from 45 days of real data*
+under Resource Requests & Limits in `.github/copilot-instructions.md`, and read `avg_over_time` as well: it separates a bursty workload
 (thanos-query, about 20Mi average against a 492Mi peak) from a continuously hot one (thanos-storegateway, about 220Mi average). Requests across the repo were widely under-set relative to steady-state when this was measured (2026-08-06: thanos-storegateway
 128Mi request against about 220Mi average, homepage 10Mi against about 113Mi), which under-books nodes. It was left alone in #401
 because changing requests alters scheduling and eviction, not only kill behaviour; re-measure before relying on it.

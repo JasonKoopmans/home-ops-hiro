@@ -14,6 +14,10 @@ Decide whether a version bump is safe to merge, then watch it land. First used o
 | The shared **app-template** chart (every `ocirepository.yaml` whose `url:` is the bjw-s `app-template` chart; 36 releases changed on 2026-12-21) | Steps 1 to 6. The chart is low risk, but one merge rolls every app at once and stalls cmp-05's etcd for minutes: see [runbook-node-disk-slow](runbook-node-disk-slow.md), *Worked example, 2026-12-21* |
 | Talos or Kubernetes | Not this page: `talos/AGENTS.md` and [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md) |
 
+**Date-based versions** (`cloudflared`, CloudBeaver, Silo's `RELEASE.…`, Kdenlive): "major" or "minor" records when a release was
+cut, not how risky it is. A new year reads as a major, and a breaking change in June reads as a minor that the auto-merge rule in
+`.renovaterc.json5` can take. Judge by the release notes.
+
 ## 1. Find out what really changes
 
 1. Read the PR diff, the Flux Local comments (they diff the *rendered* output, so they show far more than Files Changed: [how to read them](../.github/workflows/AGENTS.md#reading-the-flux-local-diff-comments)), and the comment on the matching `.renovaterc.json5` rule: it says why the update is held.
