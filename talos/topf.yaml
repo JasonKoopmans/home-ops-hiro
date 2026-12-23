@@ -6,10 +6,14 @@ clusterEndpoint: https://192.168.25.20:6443
 # topf renders for: at 1.14 that is the multi-document format (see README.md).
 # These two are applied by hand (`task talos:upgrade-node`, `task
 # talos:upgrade-k8s`); Renovate's PRs for them are never auto-merged.
+# Each Talos minor caps the Kubernetes minor it can run: 1.14 stops at 1.37, and
+# 1.38 needs Talos 1.15 (checked 2026-12-23). The cap for a release is in
+# siderolabs/talos, pkg/machinery/compatibility/talos1NN. .renovaterc.json5 holds
+# the kubelet below 1.38; lift that limit together with the Talos 1.15 bump.
 # renovate: datasource=github-releases depName=siderolabs/talos
 talosVersion: v1.14.8
 # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
-kubernetesVersion: v1.38.0
+kubernetesVersion: v1.37.2
 
 # The installer image is derived from this (Image Factory) plus talosVersion.
 schematicId: "@schematic.yaml"
