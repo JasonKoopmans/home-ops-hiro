@@ -4,3 +4,13 @@ kind: Kustomization
 resources:
   - ./install.yaml
   - ./NetworkAttachmentDefinition.yaml
+patches:
+  # Multus is part of pod networking, so it ranks with cilium. A patch, to leave
+  # the vendored install.yaml as upstream ships it (docs/priority-classes.md).
+  - patch: |-
+      - op: add
+        path: /spec/template/spec/priorityClassName
+        value: system-node-critical
+    target:
+      kind: DaemonSet
+      name: kube-multus-ds
