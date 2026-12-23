@@ -554,17 +554,24 @@ same, the Postgres pods show the class, a Thanos and a Loki query answer, and re
    ```yaml
    - alert: PodWithoutPriorityClass
      expr: |
-       count by (namespace, created_by_name) (
-         kube_pod_info{priority_class=~"|homelab-unclassified"}
-         and on (namespace, pod) (kube_pod_status_phase{phase=~"Running|Pending"} == 1)
+       count by (namespace, workload) (
+         label_replace(
+           last_over_time(kube_pod_info{priority_class=~"|homelab-unclassified"}[10m])
+           and on (namespace, pod) (last_over_time(kube_pod_status_phase{phase=~"Running|Pending"}[10m]) == 1),
+           "workload", "$$1", "created_by_name", "(.*?)(-[bcdfghjklmnpqrstvwxz2456789]{6,10})?"
+         )
        ) > 0
      for: 24h
      labels:
        severity: warning
      annotations:
        summary: Workload has no chosen priority class
-       description: '{{ $$labels.created_by_name }} in {{ $$labels.namespace }} runs without a chosen class. See docs/priority-classes.md.'
+       description: '{{ $$labels.workload }} in {{ $$labels.namespace }} runs without a chosen class. See docs/priority-classes.md.'
    ```
+
+   `workload` is the owner with any ReplicaSet hash removed, and the 10-minute lookback bridges the gap of a `Recreate` rollout: without
+   either, every rollout restarts the 24 hours. PR 11 carries the `promtool` test: replace a ReplicaSet half way, with a few minutes
+   missing, and expect the alert after 24 hours. Jobs shorter than that are never seen, so label CronJobs by hand (step 1).
 
 ### Close-out
 
