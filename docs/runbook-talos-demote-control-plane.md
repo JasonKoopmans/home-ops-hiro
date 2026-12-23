@@ -17,7 +17,8 @@ before relying on it.
   stronger: treat it as the expected path, **UNVERIFIED on this cluster until one node has been done**.
 - **A VM or hardware rebuild is not documented as required.** `reset` wipes the disks; what the Proxmox VM then boots from is
   the open question (below). Budget for re-attaching the Talos ISO, not for recreating the VM.
-- **Order matters because of etcd**: go from 5 to 3 members one node at a time, waiting for health between steps.
+- **Order matters because of etcd**: change one member at a time, waiting for health between steps. The cluster has **4
+  members** since 2026-12-23, when `hiro-cmp-04` was removed for good; the owner chose to stay at 4 for now.
 
 ## Facts and where they come from
 
@@ -51,7 +52,7 @@ All under `https://docs.siderolabs.com/talos/v1.14/`:
    `cluster.etcd.ca` a worker config omits. topf renders it from the same `secrets.sops.yaml`; check the rendered worker
    with the redaction method in `talos/AGENTS.md` (*Never print a rendered config*), never by printing it.
 
-## Quorum arithmetic for 5 to 3
+## Quorum arithmetic
 
 | Members | Quorum | Failures tolerated |
 |---|---|---|
@@ -59,8 +60,8 @@ All under `https://docs.siderolabs.com/talos/v1.14/`:
 | 4 | 3 | 1 |
 | 3 | 2 | 1 |
 
-The cluster passes through 4 members between the two demotions, which tolerates one failure, the same as 3. Do not stop
-at 4: finish the second demotion soon after the first is healthy. Never remove a member while another is unhealthy (check
+The cluster is at 4, which tolerates one failure, the same as 3 with one more machine that can fail: one demotion reaches
+3 without losing tolerance, and one promotion reaches 5. Never remove a healthy member while another is unhealthy (check
 `talosctl etcd status` first): at 3 healthy of 4, losing one more loses quorum.
 
 ## Procedure (one node at a time; this is the plan, not yet performed)
@@ -69,7 +70,7 @@ Pick the node: `hiro-cmp-05` has the worst etcd fsync, `hiro-cmp-02` the apiserv
 etcd leader first; run `talosctl etcd forfeit-leadership` on it if it must go (the docs list the command and give no warning).
 Do the demotions in separate sessions.
 
-1. **Before anything.** `task cluster:health`. `talosctl etcd members` and `etcd status` show all five healthy. Take an etcd
+1. **Before anything.** `task cluster:health`. `talosctl etcd members` and `etcd status` show every member healthy. Take an etcd
    snapshot (`talosctl -n <healthy-cp> etcd snapshot <file>`; it contains secrets, keep it out of the repo and sessions).
 2. **Repo change first (a PR, not applied yet).** See *Mapping onto the topf layout*. The node must have a worker config
    ready, and the control-plane nodes must not depend on the node being demoted. Run `task talos:validate`.
@@ -83,7 +84,7 @@ Do the demotions in separate sessions.
    (`docs/postgres-failure-modes.md`).
 5. **Leave etcd and wipe.** `talosctl -n <IP> reset --graceful=true --reboot` (add `--system-labels-to-wipe STATE
    --system-labels-to-wipe EPHEMERAL` to keep the install and the data disk, if you have tested it; otherwise expect a full
-   wipe and an ISO boot). Graceful reset leaves etcd itself. Confirm: `talosctl -n <other-cp> etcd members` lists four.
+   wipe and an ISO boot). Graceful reset leaves etcd itself. Confirm: `talosctl -n <other-cp> etcd members` lists one fewer.
    If the node was already dead, use `etcd remove-member <id>` from a healthy node instead.
 6. **Kubernetes.** `kubectl delete node <name>`. Remove the Longhorn node object afterwards if it lingers.
 7. **Re-add as a worker.** Render the worker config with topf (`role: worker`), then
@@ -92,7 +93,7 @@ Do the demotions in separate sessions.
    `control-plane` role label.
 8. **Longhorn back.** Re-enable scheduling (the `node.longhorn.io/default-disks-config` annotation in
    `talos/all/08-longhorn-nodeconfig.yaml` re-creates the disk). Wait for replicas to rebalance.
-9. **Verify** before the next node: `etcd members` shows four, `etcd status` healthy, VIP answers, apiserver `readyz` 200 on
+9. **Verify** before the next node: `etcd members` shows one fewer, `etcd status` healthy, VIP answers, apiserver `readyz` 200 on
    the remaining control planes, `task cluster:health`.
 
 ## What happens to the VIP, endpoints and workloads
@@ -117,7 +118,7 @@ Do the demotions in separate sessions.
 - **`talos/control-plane/01-network.yaml.tpl` holds the node's `LinkAliasConfig`, `LinkConfig` (address, gateway) and the
   `Layer2VIPConfig`.** A worker would get none of it and come up with no static address. Before demoting, move the
   `LinkAliasConfig` and `LinkConfig` documents (they use `.Node.Data.mac` and `.Node.IP`, which every node has) to `all/`, and
-  leave only `Layer2VIPConfig` in `control-plane/`. That change renders identically for the five control planes, so it can be
+  leave only `Layer2VIPConfig` in `control-plane/`. That change renders identically for every control plane, so it can be
   shipped, diffed with `task talos:apply-node IP=<ip> MODE=no-reboot DRY_RUN=1`, and applied first, as its own PR.
 - `talos/control-plane/00-cluster.yaml` (etcd `advertisedSubnets`, apiserver SANs and args, the PodSecurity delete, the taint
   delete, CoreDNS off, kube-proxy off) is control-plane scoped and drops away for a worker. kube-proxy stays off cluster-wide
@@ -138,7 +139,9 @@ etcd member to a cluster with existing members is the supported join; adding one
 
 ## Before doing this for real
 
+- Before rendering any role change, compare `kubectl version` with `kubernetesVersion` in `talos/topf.yaml`. Git ahead of the
+  cluster brings a newer kubelet or apiserver in with the new role (on 2026-12-23 Git had v1.38.0 and the nodes v1.37.2).
 - Test steps 5 to 7 once (preferably on a throwaway VM cloned from the same schematic) and write down what a default reset
   wiped and what the VM booted into, then replace the UNVERIFIED notes above.
-- Both candidate nodes: `hiro-cmp-05` is the 4-CPU node, `-01`/`-02` have 3, `-03`/`-04` have 2 (`.github/copilot-instructions.md`).
+- Both candidate nodes: `hiro-cmp-05` is the 4-CPU node, `-01`/`-02` have 3, `-03` has 2 (`.github/copilot-instructions.md`).
   Demoting the 4-CPU node to a worker keeps its CPU for workloads; demoting a 2-CPU node frees less of what is scarce.

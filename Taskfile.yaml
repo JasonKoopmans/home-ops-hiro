@@ -290,7 +290,7 @@ tasks:
     desc: Read-only gate before draining/upgrading a node — PDBs, etcd leader, Longhorn health, Ready peers
     summary: |
       Args:
-        node: node name to be drained, e.g. hiro-cmp-04 (required)
+        node: node name to be drained, e.g. hiro-cmp-03 (required)
         forfeit: set to "true" to move the etcd leadership off the node if it holds it
                  (optional; the only thing this task changes)
 

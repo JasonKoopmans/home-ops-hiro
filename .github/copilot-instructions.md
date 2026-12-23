@@ -238,7 +238,7 @@ Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`
 - **Size limits from real data, not intuition.** Query `max_over_time(container_memory_working_set_bytes{...}[14d])` via Thanos (it holds ~14d of cadvisor series), then set the limit at roughly **2x** the observed peak — a 30s scrape cannot sample the spike that actually triggers an OOM kill, so a measured peak is a floor, not a ceiling. One-shot Jobs and init containers finish faster than one scrape and never produce metrics; their limits are judgment.
 - **A limit must be well above the size of the binary the container runs**, init containers included: check it with `ls -lL` in the image. The file's cached pages count toward the limit. If the binary does not fit, there may be no OOM kill: the container hangs at its limit, re-reading the file from disk. A 64Mi limit on a 99MB binary stalled a Cilium upgrade this way (`docs/gotchas-cluster.md`, *A Cilium upgrade times out with one agent stuck in `Init`*).
 - **Label unmeasured values as guesses.** For a new workload there is no data yet. Set deliberately-generous starting values, comment them in-manifest as an informed guess, and record the revisit condition in the app's plan/runbook doc — don't let a placeholder silently harden into an assumed-tuned value.
-- Nodes are **CPU-asymmetric** (`hiro-cmp-05` has 4 CPU, `-01`/`-02` have 3, `-03`/`-04` have 2; memory is uniform ~11.8Gi). CPU is the scarce resource — memory limits are comparatively cheap to set generously, CPU requests are not.
+- Nodes are **CPU-asymmetric** (`hiro-cmp-05` has 4 CPU, `-01`/`-02`/`-06` have 3, `-03` has 2; memory is not uniform: `-05` ~9.4Gi, `-06` ~15.5Gi, the rest ~11.3Gi, checked 2026-12-23). CPU is the scarce resource — memory limits are comparatively cheap to set generously, CPU requests are not.
 
 ---
 
@@ -365,7 +365,7 @@ Machine config lives in `talos/`, rendered by [topf](https://github.com/postfina
 | Item | Value |
 |---|---|
 | Kubernetes distribution | Talos Linux |
-| Nodes | 5 control-plane (Proxmox VMs: 192.168.25.21–25) plus one worker, `hiro-cmp-06` (192.168.25.26, 3 vCPU / 16 GiB per its spec, in Git and joined 2026-12-18: `docs/runbook-talos-add-worker.md`). **CPU-asymmetric**: `hiro-cmp-05` has 4 CPU, `hiro-cmp-01`/`-02` have 3 CPU, `hiro-cmp-03`/`-04` have 2 CPU (memory uniform ~11.8Gi). Steer heavy stateful I/O workloads (e.g. Prometheus) to the 3- and 4-CPU nodes — on the 2-CPU nodes the Longhorn instance-manager + kernel I/O path dominates CPU, so high CPU there is usually I/O, not compute. |
+| Nodes | 4 control-plane (Proxmox VMs: 192.168.25.21–23 and .25; `hiro-cmp-04` / .24 was removed for good on 2026-12-23, so etcd has 4 members and tolerates one failure) plus one worker, `hiro-cmp-06` (192.168.25.26, 3 vCPU / 16 GiB per its spec, in Git and joined 2026-12-18: `docs/runbook-talos-add-worker.md`). **CPU-asymmetric**: `hiro-cmp-05` has 4 CPU, `hiro-cmp-01`/`-02` have 3 CPU, `hiro-cmp-03` has 2 CPU (memory: `-05` ~9.4Gi, `-06` ~15.5Gi, the rest ~11.3Gi, checked 2026-12-23). Steer heavy stateful I/O workloads (e.g. Prometheus) to the 3- and 4-CPU nodes — on a 2-CPU node the Longhorn instance-manager + kernel I/O path dominates CPU, so high CPU there is usually I/O, not compute. |
 | GitOps engine | Flux CD (flux-operator + flux-instance) |
 | CNI | Cilium |
 | Pod CIDR | `10.42.0.0/16` — **not** the Talos default (`10.244.0.0/16`); confirm via `kubectl get nodes -o jsonpath='{.spec.podCIDR}'` before assuming defaults in a new NetworkPolicy |

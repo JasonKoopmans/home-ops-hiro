@@ -27,7 +27,7 @@ spec:
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile:
               type: RuntimeDefault
-          # CPU-only inference: keep it off the 2-CPU nodes (cmp-03/04), whose
+          # CPU-only inference: keep it off the 2-CPU node (cmp-03), whose
           # CPU is already dominated by Longhorn I/O, and off cmp-05 for now.
           # Inference itself does no disk I/O and cmp-05 has the most free CPU,
           # but the 3.4Gi ollama image is not cached there and pulls on that

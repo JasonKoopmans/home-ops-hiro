@@ -73,7 +73,6 @@ spec:
         - 192.168.25.21
         - 192.168.25.22
         - 192.168.25.23
-        - 192.168.25.24
         - 192.168.25.25
       serviceMonitor:
         metricRelabelings:
@@ -298,7 +297,7 @@ spec:
         affinity:
           # Soft preference for the 3-CPU nodes (cmp-01/cmp-02). Prometheus is
           # the heaviest stateful I/O workload here; keeping it off the 2-CPU
-          # nodes (cmp-03/cmp-04) avoids saturating them. Preference, not a
+          # node (cmp-03) avoids saturating it. Preference, not a
           # hard requirement — it still schedules elsewhere if these are full.
           # Matched by hostname since the nodes carry no CPU-tier label.
           nodeAffinity:
