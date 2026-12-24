@@ -18,6 +18,9 @@ spec:
   values:
     controllers:
       main:
+        # Parked: scaled by hand until now, and each Helm upgrade started it again.
+        # Set 1 to use it.
+        replicas: 0
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
