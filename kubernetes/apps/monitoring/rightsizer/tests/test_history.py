@@ -12,7 +12,25 @@ import history  # noqa: E402
 
 
 def scans(*objects):
-    return {"apps": [{"object": {"kind": k, "namespace": ns, "name": n, "container": c}} for k, ns, n, c in objects]}
+    return {
+        "apps": [
+            {"object": {"kind": k, "namespace": ns, "name": n, "container": c, "pods": [{"name": n}]}}
+            for k, ns, n, c in objects
+        ]
+    }
+
+
+class Everything(dict):
+    """Classes in which every pod is of one priority class."""
+
+    def __init__(self, name="homelab-apps"):
+        self.name = name
+
+    def __contains__(self, key):
+        return True
+
+    def __getitem__(self, key):
+        return self.name
 
 
 def vector(*values):
@@ -53,9 +71,20 @@ class QueryText(unittest.TestCase):
             f"max(max by (pod) (container_memory_working_set_bytes{selector})"
             f" - max by (pod) (container_memory_total_active_file_bytes{selector}))[90d:10m]"
         )
-        peak, hours = history.queries("Deployment", "monitoring", "thanos-compactor", "app")
+        peak, hours, _, _ = history.queries("Deployment", "monitoring", "thanos-compactor", "app", 99, 99)
         self.assertEqual(peak, f"max_over_time({inner})")
         self.assertEqual(hours, f"count_over_time({inner})")
+
+    def test_percentile_queries(self):
+        selector = '{namespace="a",pod=~"web-[0-9]+",container="app"}'
+        _, _, memory, cpu = history.queries("StatefulSet", "a", "web", "app", 80, 90)
+        usage = (
+            f"(max by (pod) (container_memory_working_set_bytes{selector})"
+            f" - max by (pod) (container_memory_total_active_file_bytes{selector}))[90d:10m]"
+        )
+        self.assertEqual(memory, f"max(quantile_over_time(0.9, {usage}) and count_over_time({usage}) >= 144)")
+        usage = f"(max by (pod) (rate(container_cpu_usage_seconds_total{selector}[10m])))[90d:10m]"
+        self.assertEqual(cpu, f"max(quantile_over_time(0.8, {usage}) and count_over_time({usage}) >= 144)")
 
     def test_suffix_for_each_kind(self):
         suffixes = {
@@ -66,16 +95,16 @@ class QueryText(unittest.TestCase):
             "CronJob": "[0-9]+-[a-z0-9]{5}",
         }
         for kind, suffix in suffixes.items():
-            for query in history.queries(kind, "ns", "web", "app"):
+            for query in history.queries(kind, "ns", "web", "app", 90, 90):
                 self.assertIn(f'pod=~"web-{suffix}"', query, kind)
 
     def test_dot_in_a_name_is_literal(self):
-        peak, _ = history.queries("StatefulSet", "ns", "web.v2", "app")
+        peak, *_ = history.queries("StatefulSet", "ns", "web.v2", "app", 90, 90)
         self.assertIn(r'pod=~"web\\.v2-[0-9]+"', peak)
 
     def test_unknown_kind_is_refused(self):
         with self.assertRaises(history.HistoryError):
-            history.queries("Rollout", "ns", "web", "app")
+            history.queries("Rollout", "ns", "web", "app", 90, 90)
 
 
 class Fetch(unittest.TestCase):
@@ -83,15 +112,20 @@ class Fetch(unittest.TestCase):
         def respond(query):
             if 'container="idle"' in query:
                 return vector()
+            if query.startswith("max(quantile_over_time"):
+                return vector("0.25" if "cpu" in query else "50000000")
             return vector("97017856" if query.startswith("max_over_time") else "12945")
 
         with server(respond) as (url, requests):
-            found = history.fetch(scans(("Deployment", "a", "web", "app"), ("CronJob", "b", "job", "idle")), url)
+            found = history.fetch(scans(("Deployment", "a", "web", "app"), ("CronJob", "b", "job", "idle")), Everything(), url)
         self.assertEqual(
             found,
-            {"a/web/app": {"peak": 97017856.0, "hours": 2157.5}, "b/job/idle": {"peak": None, "hours": 0.0}},
+            {
+                "a/web/app": {"peak": 97017856.0, "hours": 2157.5, "long": {"memory": 50000000.0, "cpu": 0.25}},
+                "b/job/idle": {"peak": None, "hours": 0.0, "long": {"memory": None, "cpu": None}},
+            },
         )
-        self.assertEqual(len(requests), 4)
+        self.assertEqual(len(requests), 8)
         for path, form in requests:
             self.assertEqual(path, "/api/v1/query")
             self.assertEqual(form["partial_response"], ["false"])
@@ -100,9 +134,19 @@ class Fetch(unittest.TestCase):
         one = scans(("Deployment", "a", "web", "app"))["apps"]
         two = scans(("DaemonSet", "a", "agent", "app"))["apps"]
         with server(lambda query: vector("6")) as (url, requests):
-            found = history.fetch({"apps": one + one, "low": two}, url)
+            classes = {"a/web": "homelab-apps", "a/agent": "homelab-low"}
+            found = history.fetch({"apps": one + one, "low": two}, classes, url)
         self.assertEqual(sorted(found), ["a/agent/app", "a/web/app"])
-        self.assertEqual(len(requests), 4)
+        self.assertEqual(len(requests), 8)
+        percentiles = {f["query"][0].split("(")[2].split(",")[0] for _, f in requests if "quantile" in f["query"][0]}
+        self.assertEqual(percentiles, {"0.95", "0.9", "0.8"})
+
+    def test_a_container_in_several_scans_gets_its_own_tiers_percentile(self):
+        web = scans(("Deployment", "a", "web", "app"))["apps"]
+        with server(lambda query: vector("6")) as (url, requests):
+            history.fetch({"critical": web, "apps": web, "low": web}, {"a/web": "homelab-critical"}, url)
+        percentiles = [f["query"][0].split("(")[2].split(",")[0] for _, f in requests if "quantile" in f["query"][0]]
+        self.assertEqual(percentiles, ["0.99", "0.99"])
 
     def test_two_queries_at_a_time(self):
         lock, active, most = threading.Lock(), [0], [0]
@@ -118,7 +162,7 @@ class Fetch(unittest.TestCase):
             return vector("6")
 
         with server(respond) as (url, _):
-            history.fetch(scans(*[("Deployment", "a", f"w{i}", "app") for i in range(4)]), url)
+            history.fetch(scans(*[("Deployment", "a", f"w{i}", "app") for i in range(4)]), Everything(), url)
         self.assertEqual(most[0], 2)
 
     def test_refusals_raise(self):
@@ -132,13 +176,13 @@ class Fetch(unittest.TestCase):
         for name, answer in answers.items():
             with self.subTest(name), server(lambda query: answer) as (url, _):
                 with self.assertRaises(history.HistoryError):
-                    history.fetch(scans(("Deployment", "a", "web", "app")), url)
+                    history.fetch(scans(("Deployment", "a", "web", "app")), Everything(), url)
 
     def test_unreachable_server_raises(self):
         with server(lambda query: vector()) as (url, _):
             pass
         with self.assertRaises(history.HistoryError):
-            history.fetch(scans(("Deployment", "a", "web", "app")), url)
+            history.fetch(scans(("Deployment", "a", "web", "app")), Everything(), url)
 
 
 if __name__ == "__main__":

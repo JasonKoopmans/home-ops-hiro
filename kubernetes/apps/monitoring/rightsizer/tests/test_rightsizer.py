@@ -48,7 +48,7 @@ def cluster(path):
     return [POD] if path == rightsizer.PODS else []
 
 
-def history(scans_by_tier, thanos):
+def history(scans_by_tier, classes, thanos):
     return {"default/echo/app": {"peak": 320 * MIB, "hours": 2000.0}}
 
 

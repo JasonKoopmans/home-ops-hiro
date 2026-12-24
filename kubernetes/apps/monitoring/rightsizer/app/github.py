@@ -137,7 +137,7 @@ class GitHub:
                 if free > 0:
                     free -= 1
                 else:
-                    reason = f"{MAX_OPEN} pull requests are open already"
+                    reason = f"waits its turn, at most {MAX_OPEN} pull requests are open at a time"
             chosen[branch] = reason
         return chosen
 

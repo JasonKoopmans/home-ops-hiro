@@ -25,6 +25,7 @@ REPAIR_PATH = {
 FLOOR = {"cpu": 0.01, "memory": 16 * MIB}  # smallest request ever proposed; also keeps ratios defined when a value is 0
 MIN_HOURS = 336  # a cut needs the workload to have run this long in 90 days
 MAX_BURST = {"critical": 2}  # peak / percentile above which a cut is refused; 4 for the other tiers
+BUFFER = {"cpu": 1, "memory": 1.1}  # on top of a percentile, as in tiered.py
 LIMIT_FLOOR, LIMIT_TARGET = 3, 4  # repair path: below 3x the peak, raise the limit to 4x
 
 
@@ -104,14 +105,23 @@ def limit_raise(workload, limit, peak):
     return round_up("memory", LIMIT_TARGET * peak)
 
 
+def live_pods(tier, scan, classes):
+    """The scan's running pods, or none if the workload is of another tier: KRR scans whole namespaces."""
+    o = scan["object"]
+    live = [p["name"] for p in o["pods"] if f"{o['namespace']}/{p['name']}" in classes]
+    if live and TIER_OF_CLASS.get(classes[f"{o['namespace']}/{live[0]}"], "standard") == tier:
+        return live
+    return []
+
+
 def evaluate(scans_by_tier, classes, history, steps=DEFAULT_STEPS):
     """One row per running container. classes: {"namespace/pod": priority class}."""
     rows = []
     for tier, scans in scans_by_tier.items():
         for scan in scans:
             o = scan["object"]
-            live = [p["name"] for p in o["pods"] if f"{o['namespace']}/{p['name']}" in classes]
-            if not live or TIER_OF_CLASS.get(classes[f"{o['namespace']}/{live[0]}"], "standard") != tier:
+            live = live_pods(tier, scan, classes)
+            if not live:
                 continue
             name = f"{o['namespace']}/{o['name']}/{o['container']}"
             seen = history.get(name, {"peak": None, "hours": 0})
@@ -123,6 +133,9 @@ def evaluate(scans_by_tier, classes, history, steps=DEFAULT_STEPS):
                 current = number(o["allocations"]["requests"][resource])
                 info = scan["recommended"]["info"].get(resource) or ""
                 windows = json.loads(info) if info.startswith("{") else {}
+                long = seen.get("long", {}).get(resource)
+                if windows and long is not None:  # KRR's own 90-day value misses pods that ended over 32 days ago
+                    windows[LONG] = long * BUFFER[resource]
                 if current is None or OWN_WINDOW[tier] not in windows:
                     row[resource] = {"current": current, "new": None, "reason": "no request" if current is None else "no data"}
                     continue
