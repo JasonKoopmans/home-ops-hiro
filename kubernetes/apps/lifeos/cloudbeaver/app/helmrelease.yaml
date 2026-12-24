@@ -75,6 +75,8 @@ spec:
             resources:
               requests:
                 cpu: 100m
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 304Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
                 memory: 336Mi
               limits:
                 # No CPU limit, per repo convention.

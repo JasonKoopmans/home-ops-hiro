@@ -126,9 +126,10 @@ spec:
                 # requests to 96% while it used under 1m.
                 cpu: 100m
                 # Memory measured 2026-11-14 through Thanos over 8 days: working set
-                # p95 191Mi, average 193Mi, max 838Mi (a burst). Request is ~2x
-                # the steady state; the burst runs against the 4Gi limit, not the
-                # booking. Was 1Gi.
+                # p95 191Mi, average 193Mi, max 838Mi (a burst). The burst runs
+                # against the 4Gi limit, not the booking.
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 189Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
                 memory: 224Mi
               limits:
                 cpu: 2000m

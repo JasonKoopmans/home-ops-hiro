@@ -119,6 +119,8 @@ spec:
             resources:
               requests:
                 cpu: 500m
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 251Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
                 memory: 288Mi
               limits:
                 memory: 6Gi
