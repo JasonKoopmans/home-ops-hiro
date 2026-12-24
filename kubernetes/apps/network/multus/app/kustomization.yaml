@@ -16,7 +16,8 @@ patches:
       name: kube-multus-ds
   # multus-daemon waits 10s after SIGTERM before it shuts down and removes
   # 00-multus.conf (since v4.3.1). The vendored grace period is also 10s, so the
-  # kubelet could kill it first. 30s is what upstream ships.
+  # kubelet could kill it first. 30s is what upstream ships. Read the trade-off
+  # before changing it: docs/gotchas-cluster.md, *A Multus restart*.
   - patch: |-
       - op: replace
         path: /spec/template/spec/terminationGracePeriodSeconds
