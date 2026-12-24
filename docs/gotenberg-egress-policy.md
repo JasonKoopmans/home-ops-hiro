@@ -58,10 +58,12 @@ serviceMonitor in the cilium HelmRelease). The relevant series is:
 cilium_drop_count_total{reason="Policy denied"}
 ```
 
-**Verified on this cluster: the only labels are `direction` and `reason`.** There
-is no pod, namespace, or identity label. So this tells you *a* policy drop
-happened on *a* node — it cannot tell you it was Gotenberg, and on a cluster
-where Gotenberg holds the only egress policy that is suggestive but not proof.
+**Verified on this cluster: the metric's own labels are only `direction` and
+`reason`.** There is no pod, namespace, or identity label. So this tells you *a*
+policy drop happened on *a* node (`sum by (instance)` says which). Other
+workloads have egress policies too (checked 2026-12-24), so a drop cannot be
+pinned on Gotenberg from this series. To name the pod, watch the drops live on
+that node ([gotchas-cluster](gotchas-cluster.md#cilium-drops-blocked-egress-so-the-client-hangs)).
 
 Usable as a coarse tripwire, and it costs nothing:
 
@@ -69,9 +71,8 @@ Usable as a coarse tripwire, and it costs nothing:
 sum(rate(cilium_drop_count_total{reason="Policy denied"}[5m])) > 0
 ```
 
-Today that firing almost certainly means Gotenberg, by elimination. That
-inference silently rots the moment a second egress policy is added, so treat it
-as a starting point and not a durable control.
+It says that something was denied, not what, so treat it as a starting point and
+not a durable control.
 
 ### What gives real attribution — Hubble metrics
 
