@@ -15,7 +15,7 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
   unsupported (2026-09-16, 2026-10-18) or warn against it (2026-11-09). Read the notes for each bump.
 - **Flux will roll a failed upgrade back.** `cluster-apps` sets `upgrade.remediation.retries: 2`. Suspending first only
   chooses *when* the upgrade starts; after `flux resume` the rollback still applies. If a release's notes rule out going
-  back, add a temporary `strategy: RetryOnFailure` patch for both releases before merging
+  back, do step 0 of [The bump](#the-bump) first
   ([gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback)).
 - **No Longhorn backups exist for either volume** (class `longhorn-2-no-backup`; `recordings` has its own offsite copy through the hourly
   S3 mirror). The snapshot is the only local undo, and it lives on the same replicas as the data.
@@ -60,6 +60,11 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
 
 ## The bump
 
+0. **Only if a release's notes rule out going back:** switch rollback off first. In its own PR, add one scoped patch per release
+   (`minio` and `recording-annotator-minio`) in `kubernetes/flux/cluster/ks.yaml`, copying the `longhorn` one. Merge it, then
+   confirm both read `RetryOnFailure` before going on:
+   `kubectl -n storage get hr minio recording-annotator-minio -o custom-columns=N:.metadata.name,S:.spec.upgrade.strategy.name`.
+   Remove the patches in a later PR, once both releases read Ready on the new release.
 1. `flux suspend hr minio -n storage` and `flux suspend hr recording-annotator-minio -n storage`.
 2. `gh pr merge <n> --squash --match-head-commit <reviewed sha>`. Wait until both HelmReleases show the new tag in `.spec.values.image.tag`
    (`flux reconcile source git flux-system` helps). Nothing rolls while they are suspended.
@@ -68,8 +73,10 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
    error even though the upgrade proceeds; judge by the pod.)
 4. Per instance: new pod Running, log banner shows the new `Version: RELEASE.…`, `imageID` ends with the pinned index digest,
    `kubectl -n storage exec deploy/<name> -- curl -s -o /dev/null -w '%{http_code}\n' http://localhost:9000/minio/health/ready` returns 200.
-5. **Stop on any format, IAM or `.minio.sys` error, CrashLoopBackOff, or OOM kill.** Do not let Flux retry or roll back. Report with
-   the logs and the snapshot names. Recovery: the rollback ladder below (R2 is the dependable one: scale the Deployment to 0,
+5. **Stop on any format, IAM or `.minio.sys` error, CrashLoopBackOff, or OOM kill.** `flux suspend hr` the release again and report
+   with the logs and the snapshot names. Without step 0, Flux rolls a failed upgrade back by itself once it times out (5 minutes by
+   default), and suspending mid-upgrade has not been tested as a way to stop that: check the running image before choosing a rung.
+   With step 0, Flux retries the new release every 5 minutes until you suspend it. Recovery: the rollback ladder below (R2 is the dependable one: scale the Deployment to 0,
    revert the volume to the snapshot in Longhorn, then pin the old Silo digest in Git). Never delete the PVC to "restore"; the reclaim
    policy is `Delete`.
 
