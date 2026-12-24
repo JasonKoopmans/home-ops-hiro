@@ -148,7 +148,7 @@ gets `NXDOMAIN`.
 
 | Client | URL |
 |---|---|
-| n8n, Hermes (in-cluster) | `http://mcp-<name>.mcp.svc.cluster.local:3000/mcp` (for `mcp-freshrss`: `http://mcp-freshrss.mcp.svc.cluster.local:3000/mcp`, with the `Authorization: Bearer` token) |
+| n8n, Hermes (in-cluster) | `http://mcp-<name>.mcp.svc.cluster.local:3000/mcp` (for `mcp-freshrss`: `http://mcp-freshrss.mcp.svc.cluster.local:3000/mcp`, with the `Authorization: Bearer` token). Not `mcp-proxmox`: its ingress policy blocks this path |
 | Claude Desktop, Claude Code, devcontainer (LAN) | `https://mcp-<name>.${SECRET_DOMAIN}/mcp` |
 
 Service DNS in-cluster matches what every other service-to-service call in this
@@ -418,7 +418,8 @@ Existing Hermes sessions do not pick up new tools; new ones do.
 ## Security posture
 
 Phase 1 is **internal-only and unauthenticated, by explicit choice**. Worth being
-precise about what that means: no server in `mcp` has an ingress policy, so
+precise about what that means: only `mcp-proxmox` has an ingress policy (it
+admits the `envoy-internal` gateway and no other pod), so for the rest
 "internal-only" means the whole LAN plus every pod. That is an acceptable
 trade for a read-only Kubernetes view. It is **not** acceptable for Proxmox or
 Gmail — those should ship at step 2 or later of the ladder below.
@@ -427,7 +428,8 @@ Gmail — those should ship at step 2 or later of the ladder below.
 
 The ladder answers "who can call this server". An egress `NetworkPolicy`
 answers "where can this pod send its credential, if the image or a caller
-turns hostile". Give every server one. All nine have one (checked 2026-12-24).
+turns hostile". Every server has one
+(checked 2026-12-24); give a new one its own.
 
 | The server's target is | Shape | Copy |
 |---|---|---|
@@ -696,7 +698,7 @@ Facts that belong to one image, verified when the server was onboarded. Re-check
 - Run with `PROXMOX_MCP_MODE=mcp-http` and `MCP_TRANSPORT=STREAMABLE_HTTP`. The default mode is an OpenAPI bridge on 8811, a different surface. `MCP_API_KEY` is the bearer token (401 without it).
 - `MCP_ALLOWED_HOSTS` takes a comma list of **bare hostnames**; a `host:*` form answers 421 to everything.
 - `PROXMOX_TOKEN_NAME` is the bare token id (`mcp`), never `root@pam!mcp`: proxmoxer builds `PVEAPIToken={user}!{token_name}={value}` itself, so the full form doubles the user and 401s. Create the token with `pveum user token add root@pam mcp --privsep 0`; the UI checkbox defaults the other way and yields a token with no permissions. `GET /api2/json/access/permissions` shows the scope (roles on `/` means privsep is off).
-- **n8n and Hermes are deliberately not wired to this server** (as of 2026-09-05; Claude Code and Claude Desktop are). Both run autonomously with no human approving each call, and this server can delete VMs. Wiring either needs an explicit owner decision, not a routine client-wiring PR. Only the bearer token enforces this; no network rule stops them reaching the Service.
+- **n8n and Hermes are deliberately not wired to this server** (as of 2026-09-05; Claude Code and Claude Desktop are). Both run autonomously with no human approving each call, and this server can delete VMs. Wiring either needs an explicit owner decision, not a routine client-wiring PR. The bearer token enforces this, and so does the ingress rule in `networkpolicy.yaml`, which admits only the `envoy-internal` gateway to the Service. A pod can still go through the gateway's hostname, where the token is the only check.
 - Egress is limited to `PROXMOX_HOST:PROXMOX_PORT`, with no DNS (`networkpolicy.yaml`). It does not limit what a compromised image does *through* the PVE API, which can fetch URLs for it; token scope is what limits that. A new hostname in the config needs a DNS rule. Tested in a scratch namespace on 2026-12-24: only `192.168.1.11:8006` answered, so a `/32` `ipBlock` does select a LAN host here. One Proxmox address is enough: the PVE API proxies calls for the other hosts, and read tools for other hosts opened connections only to `192.168.1.11`. The live pod has also started under the policy, and `get_nodes` answers (2026-12-24).
 - It refuses `verify_ssl=false` outside dev mode, so mount Proxmox's cluster CA and point `REQUESTS_CA_BUNDLE` at it. The CA is fetchable through the API, no SSH: `GET /api2/json/nodes/<node>/certificates/info` returns `pve-root-ca.pem`; check it with `openssl verify -CAfile`.
 - The SQLite job store needs a writable path (`PROXMOX_JOBS_SQLITE_PATH`) or it dies under `readOnlyRootFilesystem`. `COMMAND_POLICY_MODE` defaults to `deny_all`.

@@ -1,0 +1,25 @@
+---
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: rsvp-reader
+spec:
+  hosts: ["rsvp-reader.${SECRET_DOMAIN}"]
+  scaleTargetRef:
+    name: rsvp-reader
+    service: rsvp-reader
+    port: 8080
+  replicas:
+    min: 0
+    max: 1
+  # Seconds without a request in flight before scaling to zero. A guess.
+  scaledownPeriod: 300
+  scalingMetric:
+    # In-flight requests, NOT requestRate: a device in a sync room holds one websocket
+    # open and sends no new requests. The room lives in memory, so it must count as
+    # activity. Reading without sync needs no server once the page has loaded.
+    concurrency:
+      targetValue: 100
+  timeouts:
+    # Room for scheduling and a short image pull; the server itself starts in seconds.
+    conditionWait: 3m

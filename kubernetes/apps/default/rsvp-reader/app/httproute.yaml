@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rsvp-reader
+  annotations:
+    gethomepage.dev/enabled: "true"
+    # Not the app's own favicon: loading it would wake the app each time Homepage opens.
+    gethomepage.dev/icon: mdi-book-open-page-variant
+    gethomepage.dev/title: RSVP Reader
+    gethomepage.dev/description: "Speed reading with multi-device sync"
+    gethomepage.dev/group: "Knowledge Systems"
+spec:
+  hostnames: ["rsvp-reader.${SECRET_DOMAIN}"]
+  # Internal on purpose: the app has no login, and any request wakes it.
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    # The KEDA interceptor, not rsvp-reader's own Service: it holds the request while the
+    # Deployment scales 0 -> 1, then proxies to rsvp-reader:8080 (./httpscaledobject.yaml).
+    # The ReferenceGrant is in kubernetes/apps/keda/keda-http-add-on/app/.
+    # Set no `timeouts:` here; see docs/ephemeral-apps-keda.md, "Timeout knobs".
+    - backendRefs:
+        - name: keda-add-ons-http-interceptor-proxy
+          namespace: keda
+          port: 8080
