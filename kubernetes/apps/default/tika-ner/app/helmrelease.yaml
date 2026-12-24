@@ -157,18 +157,8 @@ spec:
           http:
             port: *port
 
-    route:
-      main:
-        hostnames:
-          - tika-ner.${SECRET_DOMAIN}
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: *port
+    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
 
     persistence:
       tika-config:
