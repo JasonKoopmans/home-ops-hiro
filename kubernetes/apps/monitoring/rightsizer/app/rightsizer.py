@@ -74,7 +74,7 @@ def run(
 
     pods = cluster(PODS)
     scans_by_tier, classes = measure.measure(pods, runner, thanos)
-    rows = rules.evaluate(scans_by_tier, classes, fetch(scans_by_tier, thanos), steps)
+    rows = rules.evaluate(scans_by_tier, classes, fetch(scans_by_tier, classes, thanos), steps)
     print(report.json_lines(rows), flush=True)
 
     if proposing and now.day <= 7:

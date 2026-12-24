@@ -1,11 +1,15 @@
-"""The 90-day memory peak and hours of each container, from Thanos. KRR only sees pods from the last 32 days."""
+"""What each container did over 90 days, from Thanos: memory peak, hours, and its tier's percentiles.
+
+KRR leaves out pods that ended more than 32 days ago. These queries find pods by workload name, so they count them all.
+"""
 import concurrent.futures
 import http.client
 import json
 import urllib.parse
 import urllib.request
 
-from measure import THANOS
+import rules
+from measure import PERCENTILES, THANOS
 
 SUFFIX = {
     "Deployment": "[a-z0-9]{6,10}-[a-z0-9]{5}",
@@ -15,24 +19,38 @@ SUFFIX = {
     "CronJob": "[0-9]+-[a-z0-9]{5}",
 }
 SAMPLES_PER_HOUR = 6  # the subquery steps every 10 minutes
+MIN_POD_HOURS = 24  # as in tiered.py: a shorter-lived pod does not count towards a percentile
 
 
 class HistoryError(RuntimeError):
     pass
 
 
-def queries(kind, namespace, workload, container):
-    """Return (peak query, sample count query)."""
+def queries(kind, namespace, workload, container, cpu_percentile, memory_percentile):
+    """Return the queries for the peak, the sample count, the memory percentile and the CPU percentile."""
     if kind not in SUFFIX:
         raise HistoryError(f"{namespace}/{workload}: no pod name pattern for kind {kind}")
     # A dot is the only regex character a Kubernetes name can hold; PromQL strings need the backslash doubled.
     name = workload.replace(".", r"\\.")
     selector = f'{{namespace="{namespace}",pod=~"{name}-{SUFFIX[kind]}",container="{container}"}}'
-    inner = (
-        f"max(max by (pod) (container_memory_working_set_bytes{selector})"
-        f" - max by (pod) (container_memory_total_active_file_bytes{selector}))[90d:10m]"
+    memory = (
+        f"max by (pod) (container_memory_working_set_bytes{selector})"
+        f" - max by (pod) (container_memory_total_active_file_bytes{selector})"
     )
-    return f"max_over_time({inner})", f"count_over_time({inner})"
+    cpu = f"max by (pod) (rate(container_cpu_usage_seconds_total{selector}[10m]))"
+
+    def percentile(value, usage):
+        """The highest of the pods' own percentiles."""
+        pods = f"({usage})[90d:10m]"
+        enough = MIN_POD_HOURS * SAMPLES_PER_HOUR
+        return f"max(quantile_over_time({value / 100}, {pods}) and count_over_time({pods}) >= {enough})"
+
+    return (
+        f"max_over_time(max({memory})[90d:10m])",
+        f"count_over_time(max({memory})[90d:10m])",
+        percentile(memory_percentile, memory),
+        percentile(cpu_percentile, cpu),
+    )
 
 
 def _query(thanos, query):
@@ -51,18 +69,23 @@ def _query(thanos, query):
         raise HistoryError(f"Thanos query failed: {error!r}") from error
 
 
-def fetch(scans_by_tier, thanos=THANOS):
-    """Return {"namespace/workload/container": {"peak": bytes or None, "hours": float}}, as rules.evaluate takes it."""
+def fetch(scans_by_tier, classes, thanos=THANOS):
+    """Return {"namespace/workload/container": {"peak", "hours", "long"}}, as rules.evaluate takes it.
+
+    peak is in bytes, and long is {"memory": bytes, "cpu": cores}, the percentile over 90 days. Each may be None.
+    """
     wanted = {}
-    for scans in scans_by_tier.values():
+    for tier, scans in scans_by_tier.items():
         for scan in scans:
+            if not rules.live_pods(tier, scan, classes):
+                continue
             o = scan["object"]
             wanted[f"{o['namespace']}/{o['name']}/{o['container']}"] = queries(
-                o["kind"], o["namespace"], o["name"], o["container"]
+                o["kind"], o["namespace"], o["name"], o["container"], *PERCENTILES[tier]
             )
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        values = pool.map(lambda query: _query(thanos, query), [q for pair in wanted.values() for q in pair])
+        values = pool.map(lambda query: _query(thanos, query), [q for four in wanted.values() for q in four])
         return {
-            name: {"peak": peak, "hours": (samples or 0) / SAMPLES_PER_HOUR}
-            for name, peak, samples in zip(wanted, values, values)
+            name: {"peak": peak, "hours": (samples or 0) / SAMPLES_PER_HOUR, "long": {"memory": memory, "cpu": cpu}}
+            for name, peak, samples, memory, cpu in zip(wanted, values, values, values, values)
         }

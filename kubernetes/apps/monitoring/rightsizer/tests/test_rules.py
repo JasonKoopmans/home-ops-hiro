@@ -59,6 +59,23 @@ class Golden(unittest.TestCase):
         self.assertEqual(decide("memory", 512 * rules.MIB, 0), (None, "cut: bursty"))
         self.assertEqual(decide("memory", 512 * rules.MIB, 0, peak=0), (16 * rules.MIB, "cut"))
 
+    def test_pods_that_ended_long_ago_can_hold_back_a_cut(self):
+        def evaluate(long):
+            windows = json.dumps({"360": 40 * rules.MIB, "2160": 40 * rules.MIB})
+            scan = {
+                "object": {
+                    "namespace": "a", "name": "web", "container": "app", "pods": [{"name": "web-0"}],
+                    "allocations": {"requests": {"cpu": None, "memory": 256 * rules.MIB}, "limits": {"memory": None}},
+                },
+                "recommended": {"info": {"memory": windows}},
+            }  # fmt: skip
+            history = {"a/web/app": {"peak": 70 * rules.MIB, "hours": 2160, "long": {"memory": long, "cpu": None}}}
+            [row] = rules.evaluate({"critical": [scan]}, {"a/web-0": "homelab-critical"}, history)
+            return row["memory"]["new"], row["memory"]["reason"]
+
+        self.assertEqual(evaluate(None), (48 * rules.MIB, "cut"))
+        self.assertEqual(evaluate(200 * rules.MIB), (None, "cut: another window disagrees"))
+
     def test_steps_come_from_the_environment(self):
         self.assertEqual(rules.Steps.from_env({}), rules.Steps(64, 64))
         env = {"RIGHTSIZER_MEMORY_RAISE_MIB": "96", "RIGHTSIZER_MEMORY_CUT_MIB": "256"}

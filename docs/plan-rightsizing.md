@@ -167,8 +167,8 @@ Held back: 5 (reasons in the log)
      --own_hours 360 --cpu_percentile 99 --memory_percentile 99 -n monitoring -n storage   # critical; one -n per namespace
    ```
 
-3. **Ask Thanos for the 90-day peak and hours** of every container, matching pods by workload name. Two queries each, two at a time, 39 seconds for 161
-   containers. The query is in *Traps*.
+3. **Ask Thanos for the 90-day peak, hours and percentiles** of every container, matching pods by workload name. Four queries each, two at a time. The peak
+   query is in *Traps*.
 4. **Decide**, with `rules.evaluate` and `rules.Steps.from_env`.
 5. **Report.** One JSON line per container to stdout (Alloy ships it to Loki), and the two numbers to Prometheus.
 6. **Report mode:** send the Telegram summary. **Propose mode:** open PRs, only when the day of the month is 1 to 7.
@@ -201,7 +201,8 @@ resources:
 
 ### Pull requests
 
-- **One per workload**, on branch `rightsize/<namespace>-<workload>`, so two containers cost one restart. At most 3 open at a time: raises first, then by tier.
+- **One per workload**, on branch `rightsize/<namespace>-<workload>`, so two containers cost one restart. At most 3 open at a time: raises first, then by tier. Only
+  branches that start with `rightsize/` count. Report mode counts the PRs it would have opened, so the fourth shows as waiting its turn.
 - **An open PR is updated in place.** Reset its branch to `main` and apply the edit again.
 - **State is GitHub.** `GET /repos/{owner}/{repo}/pulls?state=all&head={owner}:{branch}` still finds the PR after its branch is deleted. Closed without merging
   in the last 90 days, or merged in the last 30: skip.
@@ -224,7 +225,8 @@ resources:
 Each of these cost time on 2026-12-24.
 
 - **KRR sees only pods from the last 32 days.** The cap is hard-coded. It reported a peak of 16 MiB for `audacity`; the real one was 218. That is why the peak and
-  hours come from our own query:
+  hours come from our own query. So do the 90-day percentiles, since 2026-12-24: KRR's said 251 MiB for `longhorn-manager`, all pods together say 439. Its own
+  value is only the fallback:
 
   ```promql
   max_over_time(max(
@@ -240,6 +242,7 @@ Each of these cost time on 2026-12-24.
 - **Peaks are a floor.** Old data is 5-minute averages, and a scrape misses the spike that kills a pod.
 - **`--timeframe-duration 10` is required.** With a shorter step, Thanos answers CPU queries from raw data, which covers about 15 days.
 - **`--mem-min 16` is required.** The default floor of 100 MB inflates every small container.
+- **One container appears in several tiers' results**, because KRR scans whole namespaces. Use `rules.live_pods` to keep only its own tier's.
 - **KRR skips `kube-system` unless it is named.** `-n '.*'` includes it.
 - **A strategy without a `description` property fails** after the whole scan. `tiered.py` has one.
 - **KRR's output contains labels, annotations and the cluster name.** This repository is public: never commit raw output.
@@ -293,10 +296,12 @@ loop's files are in Git history only as this plan's first version ([JasonKoopman
 The finished program ran in KRR's image, as a non-root user on a read-only filesystem with 512Mi, against the live API and Thanos, with Telegram and Prometheus faked.
 All four tiers had data for 100% of their running containers.
 
+The first real run, in a pod with its own service account, took 3 minutes 51 seconds and peaked at 188 MiB. Five containers were recomputed from raw samples: all
+15-day values matched, and the 90-day ones led to the fix described in *Traps*.
+
 Its test for an unhealthy HelmRelease noticed 69 of 72 workloads. It misses `prometheus`, `alertmanager` and the Knative `operator-webhook`, whose labels do not name
 their release. Do not mark those. Their pods are still checked.
 
 ## Not tested yet
 
-- The job in a pod, with its own service account. Its ClusterRole was only simulated.
 - Opening a PR as a GitHub App on this repository.
