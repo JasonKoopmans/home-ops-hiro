@@ -34,7 +34,9 @@ spec:
             # Bumped to match steady state (2026-08-08).
             resources:
               requests:
-                memory: 128Mi
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 134Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
+                memory: 160Mi
                 cpu: 10m
               limits:
                 memory: 384Mi
@@ -43,6 +45,7 @@ spec:
       homepage: {}
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       automountServiceAccountToken: true
 
     service:

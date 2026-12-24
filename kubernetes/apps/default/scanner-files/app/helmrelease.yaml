@@ -26,7 +26,7 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                memory: 64Mi
+                memory: 16Mi
               limits:
                 memory: 512Mi
           browser:
@@ -47,11 +47,12 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                memory: 32Mi
+                memory: 16Mi
               limits:
                 memory: 128Mi
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       securityContext:
         fsGroup: 65534
         fsGroupChangePolicy: OnRootMismatch

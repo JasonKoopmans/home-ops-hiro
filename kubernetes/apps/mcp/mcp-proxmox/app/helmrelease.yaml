@@ -154,11 +154,14 @@ spec:
               requests:
                 cpu: 10m
                 # Measured at ~62Mi serving requests.
-                memory: 96Mi
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 71Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
+                memory: 80Mi
               limits:
                 memory: 384Mi
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       # Talks to the Proxmox API over HTTPS, never to the Kubernetes API.
       automountServiceAccountToken: false
       securityContext:

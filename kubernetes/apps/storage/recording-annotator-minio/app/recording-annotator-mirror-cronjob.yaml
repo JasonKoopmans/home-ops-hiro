@@ -66,6 +66,7 @@ spec:
       ttlSecondsAfterFinished: 86400
       template:
         spec:
+          priorityClassName: homelab-standard
           # Never, not OnFailure: with OnFailure `backoffLimit` counts container restarts inside one pod, and when
           # the Job fails its controller deletes that pod, so `kubectl logs` has nothing (the log is still in Loki,
           # which is where the 2026-11-25 17:23Z failure was read back). Never keeps each failed pod until

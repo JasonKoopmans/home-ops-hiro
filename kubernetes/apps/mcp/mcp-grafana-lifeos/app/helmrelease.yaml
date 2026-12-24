@@ -161,7 +161,9 @@ spec:
                 # Unmeasured guess: a static Go binary, bracketed between
                 # mcp-kubernetes's 64Mi (also Go) and mcp-prometheus's 128Mi
                 # (Python). Revisit against real usage once deployed.
-                memory: 64Mi
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 14Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
+                memory: 16Mi
               limits:
                 memory: 256Mi
 

@@ -83,7 +83,9 @@ spec:
                 # traffic yet) sits at ~70Mi. Revisit with real usage — a wide
                 # EXPLAIN or workload-analysis call could pull more into
                 # memory than simple SELECTs do.
-                memory: 128Mi
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 94Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
+                memory: 112Mi
               limits:
                 memory: 512Mi
 

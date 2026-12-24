@@ -10,6 +10,8 @@ spec:
     kind: OCIRepository
     name: gotenberg
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-standard
     controllers:
       main:
         annotations:
@@ -85,6 +87,8 @@ spec:
                 # the 2Gi limit below is what bounds a big document. Was 512Mi,
                 # which booked ~480Mi that the pod never touched. Revisit when
                 # 14 days of real conversions exist.
+                # Not sized from the 45-day P90 (8Mi, an idle pod): a conversion was seen at
+                # ~215Mi, so the request stays between the two (checked 2026-12-24).
                 memory: 128Mi
               limits:
                 # DELIBERATE EXCEPTION to the repo's "no CPU limits" convention.

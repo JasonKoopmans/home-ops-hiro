@@ -86,6 +86,9 @@ spec:
     # Tag's minor (knative-vX.Y.*) must match spec.version's minor above.
     - URL: https://github.com/knative-extensions/net-gateway-api/releases/download/knative-v1.23.0/release.yaml
   config:
+    features:
+      # Lets a Knative Service name a priority class (docs/priority-classes.md).
+      kubernetes.podspec-priorityclassname: enabled
     domain:
       # Register ${SECRET_DOMAIN} as the default domain for Knative Services.
       # KServices will get URLs like <name>.<namespace>.${SECRET_DOMAIN} via the external gateway.

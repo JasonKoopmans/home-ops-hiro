@@ -41,6 +41,7 @@ spec:
       ttlSecondsAfterFinished: 86400
       template:
         spec:
+          priorityClassName: homelab-standard
           restartPolicy: OnFailure
           securityContext:
             runAsNonRoot: true

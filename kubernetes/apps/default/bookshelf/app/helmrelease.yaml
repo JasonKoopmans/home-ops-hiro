@@ -33,7 +33,7 @@ spec:
             resources:
               requests:
                 cpu: 25m
-                memory: 256Mi
+                memory: 128Mi
               limits:
                 memory: 2Gi
         initContainers:
@@ -78,6 +78,7 @@ spec:
                   topologyKey: kubernetes.io/hostname
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       securityContext:
         fsGroup: 1001
         fsGroupChangePolicy: OnRootMismatch

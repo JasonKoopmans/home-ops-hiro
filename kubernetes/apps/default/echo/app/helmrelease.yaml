@@ -42,6 +42,7 @@ spec:
             resources:
               requests:
                 cpu: 5m
+                memory: 48Mi
               limits:
                 # 64Mi caused a CrashLoopBackOff (OOM, exit 137) once uptime got long enough
                 # for v42's baseline footprint (TLS + prom-client) to hit the ceiling.

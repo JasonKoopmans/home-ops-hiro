@@ -114,7 +114,9 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                memory: 64Mi
+                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 113Mi without
+                # file cache); it replaces any earlier memory request reasoning here.
+                memory: 128Mi
               limits:
                 memory: 336Mi
 
@@ -126,6 +128,7 @@ spec:
       mcp-kubernetes: {}
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       automountServiceAccountToken: true
       securityContext:
         # UID/GID read off the running pod rather than guessed —

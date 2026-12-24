@@ -1,0 +1,38 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: priority-class-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: priority-classes.rules
+      rules:
+        # A pod that names no class gets the global default, homelab-unclassified,
+        # written into it (docs/priority-classes.md). knative-serving is left out:
+        # the pods its operator creates cannot take a class.
+        #
+        # `workload` is the owner with any ReplicaSet hash removed, and the
+        # 10m lookback bridges the gap of a Recreate rollout: without either,
+        # every rollout restarts the 24h. Pods that live less than 24h (Jobs)
+        # are never seen, so CronJobs are labelled by hand.
+        #
+        # No MetricsMissing twin: kube-state-metrics going away already alerts
+        # (KubeStateMetrics* and TargetDown).
+        - alert: PodWithoutPriorityClass
+          expr: |
+            count by (namespace, workload) (
+              label_replace(
+                last_over_time(kube_pod_info{priority_class=~"|homelab-unclassified", namespace!="knative-serving"}[10m])
+                and on (namespace, pod) (last_over_time(kube_pod_status_phase{phase=~"Running|Pending"}[10m]) == 1),
+                "workload", "$$1", "created_by_name", "(.*?)(-[bcdfghjklmnpqrstvwxz2456789]{6,10})?"
+              )
+            ) > 0
+          for: 24h
+          labels:
+            severity: warning
+          annotations:
+            summary: Workload has no chosen priority class
+            description: '{{ $$labels.workload }} in {{ $$labels.namespace }} runs without a chosen class. See docs/priority-classes.md.'

@@ -56,6 +56,7 @@ spec:
       ttlSecondsAfterFinished: 1209600
       template:
         spec:
+          priorityClassName: homelab-standard
           serviceAccountName: postgres-restore-drill
           restartPolicy: Never
           securityContext:

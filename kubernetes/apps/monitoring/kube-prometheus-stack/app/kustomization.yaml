@@ -37,6 +37,7 @@ resources:
   - ./prometheusrule-jobs.yaml
   - ./prometheusrule-admission.yaml
   - ./prometheusrule-alloy.yaml
+  - ./prometheusrule-priority-classes.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml
   - ./httproute-alertmanager.yaml

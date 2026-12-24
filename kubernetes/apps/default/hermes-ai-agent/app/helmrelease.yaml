@@ -23,6 +23,8 @@ spec:
     remediation:
       retries: 3
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-standard
     controllers:
       hermes:
         strategy: Recreate
@@ -102,7 +104,7 @@ spec:
                 # Idles ~3m; 50m keeps burst headroom without over-reserving
                 # scheduling capacity (limits below still allow bursting).
                 cpu: 50m
-                memory: 512Mi
+                memory: 544Mi
               limits:
                 cpu: 2000m
                 memory: 4Gi

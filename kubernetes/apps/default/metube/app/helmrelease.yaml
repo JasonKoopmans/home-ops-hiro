@@ -45,7 +45,7 @@ spec:
                 # it is not throttled; the request only sets the scheduling
                 # reservation and the share under node contention.
                 cpu: 25m
-                memory: 256Mi
+                memory: 80Mi
               # Unmeasured guess — no history for this workload yet. yt-dlp's ffmpeg
               # remux/merge step is the likely spike; revisit against Thanos
               # container_memory_working_set_bytes once it's run for a couple weeks.
@@ -70,7 +70,7 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                memory: 32Mi
+                memory: 16Mi
               limits:
                 memory: 128Mi
 

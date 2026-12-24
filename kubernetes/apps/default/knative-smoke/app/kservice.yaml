@@ -13,6 +13,7 @@ spec:
         autoscaling.knative.dev/min-scale: "0"
         autoscaling.knative.dev/max-scale: "3"
     spec:
+      priorityClassName: homelab-standard
       containers:
         - image: docker.io/hashicorp/http-echo:1.0.0
           args:

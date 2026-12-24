@@ -27,6 +27,7 @@ spec:
     remediation:
       retries: -1
   values:
+    priorityClassName: homelab-standard
     # Chart defaults request 100m CPU and cap 1 CPU / 1000Mi on each of the three
     # components. This cluster is CPU-scarce (13.75 CPU allocatable total, two nodes
     # already >74% requested), and all three are idle-loop controllers. Per repo
@@ -44,18 +45,18 @@ spec:
           memory: 512Mi
         requests:
           cpu: 25m
-          memory: 100Mi
+          memory: 48Mi
       metricServer:
         limits:
           cpu: null
           memory: 512Mi
         requests:
           cpu: 25m
-          memory: 100Mi
+          memory: 48Mi
       webhooks:
         limits:
           cpu: null
           memory: 128Mi
         requests:
           cpu: 10m
-          memory: 32Mi
+          memory: 16Mi

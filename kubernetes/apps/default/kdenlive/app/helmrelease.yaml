@@ -30,6 +30,7 @@ spec:
       retries: 3
   values:
     defaultPodOptions:
+      priorityClassName: homelab-standard
       automountServiceAccountToken: false
       securityContext:
         # The image chowns /config itself but not /media.
@@ -118,6 +119,8 @@ spec:
             resources:
               requests:
                 cpu: 500m
+                # Not sized from the 45-day P90 (251Mi, mostly idle): a measured session used
+                # 0.94Gi to 1.8Gi, so the request stays at 1Gi (checked 2026-12-24).
                 memory: 1Gi
               limits:
                 memory: 6Gi
