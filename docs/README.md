@@ -22,6 +22,7 @@ to it instead of restating it, and `docs/revisit-register.md` is the model (an i
   domain), personal working preferences, and artifacts Flux does not apply (the test: does Flux apply it? if not, it stays out of the repo).
 - **Picking the tier:** a rule that applies to every change goes in the instructions; one that applies to one directory goes in that
   directory's `AGENTS.md`; evidence, runbooks and incident lessons go in a doc with a row below; a repeatable procedure goes in a skill.
+- **After a change**, the `capture-knowledge` skill (`.claude/skills/`) is the check for what still needs recording.
 
 ## Status vocabulary
 
