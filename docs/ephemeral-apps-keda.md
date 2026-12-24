@@ -325,6 +325,31 @@ blobs. Those two answers can differ, which is the whole trap.
   `HTTPRoute.rules[].timeouts` — it can only introduce a cap that is not there today, which
   on a GUI-stream route would sever live sessions.
 
+## Next candidates
+
+`tika-ner`, `gotenberg`, `kroki`, `metube`, `rsvp-reader`: used now and then, and scaled to 0 by hand. One PR per app.
+
+**What keeps an app awake:** requests in flight through the interceptor (an open websocket counts), not an open browser tab. Work
+that outlives the request needs a second signal: our own `ScaledObject` (annotate the `HTTPScaledObject` with
+`httpscaledobject.keda.sh/skip-scaledobject-creation: "true"`) with an `external-push` trigger
+(`scalerAddress: keda-add-ons-http-external-scaler.keda:9090`) plus a `metrics-api` or `prometheus` trigger. That a workload stays
+active while **any** trigger is active is general KEDA behaviour, not yet confirmed for this pairing: `metube` proves it.
+
+| Order | App | Readiness probe (checked 2026-12-24) | Stay-awake signal | Watch for |
+|---|---|---|---|---|
+| 1 | `kroki` | none, add first | none needed | pilot |
+| 2 | `rsvp-reader` | none, add first | none needed | public route; scale on concurrency; `replicas: 0` in Git today |
+| 3 | `gotenberg` | yes | none needed | NetworkPolicy must admit the interceptor |
+| 4 | `tika-ner` | yes | none needed | image pulls have taken 20 minutes |
+| 5 | `metube` | none, add first | `metrics-api` on `GET /history`, `valueLocation: queue.#`; verify the endpoint live | `replicas: 0` in Git today; fallback: `prometheus` on received bytes |
+
+- Set `controllers.<name>.replicas: null`, replacing any parked `0`. Otherwise each Helm upgrade fights KEDA.
+- Move each `route:` to an `httproute.yaml` in two commits (*One-time migration note*), and `dependsOn` the add-on.
+- Nothing polls these apps (no Homepage `siteMonitor`, no blackbox probe), and the volume alert ignores detached volumes (checked
+  2026-12-23).
+- **Done** when the app scales to 0 when idle, wakes on a request, stays up through a long job, and returns to 0 after a Helm upgrade.
+- Internet traffic may wake `rsvp-reader` (assumed, not confirmed by the owner).
+
 ## Explicitly not covered
 
 - **qBittorrent, scanner-files, Minecraft.** All carry non-HTTP traffic

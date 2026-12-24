@@ -76,6 +76,15 @@ The `cluster-apps` patch is applied after the app manifests, so it wins. About 2
 `install.strategy`. Do not reason about upgrade behaviour from an app's manifest; read the live object. New HelmReleases omit
 the `upgrade:` block. A `patches` target that matches nothing is a silent no-op for every other child.
 
+## A Helm upgrade starts an app you scaled to 0 by hand
+
+app-template writes `replicas: 1`, so the next upgrade of a release scaled down with `kubectl scale` sets it back, including an
+upgrade that only adds a label (2026-12-24, when a priority-class change touched nearly every app). An app that must run beside a
+parked one then cannot schedule: `bookshelf` requires `qbittorrent`'s node, sat `Pending`, and its upgrade **and rollback** both
+failed. Park an app in Git (`controllers.<name>.replicas: 0`, with a comment), together with whatever has a required affinity to it.
+An app scaled by KEDA should set `replicas: null`; `audacity` does not yet, so an
+upgrade starts it until KEDA scales it back (seen 2026-12-24).
+
 ## Guarding one HelmRelease against rollback
 
 To override remediation for one app, add a second scoped patch in `cluster-apps` (`target.name: <app>`): the app's own
