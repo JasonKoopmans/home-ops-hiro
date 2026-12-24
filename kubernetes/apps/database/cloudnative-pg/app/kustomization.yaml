@@ -11,9 +11,9 @@ patches:
   # `resources: {}`. Bound it here rather than editing the vendored file, so
   # re-vendoring on a plugin upgrade stays a clean copy of the release asset.
   #
-  # INFORMED GUESS — a single mostly-idle Go gRPC service that brokers backup
-  # calls; it does not move backup data itself (the per-instance sidecars do).
-  # Memory limit only, per repo convention. See docs/plan-cloudnative-pg.md §3.
+  # Memory without file cache (checked 2026-12-24, 45d): peak 20Mi. The limit
+  # leaves room for the 79Mi binary (v0.16.0), whose cached pages count toward it.
+  # Memory limit only, per repo convention.
   - target:
       kind: Deployment
       name: barman-cloud
@@ -25,11 +25,12 @@ patches:
       spec:
         template:
           spec:
+            priorityClassName: homelab-critical
             containers:
               - name: barman-cloud
                 resources:
                   requests:
                     cpu: 50m
-                    memory: 64Mi
+                    memory: 32Mi
                   limits:
-                    memory: 256Mi
+                    memory: 128Mi

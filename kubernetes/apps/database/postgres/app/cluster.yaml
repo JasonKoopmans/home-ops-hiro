@@ -5,6 +5,7 @@ metadata:
   name: postgres
 spec:
   instances: 3
+  priorityClassName: homelab-critical
   imageName: ghcr.io/cloudnative-pg/postgresql:18.6
 
   # 0 = skip the "smart" phase when an instance stops and go straight to a fast
@@ -131,22 +132,20 @@ spec:
     storageClass: longhorn-1-no-backup
     size: 10Gi
 
-  # Both requests and the memory limit are MEASURED (checked 2026-12-21, 14d of
-  # data, 13 days of samples). CNPG applies one `resources` block to every
-  # instance, so it is sized for the primary.
-  # CPU: primary p99 23m / max 216m, replicas p99 14m or less. 250m covers the
-  # spike; the restore drill's recovery cluster uses the same value.
-  # Memory (working set): primary p99 672Mi / peak 675Mi,
-  # replicas mostly 100-190Mi with one 260Mi peak. 768Mi covers the peak.
-  # The limit stays 2Gi (~3x): the primary went from ~130Mi to 675Mi in the last
-  # two days of the window, so the peak is not settled.
-  # See docs/plan-cloudnative-pg.md §3.
+  # CNPG applies one `resources` block to every instance, so it is sized for the
+  # primary. CPU (checked 2026-12-21, 14d): primary p99 23m / max 216m, replicas
+  # p99 14m or less. 250m covers the spike; the restore drill's recovery cluster
+  # uses the same value.
+  # Memory without file cache (checked 2026-12-24, 45d): P90 103Mi, peak 495Mi;
+  # working set peak 643Mi. The request is 200Mi, above the 128Mi the sizing
+  # rule gives, for headroom over shared_buffers (128MB): the owner's choice.
+  # The limit is ~2x the peak. See docs/plan-cpu-priority.md, PR 9.
   #
   # No CPU limit by repo convention: CFS throttling is especially harmful to a
   # database (latency spikes while locks are held). Memory limit only.
   resources:
     requests:
       cpu: 250m
-      memory: 768Mi
+      memory: 200Mi
     limits:
-      memory: 2Gi
+      memory: 1Gi
