@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# TEMPORARY test (2026-12-24) of the policy planned for Guacamole: the gateway
+# verifies the Cloudflare Access token and sets the user's email header itself.
+# A copy of that header sent by a client is dropped, token or not. echo returns
+# the headers it receives, so the result is visible. Remove once Guacamole has it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: echo
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: echo
+  jwt:
+    # No token is allowed (LAN clients have none); a bad token is still refused.
+    optional: true
+    providers:
+      - name: cloudflare-access
+        issuer: https://jasonkoopmans.cloudflareaccess.com
+        # AUD tag of the Guacamole Access application. Not a secret: Cloudflare
+        # puts it in the public sign-in redirect.
+        audiences:
+          - 62b01af815442dd0507fc95309c31c959b4b616b785ebb2cddd1187778b594fd
+        remoteJWKS:
+          uri: https://jasonkoopmans.cloudflareaccess.com/cdn-cgi/access/certs
+        extractFrom:
+          headers:
+            - name: Cf-Access-Jwt-Assertion
+        claimToHeaders:
+          - claim: email
+            header: Cf-Access-Authenticated-User-Email
