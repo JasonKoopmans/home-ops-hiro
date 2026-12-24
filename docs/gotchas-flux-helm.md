@@ -22,6 +22,10 @@ This table is for Longhorn, where the refusal to start on an older binary is pro
 by default: a downgrade between two Silo releases has not been tested here, and rollback may be what restores S3. Judge each
 bump from its release notes ([silo-operations](silo-operations.md)).
 
+`kubernetes/flux/cluster/ks.yaml` patches `upgrade.strategy: RemediateOnFailure` with `retries: 2` onto every
+HelmRelease, so Flux rolls a failed upgrade back (Longhorn is patched out, below). For an app that persists its own version and refuses to run on an older binary, a slow upgrade then turns into
+an outage that repairs nothing and repeats.
+
 Longhorn, 2026-08-16 (#461, 7.5h of storage control-plane outage): chart `1.12.0 ➔ 1.12.1` rolled the managers
 (`maxUnavailable: 100%`, five nodes pulling images at once), overran the 5m default `timeout`, and Flux rolled back. The
 managers had already recorded `current-longhorn-version = v1.12.1`, so the old binaries fatal-exited with
