@@ -19,6 +19,9 @@ spec:
   values:
     controllers:
       main:
+        # Parked with qbittorrent, which it must run beside (podAffinity below). Scaled
+        # by hand until now, and a Helm upgrade started it again. Set 1 with qbittorrent.
+        replicas: 0
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
