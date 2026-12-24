@@ -95,6 +95,7 @@ into a no-op.
 
 The MCP `query_prometheus` range result is raw JSON: two series over 7d at a 300s step was 71 KB and overflowed the token limit (the
 tool saves the overflow to a file). Prefer instant queries built on `count_over_time(<expr>[W:1m])` or `max_over_time`, aggregate
-before returning, or `json.load` the saved file and print a summary. For raw (not 5m-downsampled) data, a step under 25m reads raw
-anyway (auto mode is step/5), and `max_source_resolution=0s` on `/api/datasources/proxy/uid/thanos/api/v1/query` asks for it
-explicitly; keep the window inside the 7d raw retention.
+before returning, or `json.load` the saved file and print a summary. For raw (not 5m-downsampled) data, a range query with a step under
+25m reads raw anyway (auto mode is step/5), but an **instant** query defaults to 5m data for anything older than about 3 days, so a
+`[W:1m]` count then holds each 5m sample for five minutes. Send `max_source_resolution=0s` on
+`/api/datasources/proxy/uid/thanos/api/v1/query` to get raw; keep the window inside the 7d raw retention.
