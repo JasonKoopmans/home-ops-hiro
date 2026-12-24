@@ -35,7 +35,7 @@ spec:
           concurrencyPolicy: Forbid
           # The chart allows 30 seconds, so a short control-plane outage would skip a week.
           startingDeadlineSeconds: 3600
-          # The first run in the cluster took 3m51s (2026-12-24).
+          # Two runs in the cluster took 3m51s and 6m05s (2026-12-24).
           activeDeadlineSeconds: 1800
           backoffLimit: 1
           successfulJobsHistory: 1
