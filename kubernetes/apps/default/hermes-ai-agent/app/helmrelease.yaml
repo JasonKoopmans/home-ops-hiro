@@ -28,6 +28,10 @@ spec:
     controllers:
       hermes:
         strategy: Recreate
+        # Parked: it was scaled to 0 by hand, and a Helm upgrade started it again
+        # (2026-12-24). Set 1 to use it. While it is 0, its Telegram bot does not
+        # answer: it polls Telegram, so no web request can wake it.
+        replicas: 0
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
