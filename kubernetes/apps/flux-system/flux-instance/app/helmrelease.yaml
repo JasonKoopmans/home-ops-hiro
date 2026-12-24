@@ -101,6 +101,80 @@ spec:
             target:
               kind: Deployment
               name: (kustomize-controller|helm-controller|source-controller|notification-controller)
+          # Memory requests, P90 plus 10% over 45 days (checked 2026-12-24).
+          # Limits are left alone: Flux needs them to apply a fix.
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 112Mi
+            target:
+              kind: Deployment
+              name: helm-controller
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 128Mi
+            target:
+              kind: Deployment
+              name: kustomize-controller
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 112Mi
+            target:
+              kind: Deployment
+              name: source-controller
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 32Mi
+            target:
+              kind: Deployment
+              name: notification-controller
+          # The other three controllers ship with this class already.
+          - patch: |
+              - op: add
+                path: /spec/template/spec/priorityClassName
+                value: system-cluster-critical
+            target:
+              kind: Deployment
+              name: notification-controller
           - # Remove the CPU limit the flux-operator manifests set (cpu: 1 on
             # every controller). Repo convention is memory limits yes, CPU
             # limits no: a memory limit contains a leak before it destabilizes

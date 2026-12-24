@@ -11,25 +11,29 @@ spec:
   values:
     crds:
       enabled: true
+    global:
+      priorityClassName: system-cluster-critical
     replicaCount: 1
     resources:
       requests:
         cpu: 25m
-        memory: 128Mi
+        memory: 48Mi
       limits:
-        memory: 256Mi
+        # The controller binary alone is 91Mi (v1.22.0, checked 2026-12-24), and
+        # its cached pages count toward the limit.
+        memory: 192Mi
     cainjector:
       resources:
         requests:
           cpu: 10m
-          memory: 64Mi
+          memory: 80Mi
         limits:
           memory: 128Mi
     webhook:
       resources:
         requests:
           cpu: 10m
-          memory: 64Mi
+          memory: 32Mi
         limits:
           memory: 128Mi
     # One-shot API-readiness check that runs on install/upgrade only

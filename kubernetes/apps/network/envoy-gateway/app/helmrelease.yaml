@@ -11,6 +11,16 @@ spec:
   values:
     global:
       imageRegistry: mirror.gcr.io
+    deployment:
+      priorityClassName: homelab-critical
+      envoyGateway:
+        resources:
+          requests:
+            cpu: 100m
+            # 45-day P90 121Mi, peak 184Mi (checked 2026-12-24).
+            memory: 144Mi
+          limits:
+            memory: 448Mi
     # Hook Job that mints the webhook serving cert; runs once per install/upgrade
     certgen:
       job:

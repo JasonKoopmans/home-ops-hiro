@@ -18,6 +18,7 @@ spec:
             maxSurge: 1
             maxUnavailable: 1
         pod:
+          priorityClassName: homelab-critical
           affinity:
             podAntiAffinity:
               preferredDuringSchedulingIgnoredDuringExecution:
@@ -44,16 +45,14 @@ spec:
         container:
           resources:
             requests:
-              cpu: 100m
-              # A memory limit with no memory request makes Kubernetes set the
-              # request equal to the limit, so each of the six proxies booked
-              # 1Gi (1056Mi with the shutdown-manager sidecar) while the envoy
-              # container used 96Mi at most. Measured 2026-11-14 through Thanos
-              # over the 8 days of data that exist: working set max 96Mi, p95
-              # 91Mi. Request is ~2.7x the max; the 1Gi limit still contains a
-              # spike. Revisit with
-              #   max_over_time(container_memory_working_set_bytes{pod=~"envoy-(external|internal)-.*",container="envoy"}[14d])
-              memory: 256Mi
+              # p99 over 7 days was under 6m (checked 2026-12-23).
+              cpu: 50m
+              # Keep this: a memory limit with no request makes Kubernetes set
+              # the request equal to the limit. Peak without file cache was
+              # 44Mi (external) and 76Mi (internal) over 45 days (checked
+              # 2026-12-24). The 1Gi limit is kept on purpose: all traffic into
+              # the services goes through these proxies.
+              memory: 64Mi
             limits:
               memory: 1Gi
       envoyService:

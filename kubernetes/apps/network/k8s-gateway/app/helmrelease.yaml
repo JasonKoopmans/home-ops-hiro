@@ -10,6 +10,7 @@ spec:
   interval: 1h
   values:
     fullnameOverride: k8s-gateway
+    priorityClassName: homelab-critical
     serviceType: LoadBalancer
     service:
       annotations:
@@ -38,11 +39,11 @@ spec:
     # run as root. Stay uid 1000 on :1053, as 3.x did.
     securityContext:
       runAsUser: 1000
-    # Measured 14d peak: 33Mi working set, ~2m CPU (2026-10-17).
+    # 45-day P90 22Mi, peak 25Mi without file cache; ~2m CPU (checked 2026-12-24).
     resources:
       requests:
         cpu: 10m
-        memory: 64Mi
+        memory: 32Mi
       limits:
         cpu: null # chart default is 100m; no CPU limits here
         memory: 128Mi
