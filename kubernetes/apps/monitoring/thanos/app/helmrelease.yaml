@@ -45,7 +45,7 @@ spec:
               # last ~8d and nothing before. Presets (7d, 30d, 90d...) are unaffected.
               - --query.auto-downsampling
               # The same for instant queries, which have no step: their default is 0s (raw only), so a
-              # 90d subquery silently returned ~15 days (checked 2026-12-24). 5m is a ceiling, not a
+              # 90d subquery silently returned only what raw covers. 5m is a ceiling, not a
               # switch: the Store Gateway fills whatever has no 5m block yet (about the last 2-3 days)
               # from raw, the sidecar is always raw, and Query lowers the ceiling to half the window
               # for rate()/increase()/irate()/delta() and friends, so rate(x[5m]) still reads raw. What

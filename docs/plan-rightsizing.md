@@ -237,8 +237,11 @@ Each of these cost time on 2026-12-24.
   StatefulSet `[0-9]+`, CronJob `[0-9]+-[a-z0-9]{5}`.
 - **Never drop short-lived pods from the peak.** The renderer's 564 MiB came from a pod that lived 9 hours. The strategy ignores pods under 24 hours for the
   percentile only.
-- **Peaks are a floor.** Old data is 5-minute averages, and a scrape misses the spike that kills a pod.
-- **`--timeframe-duration 10` is required.** With a shorter step, Thanos answers CPU queries from raw data, which covers about 15 days.
+- **Peaks are a floor.** A scrape misses the spike that kills a pod, and the peak query reads low on 5-minute data: against raw over 7 days,
+  196 MiB instead of 261 for `thanos-compactor`, 655 instead of 712 for `n8n`, and within 5% for three others. Old data is not averaged, since
+  `max` around the metric reads 5-minute maxima. The causes are the `10m` step and subtracting two separate maxima
+  ([details](runbook-thanos-query-memory.md#long-window-instant-queries)).
+- **`--timeframe-duration 10` is required.** With a shorter step, Thanos answers CPU queries from raw data, which covers one to two weeks.
 - **`--mem-min 16` is required.** The default floor of 100 MB inflates every small container.
 - **KRR skips `kube-system` unless it is named.** `-n '.*'` includes it.
 - **A strategy without a `description` property fails** after the whole scan. `tiered.py` has one.

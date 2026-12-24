@@ -185,16 +185,19 @@ about 37% real use):
 
 - **Grafana history capped near 8 days** because `thanos-query` lacked `--query.auto-downsampling` and Grafana's datasource
   sends no `max_source_resolution`; raw retention is 7d, so the 5m (90d) and 1h (1y) tiers were never read (#693). Auto mode
-  uses `step/5`: step ≥ 25m reads 5m, ≥ 5h reads 1h. Remaining blind spot: custom ranges of about 9-15 days. If history looks
+  uses `step/5`: step ≥ 25m reads 5m, ≥ 5h reads 1h. Remaining blind spot: custom ranges of about 9-15 days. Raw reaches back 8 to 16
+  days depending on when a compacted block ages out, so a sudden drop there is normal (the runbook below explains). If history looks
   short again, confirm the flag is live, then inspect the bucket before concluding data loss
   (`kubectl exec deploy/thanos-compactor -- thanos tools bucket inspect --objstore.config-file=/etc/thanos/objstore.yml`).
   The bucket itself starts 2026-09-04 20:00Z: the `minio` volume was recreated empty on 2026-09-05 after the Talos upgrade
   incident and nothing of the old one exists. Through the datasource proxy a query can pass `max_source_resolution`
   (`auto|5m|1h|0s`); the Grafana MCP `query_prometheus` cannot.
-- **Instant queries were raw only until 2026-12**, even with that flag: they have no step, so a `[90d:1h]` subquery silently covered about
-  15 days. `--query.instant.default.max_source_resolution=5m` fixes it. For data older than about 3 days, `count_over_time` now counts
+- **Instant queries were raw only until 2026-12**, even with that flag: they have no step, so a `[90d:1h]` subquery silently covered one
+  to two weeks. `--query.instant.default.max_source_resolution=5m` fixes it. For data older than about 3 days, `count_over_time` now counts
   5m samples and a `max_over_time` window under 5m can be empty; send `0s` for raw. A long subquery over `rate(x[5m])` still sees raw
-  only, so use `[10m]` or wider: [runbook-thanos-query-memory](runbook-thanos-query-memory.md), *Long-window instant queries*.
+  only, so use `[10m]` or wider. **For a peak, put `max` directly around the metric and step by 5m:** `sum(x)` or a bare `x` reads 5-minute
+  averages, which showed 480 MiB for a 1,351 MiB peak:
+  [runbook-thanos-query-memory](runbook-thanos-query-memory.md), *Long-window instant queries*.
 - **Query from a shell with only a kubeconfig** (useful when a result is too big for the Grafana MCP), through the API server:
   `kubectl get --raw "/api/v1/namespaces/monitoring/services/http:thanos-query:10902/proxy/api/v1/query?query=<url-encoded>&max_source_resolution=5m"`.
   Prometheus is the same path with `http:kube-prometheus-stack-prometheus:9090`.
