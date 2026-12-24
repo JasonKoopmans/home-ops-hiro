@@ -123,8 +123,9 @@ spec:
     route:
       # -------------------------------------------------------------------
       # Internal path (LAN / tailnet) via the internal gateway. No Cloudflare
-      # Access in front — reachable only from the private network. Safe to
-      # ship: internal-only DNS (k8s-gateway) resolves this to 192.168.25.101.
+      # Access in front — reachable only from the private network. Do NOT
+      # enable as is: securitypolicy.yaml and networkpolicy.yaml cover only
+      # envoy-external. See docs/runbook-guacamole-cloudflare-access.md, Gotcha 2.
       #
       # NOTE: header auth expects Cf-Access-Authenticated-User-Email. Reaching
       # this route internally (bypassing cloudflared) sends no such header, so
