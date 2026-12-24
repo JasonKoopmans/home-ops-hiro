@@ -26,6 +26,11 @@ Files Changed shows the text you edited. The comments show what the cluster woul
   `helm.sh/chart`, `checksum/config`, `app.kubernetes.io/version` and `chart`, so version-label-only churn is hidden and a very large
   diff is cut off. The full text is also in the job's step summary.
 - A comment can be absent: no comment is posted when the diff is empty, and the step is `continue-on-error`.
+- **A change you did not make usually means the branch is behind `main`.** The diff compares the two trees, so anything merged to `main`
+  after you branched appears reversed. #1412 edited one Grafana setting and its comment showed the CRD chart going from 34.0.0 to 33.0.2,
+  because #1262 had just merged; merging such a PR does not revert #1262. Before "fixing" it, run `git fetch origin main`, then
+  `git diff origin/main...HEAD` (three dots: only the PR's own changes) and `git merge-tree --write-tree HEAD origin/main` (prints the
+  merged tree's id; `git diff origin/main <id>` is what the merge would change). To clean up the comment, merge `main` into the branch.
 
 ## Statically linting manifests (gotcha)
 

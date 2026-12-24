@@ -228,6 +228,12 @@ about 37% real use):
   Prometheus keeps 3d locally), an end-to-end freshness alert (restart trap above), a client-side objstore failure-ratio alert
   (redundant), a Thanos dashboard. Only `ThanosStoreBlockSyncFailing` was backtested (21 failed syncs on 2026-09-04/05 during
   the MinIO recreation); the other thresholds are reasoned from cadence, not history.
+- **Every alert rule listed twice on Grafana's Alerting page, while Alertmanager holds one copy of each alert** (#1412). Grafana lists the
+  rules of every Prometheus-type datasource unless its `jsonData.manageAlerts` is `false`, and Thanos Query re-serves Prometheus's rules
+  through the sidecar. Compare `/api/prometheus/<datasource uid>/api/v1/rules` for each datasource: on 2026-12-24 `prometheus` and `thanos`
+  both returned 58 groups and 265 alert rules. Set the flag on the copy (Thanos), not on Prometheus Local, which evaluates the rules, and
+  on any further datasource that serves the same rules. It only affects the Alerting pages: a dashboard panel that reads `ALERTS` queries
+  one datasource, so duplicates there have another cause.
 
 ## Known blind spots
 
