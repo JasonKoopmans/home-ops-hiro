@@ -30,6 +30,41 @@ spec:
               tag: 0.38.0
             env:
               KROKI_PORT: "8000"
+            # Without a readiness probe the pod is Ready before Kroki listens, and the
+            # KEDA interceptor would proxy a cold request to a closed port. See
+            # docs/ephemeral-apps-keda.md, "the app must have a real readiness probe".
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: &healthPath /health
+                    port: &port 8000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: *healthPath
+                    port: *port
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: *healthPath
+                    port: *port
+                  periodSeconds: 2
+                  timeoutSeconds: 5
+                  # 90 x 2s = 3m of boot allowance.
+                  failureThreshold: 90
             resources:
               requests:
                 cpu: 25m
@@ -42,23 +77,7 @@ spec:
         controller: main
         ports:
           http:
-            port: 8000
+            port: *port
 
-    route:
-      main:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://kroki.io/assets/logo.svg
-          gethomepage.dev/title: Kroki
-          gethomepage.dev/description: "Create diagrams from textual descriptions"
-          gethomepage.dev/group: "Tools"
-        hostnames:
-          - kroki.${SECRET_DOMAIN}
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: 8000
+    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
