@@ -31,7 +31,8 @@ Files Changed shows the text you edited. The comments show what the cluster woul
 - **It can show another PR's change, reversed.** The PR side is GitHub's merge with `main` from when the run was triggered; the other side is
   `main` when the job starts. A PR that merges in between looks undone: #1413 "removed" `tika-ner`'s KEDA setup, which #1410 had merged 13 seconds
   after #1413 was opened (2026-12-24). Merging #1413 would not have undone anything. If `git diff --name-only origin/main...HEAD` does not list the
-  app, it is this. A new run clears it (then see the point above). Being behind `main` is not the cause.
+  app, it is this. To see exactly what merging would change, run
+  `git merge-tree --write-tree HEAD origin/main` and pass the tree id it prints to `git diff origin/main <id>`. A new run clears it (then see the point above). Being behind `main` is not the cause.
 
 ## Statically linting manifests (gotcha)
 
