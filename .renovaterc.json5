@@ -370,6 +370,15 @@
       automerge: false,
     },
     {
+      // Multus is part of pod networking and Flux Local never runs the image.
+      // ghcr gives no release date, so the cooldown does not apply either: a
+      // new release would merge within minutes of its PR. Merge by hand.
+      description: "Never auto-merge Multus — it is part of pod networking",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/k8snetworkplumbingwg/multus-cni"],
+      automerge: false,
+    },
+    {
       // n8n 3.4.1 (2026-11-26) is the first stable 3.x; n8n flags 3.5.x as
       // GitHub pre-releases (the "next" channel). Renovate cannot see that flag
       // on an image tag, so it had retargeted #1019 at 3.5.3. Stay on the stable
