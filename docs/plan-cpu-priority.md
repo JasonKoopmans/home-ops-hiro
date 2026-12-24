@@ -131,8 +131,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 | 6 | `homelab-apps` | merged, #1369 (2026-12-23) |
 | 7 | Monitoring | merged, #1371 (2026-12-24); Prometheus request still to set from 14 days of data, from 2027-01-06 |
 | 8 | Network, certificates, Flux | merged, #1372 (2026-12-24) |
-| 9 | Data | in review (2026-12-24) |
-| 10 | `agent-eshop` requests | not started |
+| 9 | Data | merged, #1373 (2026-12-24) |
+| 10 | `agent-eshop` requests | in review (2026-12-24) |
 | 11 | Everything else, and the unclassified alert | not started |
 
 Order: 1 and 2 first or any time (they edit one file, so one PR is fine); 3 before 4 to 9 and 11; **5 before 6 to 9**, because parking
