@@ -14,6 +14,16 @@ patches:
     target:
       kind: DaemonSet
       name: kube-multus-ds
+  # multus-daemon waits 10s after SIGTERM before it shuts down and removes
+  # 00-multus.conf (since v4.3.1). The vendored grace period is also 10s, so the
+  # kubelet could kill it first. 30s is what upstream ships.
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/terminationGracePeriodSeconds
+        value: 30
+    target:
+      kind: DaemonSet
+      name: kube-multus-ds
 # install.yaml is vendored from upstream and names the floating `snapshot-thick`
 # tag. The released version is pinned here, for the daemon and the
 # install-multus-binary init container alike. Renovate updates tag and digest.
