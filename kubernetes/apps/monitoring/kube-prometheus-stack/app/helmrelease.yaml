@@ -609,6 +609,13 @@ spec:
           url: http://thanos-query.monitoring.svc.cluster.local:10902
           access: proxy
           isDefault: true
+          jsonData:
+            # Thanos Query re-serves the rules Prometheus evaluates (through the
+            # sidecar), so Grafana's Alerting page listed every rule and firing
+            # alert twice: 265 alert rules under each datasource (checked
+            # 2026-12-24). Prometheus Local evaluates them, so it stays the one
+            # listed. Queries and dashboards on Thanos are unaffected.
+            manageAlerts: false
         - name: Loki
           type: loki
           uid: loki
