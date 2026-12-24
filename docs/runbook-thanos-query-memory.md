@@ -34,6 +34,8 @@ Query Thanos holds each running query's samples in memory, and Grafana sends a d
   range add to it. This is a computed floor, not a measurement.
 - `--query.auto-downsampling` only reads the 5m tier at a step of 25m or more. A 7d view with a step under 25m reads raw blocks.
   The panels' 1m minimum step makes a 24h view 1,440 steps, so the real dashboard costs more than the 250-step profile above.
+- Instant queries have no step, so they use `--query.instant.default.max_source_resolution=5m` instead (*Long-window instant queries*
+  below). On small per-container queries it lowered memory and response size, because raw samples are ten times as many.
 
 ### The dashboard that triggered it
 
@@ -63,6 +65,45 @@ All in `kubernetes/apps/monitoring/thanos/app/helmrelease.yaml` (the manifest co
 Limits apply per store request, not per whole query, and memory is bounded mainly by concurrency and `GOMEMLIMIT`, not by the sample
 limit. Four concurrent 7d fine-step queries could still approach 1Gi. The memory limit itself stays 1Gi: raising it only lets the next
 query use more.
+
+## Long-window instant queries
+
+`--query.instant.default.max_source_resolution=5m` lets an instant query without `max_source_resolution` read the 5m tier. Before it,
+the default was raw only, so a 90d subquery returned about 15 days with no error or warning. An explicit parameter still wins: send
+`0s` for raw. 5m is a ceiling, not a switch (v0.42.5 source, and compared through a local Query with the flag, checked 2026-12-24):
+
+- **Recent data stays raw.** The sidecar serves raw, and the Store Gateway fills whatever has no 5m block yet from raw. Results at 2
+  and 3 days old were identical with and without the flag.
+- **`rate()`, `increase()`, `irate()`, `delta()`, `deriv()` and the like never go blank because of it.** Query lowers the ceiling to half
+  the function's window, so `[5m]` reads raw and `[10m]` is the shortest window that reads 5m data. The reverse trap: a 90d subquery over
+  `rate(x[5m])` still returns only the ~15 days raw covers. Use `rate(x[10m])` or wider for long history.
+- **Other `*_over_time` functions have no such cap.** On data older than about 3 days `count_over_time(x[1h])` counts 12 samples
+  instead of about 120 per series, and `max_over_time(x[2m])` can return nothing. Use a window of 5m or more, or send `0s`.
+
+Check that it is live (over 2,000 is right, about 370 means raw only):
+
+```promql
+count_over_time((max(container_memory_working_set_bytes{namespace="monitoring",container="loki"}))[90d:1h])
+```
+
+### Batch jobs (KRR)
+
+KRR sends about seven small instant queries per container: three to find its pods, four over the full window. Its CPU step must be 10
+minutes (`--timeframe-duration 10`) for the reason above. Replayed from a Mac port-forward, 53 containers, `[90d:600s]` (checked
+2026-12-24; a replay of KRR's queries, not KRR itself):
+
+| Parallel queries | Resolution | Wall time | Query RSS peak |
+|---|---|---|---|
+| 1 | 5m | 26.5s | 94Mi |
+| 2 | raw only | 27.5s | 153Mi |
+| 2 | 5m | 17.8s | 98Mi |
+| 4 | 5m | 14.8s | 117Mi |
+
+Use `-w 2`, and run passes one after another. Four workers save about 3s here and take every `--query.max-concurrent` slot, so
+dashboards queue behind the job. Nothing else was worth changing: time spent waiting for a slot was zero, so a higher
+`--query.max-concurrent` gains nothing; a repeated run was no faster (chunks are not cached), so a cache would only help repeated
+reads, which a weekly job does not do; and about a third of the single-worker time was outside the server (port-forward, transfer and
+JSON parsing), which is the most that running in the cluster could save.
 
 ## Finding the query that did it
 

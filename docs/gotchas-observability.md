@@ -191,6 +191,10 @@ about 37% real use):
   The bucket itself starts 2026-09-04 20:00Z: the `minio` volume was recreated empty on 2026-09-05 after the Talos upgrade
   incident and nothing of the old one exists. Through the datasource proxy a query can pass `max_source_resolution`
   (`auto|5m|1h|0s`); the Grafana MCP `query_prometheus` cannot.
+- **Instant queries were raw only until 2026-12**, even with that flag: they have no step, so a `[90d:1h]` subquery silently covered about
+  15 days. `--query.instant.default.max_source_resolution=5m` fixes it. For data older than about 3 days, `count_over_time` now counts
+  5m samples and a `max_over_time` window under 5m can be empty; send `0s` for raw. A long subquery over `rate(x[5m])` still sees raw
+  only, so use `[10m]` or wider: [runbook-thanos-query-memory](runbook-thanos-query-memory.md), *Long-window instant queries*.
 - **Query from a shell with only a kubeconfig** (useful when a result is too big for the Grafana MCP), through the API server:
   `kubectl get --raw "/api/v1/namespaces/monitoring/services/http:thanos-query:10902/proxy/api/v1/query?query=<url-encoded>&max_source_resolution=5m"`.
   Prometheus is the same path with `http:kube-prometheus-stack-prometheus:9090`.

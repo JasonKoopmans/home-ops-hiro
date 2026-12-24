@@ -675,8 +675,10 @@ wakes on a request, stays up through a long job, and **returns to 0 after a Helm
 
 ## Appendix: queries
 
-Thanos, through the Grafana datasource `thanos` or the `thanos-query` Service. **Always pass `max_source_resolution=5m`:** without it,
-anything older than 7 days silently drops out. `W` below is the pod-name regex that groups restarted pods:
+Thanos, through the Grafana datasource `thanos` or the `thanos-query` Service. At the time these needed
+`max_source_resolution=5m`, or anything older than the raw tier silently dropped out. `thanos-query` now defaults to it for instant queries
+([runbook-thanos-query-memory](runbook-thanos-query-memory.md), *Long-window instant queries*); passing it is harmless.
+`W` below is the pod-name regex that groups restarted pods:
 `^(.*?)(-[a-f0-9]{6,10}-[a-z0-9]{5}|-[a-z0-9]{5}|-[0-9]+)?$`
 
 ```promql

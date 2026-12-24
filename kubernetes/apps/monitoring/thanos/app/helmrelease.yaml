@@ -44,6 +44,15 @@ spec:
               # range of roughly 9-15d (past the 7d raw tier, step still under 25m) shows the
               # last ~8d and nothing before. Presets (7d, 30d, 90d...) are unaffected.
               - --query.auto-downsampling
+              # The same for instant queries, which have no step: their default is 0s (raw only), so a
+              # 90d subquery silently returned ~15 days (checked 2026-12-24). 5m is a ceiling, not a
+              # switch: the Store Gateway fills whatever has no 5m block yet (about the last 2-3 days)
+              # from raw, the sidecar is always raw, and Query lowers the ceiling to half the window
+              # for rate()/increase()/irate()/delta() and friends, so rate(x[5m]) still reads raw. What
+              # does change on data older than ~3 days: count_over_time(x[..]) counts 5m samples. Send
+              # max_source_resolution=0s for raw. Works only with auto-downsampling on; the flag is
+              # hidden from --help (cmd/thanos/query.go).
+              - --query.instant.default.max_source_resolution=5m
               # Sidecar (recent data): discovered via the "prometheus-operated" headless
               # Service that Prometheus Operator creates automatically once the sidecar
               # is configured on the Prometheus CR (see kube-prometheus-stack HelmRelease).
