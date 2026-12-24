@@ -88,6 +88,9 @@ spec:
               # back) — doesn't touch the read/query tools against Prometheus
               # or Loki datasources, which is the actual point of this server.
               - --disable-write
+              # search_docs and get_doc fetch from grafana.com, which
+              # networkpolicy.yaml blocks; without this they would hang.
+              - --disable-docs
             env:
               TZ: ${TIMEZONE}
               # 2.0 reports anonymous usage statistics by default; this server
