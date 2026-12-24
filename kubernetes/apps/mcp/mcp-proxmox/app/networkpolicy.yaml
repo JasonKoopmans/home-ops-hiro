@@ -1,12 +1,12 @@
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/networking.k8s.io/networkpolicy_v1.json
 #
-# Egress: the Proxmox API at PROXMOX_HOST:PROXMOX_PORT and nothing else.
+# Egress: the Proxmox API on the hosts HAProxy may use, and nothing else.
 # This pod holds a full-privilege PVE token (see helmrelease.yaml). Change the
-# address or port there and here together: a mismatch leaves the pod Ready
-# while every tool call hangs.
+# hosts in configmap.yaml and here together: a host missing here counts as down,
+# and if none is left the pod stays Ready while every tool call fails.
 #
-# No DNS rule: PROXMOX_HOST is an IP and the CA comes from a file. A hostname
+# No DNS rule: the hosts are IPs and the CA comes from a file. A hostname
 # added to the app's config needs a CoreDNS rule (copy mcp-n8n's).
 #
 # Limit: this stops a compromised image reaching the internet, the LAN and the
@@ -16,8 +16,9 @@
 #
 # Ingress: only the envoy-internal gateway, so another pod cannot call the
 # Service directly. A pod can still go through the gateway, where the bearer
-# token is the only check. Its siblings leave ingress open; this one changes VMs. An in-cluster client (n8n, Hermes) needs an explicit
-# owner decision and a rule here. Kubelet probes are always allowed by Cilium.
+# token is the only check. Its siblings leave ingress open; this one changes VMs.
+# An in-cluster client (n8n, Hermes) needs an explicit owner decision and a rule
+# here. Kubelet probes are always allowed by Cilium.
 # Shape and traps: docs/mcp-onboarding.md, "Egress restriction".
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -44,7 +45,17 @@ spec:
   egress:
     - to:
         - ipBlock:
-            cidr: 192.168.1.11/32
+            cidr: ${PVE_VM01}/32
+        - ipBlock:
+            cidr: ${PVE_VM02}/32
+        - ipBlock:
+            cidr: ${PVE_VM03}/32
+        - ipBlock:
+            cidr: ${PVE_VM05}/32
+        - ipBlock:
+            cidr: ${PVE_VM06}/32
+        - ipBlock:
+            cidr: ${PVE_VM08}/32
       ports:
         - port: 8006
           protocol: TCP

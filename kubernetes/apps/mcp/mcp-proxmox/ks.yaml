@@ -10,6 +10,9 @@ spec:
     substituteFrom:
       - name: cluster-secrets
         kind: Secret
+      # Proxmox host addresses, applied with the mcp group (../proxmox-hosts.sops.yaml)
+      - name: proxmox-hosts
+        kind: Secret
   prune: true
   sourceRef:
     kind: GitRepository

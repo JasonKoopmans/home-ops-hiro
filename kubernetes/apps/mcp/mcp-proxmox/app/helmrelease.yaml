@@ -76,14 +76,12 @@ spec:
               MCP_TRANSPORT: STREAMABLE_HTTP
               MCP_HOST: 0.0.0.0
               MCP_PORT: &port 3000
-              # Addressed by IP on purpose. The Proxmox host is vm01, which
-              # resolves only on the LAN — it is NXDOMAIN from 1.1.1.1, and
-              # in-cluster CoreDNS forwards to public resolvers, so a pod here
-              # cannot resolve the name. The IP is in the certificate's SAN
-              # list, so TLS hostname verification still passes.
-              # networkpolicy.yaml allows this address and port only: change
-              # them together.
-              PROXMOX_HOST: 192.168.1.11
+              # The proxy container below, which picks a Proxmox host that is up.
+              # 127.0.0.1 is in every host's certificate, so TLS verification
+              # still passes. The hosts are listed in configmap.yaml, by IP:
+              # their names do not resolve in-cluster (CoreDNS forwards to
+              # public resolvers). networkpolicy.yaml must list the same hosts.
+              PROXMOX_HOST: 127.0.0.1
               PROXMOX_PORT: "8006"
               # Not negotiable: the image refuses to start with verify_ssl
               # false unless dev_mode is on. Proxmox presents its own cluster
@@ -163,6 +161,26 @@ spec:
                 memory: 80Mi
               limits:
                 memory: 384Mi
+          # Failover to another Proxmox host: see mcp-proxmox-haproxy in
+          # configmap.yaml. No probes: it listens on 127.0.0.1 only, which the
+          # kubelet cannot reach, and it exits (so restarts) on a fatal error.
+          proxy:
+            image:
+              repository: docker.io/library/haproxy
+              tag: 3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
+            command: ["haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              # Guess from a local run at ~18Mi (2026-12-24). Revisit once
+              # there are 45 days of data.
+              requests:
+                cpu: 10m
+                memory: 24Mi
+              limits:
+                memory: 96Mi
 
     defaultPodOptions:
       priorityClassName: homelab-standard
@@ -189,6 +207,14 @@ spec:
         globalMounts:
           - path: /certs
             readOnly: true
+      haproxy:
+        type: configMap
+        name: mcp-proxmox-haproxy
+        advancedMounts:
+          main:
+            proxy:
+              - path: /usr/local/etc/haproxy
+                readOnly: true
 
     service:
       main:

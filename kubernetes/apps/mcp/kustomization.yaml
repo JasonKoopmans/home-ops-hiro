@@ -8,6 +8,7 @@ components:
 
 resources:
   - ./namespace.yaml
+  - ./proxmox-hosts.sops.yaml
   - ./mcp-grafana-lifeos/ks.yaml
   - ./mcp-grafana-monitoring/ks.yaml
   - ./mcp-freshrss/ks.yaml
