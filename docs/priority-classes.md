@@ -3,6 +3,10 @@
 Every workload names a class. A class decides who is scheduled first, who may evict whom to get scheduled, and weighs in which pod
 goes first when a node runs out of memory. It does **not** change CPU share: the CPU request does that.
 
+It also sets how generously the workload is sized: the weekly rightsizer job picks its percentile and look-back by class
+([plan-rightsizing](plan-rightsizing.md), *Tiers*). A new or renamed class must be added to `TIER_OF_CLASS` in
+`kubernetes/apps/monitoring/rightsizer/app/rules.py`; one it does not know counts as `homelab-standard`, without an error.
+
 ## Choosing
 
 Ask what breaks, and for whom, if this pod is killed or cannot start.

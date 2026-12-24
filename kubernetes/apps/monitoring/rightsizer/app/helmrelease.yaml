@@ -35,7 +35,7 @@ spec:
           concurrencyPolicy: Forbid
           # The chart allows 30 seconds, so a short control-plane outage would skip a week.
           startingDeadlineSeconds: 3600
-          # A full run took 167 seconds (checked 2026-12-24).
+          # The first run in the cluster took 3m51s (2026-12-24).
           activeDeadlineSeconds: 1800
           backoffLimit: 1
           successfulJobsHistory: 1
@@ -70,8 +70,8 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
             resources:
-              # A guess: KRR peaked at 177 MiB outside the cluster (checked 2026-12-24). A weekly
-              # run of three minutes leaves few samples, so do not size it from a percentile.
+              # Still a guess: the first run in the cluster peaked at 188 MiB (2026-12-24). A weekly
+              # run of four minutes leaves few samples, so do not size it from a percentile.
               requests:
                 cpu: 100m
                 memory: 192Mi

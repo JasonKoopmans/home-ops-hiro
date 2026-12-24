@@ -74,7 +74,11 @@ The short form is under Resource Requests & Limits in `.github/copilot-instructi
 
 - **Measure** working set minus active file cache, over 45 days, on the busiest replica. Cache is given back before anything is
   killed; counting it made Prometheus look like a 2.6 GiB process when it needs 1.6.
-- **Request:** P90 plus 10%, rounded up to 16Mi.
+- **Request:** the percentile of the workload's [priority class](priority-classes.md) plus 10%, rounded up to 16Mi: **P99** for the critical
+  classes, **P95** for `homelab-apps`, **P90** for the rest. The weekly rightsizer job uses the same percentiles, over 15, 30 and 90 days
+  ([plan-rightsizing](plan-rightsizing.md), *Tiers*). With P90 everywhere, a hand-set value and the job's proposal would keep undoing each other.
+- **Look at the job's last result first:** `kubectl -n monitoring logs job/<latest rightsizer job>` ends with a table of every change it would make
+  or held back, and why. It covers no Postgres, control plane or Longhorn instance managers.
 - **Except for bursty or mostly idle apps** (renderers, converters, editors): their P90 is that of an idle pod. Size the request
   from the working set under load, or keep the old one, and say so in the comment. A request far below real use lets other pods
   fill the node, and the app is then evicted first.
@@ -95,7 +99,7 @@ The short form is under Resource Requests & Limits in `.github/copilot-instructi
  - max by (namespace, pod, container) (container_memory_total_active_file_bytes{container!="", container!="POD"}))
 
 # W, the pod-name regex that groups restarted pods: ^(.*?)(-[a-f0-9]{6,10}-[a-z0-9]{5}|-[a-z0-9]{5}|-[0-9]+)?$
-# P90 MiB per container, busiest replica
+# P90 MiB per container, busiest replica (0.95 or 0.99 for the higher classes)
 quantile_over_time(0.9, (max by (namespace, w, container) (label_replace(M, "w", "$1", "pod", "W")))[45d:5m]) / 1048576
 
 # peak MiB: the larger of these two

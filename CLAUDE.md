@@ -10,7 +10,7 @@ Long-form docs (runbooks, designs, evidence) are indexed in [docs/README.md](doc
 
 ### Verifying changes before pushing
 
-There is no unit-test suite; the manifests are the code. Verify with:
+The manifests are the code, and there is no repo-wide test suite. The exception is `kubernetes/apps/monitoring/rightsizer/`, whose Python tests CI does not run: see `docs/plan-rightsizing.md` (*Changing a script or bumping KRR*). Verify manifests with:
 
 1. `kustomize build kubernetes/apps/<group>/<app>/app` — fastest structural check (SOPS files are valid YAML even encrypted; `${VAR}` placeholders are fine at this stage).
 2. `task build path=<group>/<app>` — full render with SOPS decryption + envsubst (needs `age.key` and `kubeconfig` at repo root; may not exist in worktrees/CI).
