@@ -21,6 +21,8 @@ spec:
     remediation:
       retries: 3
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-apps
     controllers:
       n8n:
         annotations:
@@ -82,13 +84,16 @@ spec:
               N8N_LOG_OUTPUT: console
             resources:
               requests:
-                # Idles ~6m; 50m keeps burst headroom without over-reserving
-                # scheduling capacity (limits below still allow bursting).
-                cpu: 50m
-                memory: 512Mi
+                # Idles ~6m; 150m is the guaranteed share when a node is busy
+                # (the limit below still allows bursting).
+                cpu: 150m
+                # Memory sized on 14 days: P90 690Mi, peak 807Mi (checked
+                # 2026-12-23). The older 1.9Gi spikes came from an automation
+                # that has since been retired.
+                memory: 768Mi
               limits:
                 cpu: 2000m
-                memory: 2Gi
+                memory: 1472Mi
         pod:
           securityContext:
             runAsUser: 1000

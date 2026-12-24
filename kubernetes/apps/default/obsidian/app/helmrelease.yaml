@@ -23,6 +23,8 @@ spec:
     remediation:
       retries: 3
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-apps
     controllers:
       main:
         annotations:
@@ -83,9 +85,10 @@ spec:
                 # rather than idle-sized: this is an interactive desktop, and with no
                 # CPU limit its spikes burst freely.
                 cpu: 50m
-                memory: 512Mi
+                # P90 about 440Mi, peak 535Mi over 45 days (checked 2026-12-23).
+                memory: 464Mi
               limits:
-                memory: 4Gi
+                memory: 1344Mi
 
     service:
       app:
