@@ -1,35 +1,34 @@
 # Resource right-sizing with KRR
 
-> **Status:** design, nothing built (2026-12-24). It replaces an uncommitted draft from 2026-11-23 (KRR, Postgres, a second MCP server and
-> an n8n agent). Items marked **(open)** need the owner. Measurements are from 2026-12-24, read-only, using the real KRR v1.31.3.
+> **Status:** design, ready to build (2026-12-24). The KRR strategy and the decision rules exist and are tested, in
+> `kubernetes/apps/monitoring/rightsizer/`; Flux does not deploy that directory yet. Measurements are from 2026-12-24, read-only, KRR v1.31.3.
 
 ## Goal
 
-Turn the one-off sizing work of [plan-cpu-priority](plan-cpu-priority.md) into a steady habit that costs the owner minutes, not an hour or two
-every so often. A job in the cluster measures weekly. Once a month it opens a few small pull requests, if any are worth making, and
-the owner merges or closes them. Two numbers on a dashboard show whether it is working. Nothing to say means no message.
+Turn the one-off sizing work of [plan-cpu-priority](plan-cpu-priority.md) into a habit that costs the owner minutes. A job in the cluster
+measures weekly. Once a month it opens a few small pull requests, if any are worth making, and the owner merges or closes them. Two numbers on
+a dashboard show whether it is working. Nothing to say means no message.
 
 **Requests are right-sized; limits are padding.** A request places the pod well. A limit only has to stop a leak, and for the services that
 repair the cluster it should be very generous: a Flux that cannot start cannot fix anything.
 
-**Success:** the owner merges at least one of its PRs in the first three months and the app stays healthy. If three months produce nothing
-worth merging, delete the job.
+**Success:** at least one of its PRs is merged in the first three months and the app stays healthy. If three months produce nothing worth
+merging, delete the job.
 
-**Not in version 1:** lowering any limit, CPU limits, a database, n8n, AI at runtime, summary metrics. Memory close to its limit and
-OOM kills already alert (`prometheusrule-pod-limit-pressure.yaml`).
+**Not included:** lowering any limit, CPU limits, a database, n8n, AI at runtime. Memory close to its limit and OOM kills already alert
+(`prometheusrule-pod-limit-pressure.yaml`).
 
 ## Decisions
 
 | # | Decision | State |
 |---|---|---|
-| 1 | KRR is the engine; our Python only orchestrates it. If KRR does not meet our needs, replace it | decided 2026-12-24 |
-| 2 | Settings differ by tier, and tiers are the existing priority classes ([priority-classes](priority-classes.md)). No new labels | decided |
-| 3 | Important tiers get a higher percentile and a shorter look-back; lesser tiers and KEDA apps a longer one | decided |
-| 4 | Platform workloads (Cilium, Longhorn, Flux, ingress, monitoring, Postgres) are in scope. Cuts to their requests face a stricter test | decided |
-| 5 | No limit is ever lowered. On the repair path, limits are kept very high and may be raised | decided; the 4x figure is **(open)** |
-| 6 | Memory requests use a percentile, through a custom KRR strategy, not the built-in peak rule | decided 2026-12-24; reasons in *Why a custom strategy* |
-| 7 | A PR closed without merging silences that container for 90 days | decided 2026-12-24, as a starting point |
-| 8 | Tier values in the table below | starting values, to be tuned on the report-only runs |
+| 1 | KRR is the engine; our Python only orchestrates it. If it does not meet our needs, replace it | owner, 2026-12-24 |
+| 2 | Settings differ by tier: more important means a higher percentile and a shorter look-back | owner |
+| 3 | Platform workloads are in scope. Their cuts face a stricter test | owner |
+| 4 | No limit is ever lowered. Limits on the repair path are kept very high | owner; the figures 3x and 4x are starting values |
+| 5 | A PR closed without merging silences that workload for 90 days | owner |
+| 6 | Tiers are the existing [priority classes](priority-classes.md). No new labels | design |
+| 7 | KRR's grade is not used; two numbers of our own replace it (see *Two numbers to watch*) | design |
 
 ## Tiers
 
@@ -37,310 +36,285 @@ OOM kills already alert (`prometheusrule-pod-limit-pressure.yaml`).
 |---|---|---|---|---|
 | critical | `system-*-critical`, `longhorn-critical`, `homelab-critical` | P99 + 10% | P99 | 15 days |
 | apps | `homelab-apps` | P95 + 10% | P95 | 30 days |
-| standard | `homelab-standard`, `homelab-unclassified` | P90 + 10% | P90 | 90 days |
+| standard | everything else | P90 + 10% | P90 | 90 days |
 | low | `homelab-low` | P90 + 10% | P80 | 90 days |
 
-Memory is the working set minus active file cache, as in [plan-cpu-priority](plan-cpu-priority.md) (*Sizing rule*). That plan's rule is
-P90 + 10% over 45 days for everything; this one keeps it for the lower tiers and is more generous above. With these CPU values, requests
-across the cluster would go from 7.5 to about 6.7 cores. Finish that plan's PR 11 first, or this job opens PRs for work already queued there.
+Memory is the working set minus active file cache, the part the kernel cannot take back. KRR's built-in strategies size memory from the
+**peak**, with no option for a percentile; tuned per tier, that would have asked for 118% of `cmp-02`'s memory. So we use KRR's supported extension
+point, a custom strategy: [`tiered.py`](../kubernetes/apps/monitoring/rightsizer/app/tiered.py). KRR still does discovery, pod history and
+querying, and Renovate bumps it.
 
-## Why a custom strategy
+## The rules
 
-KRR's options were read in full. The built-in strategies (`simple`, `simple_limit`) let you choose CPU percentiles, the memory buffer and
-the look-back. Both size memory from the **peak** plus a buffer, and there is no option for a memory percentile.
+They are code, in [`rules.py`](../kubernetes/apps/monitoring/rightsizer/app/rules.py), with a test on recorded cluster data. Each run measures the
+tier's percentile over its own look-back, over 15 days and over 90 days.
 
-Memory requests as a share of what each node can allocate:
-
-| Node | Today | Built-in `simple`, tuned per tier | Custom strategy, per tier |
-|---|---|---|---|
-| `cmp-01` | 63% | 93% | 57% |
-| `cmp-02` | 56% | **118%** | 57% |
-| `cmp-03` | 27% | 43% | 25% |
-| `cmp-05` | 52% | **104%** | 48% |
-| `cmp-06` | 33% | 68% | 29% |
-
-"Tuned" means buffers of 25, 20, 15 and 5% from critical to low, over the look-backs above. Custom strategies are a supported KRR extension. Ours
-is one 50-line file (appendix), run by the real KRR against this cluster on 2026-12-24. KRR still does discovery, pod history, querying,
-rounding, scoring and output, and Renovate bumps it.
-
-## When the job proposes a change
-
-All of these must hold:
-
-1. **It is big enough.** Memory: at least 64 MiB and 25%. CPU: at least 100m and 2x.
-2. **Two windows agree.** The 15-day and 90-day runs both point the same way as the tier's own run. The smallest step of the three is used, and
-   it must still be big enough. This stops usage that has ended from driving a raise: `loki-chunks-cache` reads 853 MiB over 90 days and
-   188 over 15.
-3. **For a cut, the workload is not bursty.** The 90-day peak is at most 4x the percentile, or 2x for the critical tier.
-4. **For a cut, it was really used.** See the next section.
-5. The new request does not exceed the memory limit. If it would, the job reports it and changes nothing.
-
-**Why 4x:** a request is what the scheduler sets aside, and a pod using more than it asked for is among the first evicted when a node runs
-short. Across 120 containers the median peak is 1.3x the P90, three quarters are under 2.0x, and one in ten is over 3.6x. So 4x separates
-ordinary workloads from the ten that mostly wait and then spike (Postgres, the image renderer, Thanos). It is read from this
-cluster's data, not an industry constant, so it is a setting.
-
-### Limits
-
-No limit is ever lowered. Limits do not affect placement, so lowering one frees nothing and can only add OOM kills. Limits are raised in one case:
-
-**The repair path** is what must run for a fix to land: `flux-operator` and the Flux controllers, `coredns`, `cilium` (agent, Envoy, operator),
-`kube-multus-ds`, the `cert-manager` webhook, `longhorn-manager` and `spegel`. Its limits stay at **4x the 90-day peak or more**, and the job
-proposes a raise when one falls below that. A person writes the list in the script; the job never adds to it.
-
-| Now under 4x | Limit, MiB | 90-day peak, MiB | |
-|---|---|---|---|
-| `longhorn-manager` | 512 | 665 (258 in the last 45 days, so check the old peak before raising) | 0.8x |
-| `cilium-operator` | 512 | 244 | 2.1x |
-| `spegel` | 128 | 53 | 2.4x |
-| `cilium-agent` | 1024 | 363 | 2.8x |
-| `kube-multus` | 256 | 85 | 3.0x |
-| `source-controller`, `helm-controller` | 1024 | 300, 275 | 3.4x, 3.7x |
-
-**Why not every critical service?** A leak in something large, such as Prometheus, would then take the node's memory and its neighbours with
-it. The rest are watched through the *tight limits* number below, and a person decides.
-
-### Was it used?
-
-Only cuts need this, and an unclear answer blocks the cut, so a mistake costs some spare memory and not an outage.
-
-| Workload | Signal | Rule for allowing a cut |
+| | Raise a request | Cut a request |
 |---|---|---|
-| Any | Hours its pod existed in the last 90 days | At least 336 hours (14 days). This covers KEDA: a pod that exists only when used has its use recorded directly |
-| Has a web route | Days with more than 5 requests, from Envoy (`envoy_cluster_upstream_rq_total`) | At least 5 days in 90. The marker names the route |
-| Neither (operators, caches, databases) | None needed | They work all the time; the burst rule covers them |
+| Which windows must agree | The tier's own and the last 15 days | All of them |
+| Value used | The smaller of the two | The largest of them |
+| Smallest step, memory | 64 MiB and 25% | 128 MiB and 25% |
+| Smallest step, CPU | 100m and 2x | 100m and 2x |
+| Also | Never above the memory limit | It ran at least 336 hours in 90 days. Its 90-day peak is at most 4x the percentile (2x for critical). On the repair path, the cut is at least half |
 
-Checked against 90 days: `audacity` ran 2 hours and `kdenlive` 22; `metube` had requests on 3 days and `freecad` on 4. None could be cut. Calls that
-bypass the gateway (n8n to `gotenberg`, for example) are not counted, which errs towards no cut.
+New values round up to 16 MiB and 10m.
+
+- **Raise on recent data, cut only when everything agrees.** `n8n` shows why: 30 days say 1185 MiB because of an automation that is gone, the last 15 say
+  769, and the request is 768.
+- **Cuts need a larger step than raises** because a cut frees memory nobody is short of (no node has over 60% of its memory requested), and each one costs
+  a restart and a review.
+- **The peak test** catches workloads that wait and then spike. `grafana-image-renderer` sits at 16 MiB and peaked at 564. Across 120 containers the median
+  peak was 1.3x the P90 and three quarters were under 2x, so 4x separates the unusual ones. It is a setting, not a standard.
+- **The hours test** covers apps that KEDA scales to zero. `audacity` ran 2 hours in 90 days.
+- **Not detected:** an app that runs all the time but is never used looks small and steady. The 128 MiB step hides most of these. Before merging a cut, ask
+  whether the app was in use.
+
+### Limits, on the repair path only
+
+The repair path is what must run for a fix to land: `flux-operator` and the Flux controllers, `coredns`, `cilium` (agent, Envoy, operator), `kube-multus-ds`,
+the `cert-manager` webhook, `longhorn-manager` and `spegel`. When a limit is under **3x** the 90-day peak, the job proposes raising it to **4x**. Limits do not
+affect placement, so this costs nothing until something leaks. A person edits the list in `rules.py`; the job never does.
+
+Other large services, such as Prometheus, are left out on purpose: a leak there could take its whole node down.
 
 ## Two numbers to watch
 
-| Number | Means | Today |
+| Number | Means | 2026-12-24 |
 |---|---|---|
-| **Fit** | Share of containers whose memory request is within 64 MiB or 25% of its recommendation | **75%** (69 of 92): critical 43 of 54, apps 3 of 5, standard 18 of 26, low 5 of 7 |
-| **Tight limits** | Containers whose 90-day peak is over two thirds of their limit | **7** of 90: `n8n`, `longhorn-manager`, `loki`, `cainjector`, `loki-chunks-cache`, `recording-annotator-minio`, `reloader` |
+| **Fit** | Containers whose memory request is within the smallest step of its recommendation | 95 of 102 (93%) |
+| **Tight limits** | Containers whose 90-day peak is over two thirds of their limit | 5 of 97: `cert-manager-cainjector`, `n8n`, `loki-chunks-cache`, `longhorn-manager`, `recording-annotator-minio` |
 
-Fit says the requests are honest. Tight limits says nothing is about to be killed. Some of the seven are old peaks (`n8n`, `longhorn-manager`).
+`n8n` and `longhorn-manager` peaked above today's limits earlier in the window, so those two are history until shown otherwise.
 
-### Why not KRR's grade
+**Why not KRR's grade:** it scored the cluster 60 (C), mostly for generous limits. It recommends a limit equal to the request, charges the same for too high and
+too low, and counts containers without data as perfect. The Flux operator and controllers scored 0 (F) with well-sized requests, because of their 1Gi limits.
 
-KRR's own score was **60 (C)** with default percentiles. For each container it takes the gap between the current and the recommended value, for
-requests and limits, CPU and memory. The worst of the four decides: a gap of 500 MiB or 0.5 cores costs a full point, 250 MiB or 0.25 cores
-costs 0.7. **Too high and too low cost the same**, and so does a value that is set where KRR advises none, or the reverse.
+## What the job would do today
 
-- **It punishes generous limits.** KRR recommends a limit equal to the request. All 47 limits that are set and lost points were *above*
-  its advice, none below. The operator and four Flux controllers alone score **0 (F)**: their requests are fine, their deliberate 1Gi limits are not.
-- 39 of 150 containers have no recommendation, and KRR counts them as perfect.
-- Limits dominate it. Counting requests only, the same run scores 83 (B).
-- Following its advice exactly while keeping limits at 2x peak would score 87, so an A is out of reach. Higher limits lower it further.
-- It judges absolute gaps, so small containers never count: 21 of 98 memory requests rated GOOD are wrong by 2x or more.
+From the recorded data. The golden test asserts exactly this.
 
-KRR's score is logged beside ours for comparison. After three months, drop it if it never moved when something real changed.
+| Result | Workload |
+|---|---|
+| Raise memory | `kustomize-controller` 128 to 256 MiB, `thanos-compactor` 48 to 176, `longhorn-manager` 192 to 272 |
+| Cut CPU | `minecraft` 200m to 50m |
+| Hold | `loki-chunks-cache`, `n8n` (windows disagree), `cilium-agent` (repair path, under 2x), `grafana-image-renderer` (bursty) |
+| Raise limit | `longhorn-manager` 512 to 2608 MiB, `cilium-agent` 1024 to 1456, `cilium-operator` 512 to 992, `spegel` 128 to 192 |
 
 ## How it runs
 
-One weekly CronJob, `monitoring/rightsizer`, in KRR's own image, with two mounted scripts (the `configMapGenerator` pattern of `renovate-exporter`).
+`monitoring/rightsizer`, an app-template CronJob. Copy the shape of `default/pocket-bridge` (CronJob) and `monitoring/renovate-exporter` (script in a
+ConfigMap).
 
-1. **Measure.** Run KRR once per tier row above: critical, apps and standard over all namespaces, and low over the namespaces that hold
-   low-tier pods. The critical and standard runs double as the 15-day and 90-day windows. KRR leaves `kube-system` out by default, so
-   include it explicitly. Run them one after another with `-w 2`, and allow two minutes each
-   (estimated from a replay of KRR's queries on 2026-12-24; more workers or a higher Thanos concurrency did not look worthwhile).
-2. **Decide.** Pick each container's tier from its pod's priority class and apply the rules above.
-3. **Report.** Print one JSON line per container, plus one summary line with fit, tight limits and KRR's score. Alloy already ships them to Loki.
-4. **Propose, on the first run of each month only.** At most 3 PRs open at a time: raises first, then by tier. One Telegram message lists new PRs;
-   no new PR means no message. Anything urgent is an alert's job, not this one's.
+| Setting | Value | Why |
+|---|---|---|
+| Image | `docker.io/robustadev/krr`, tag `v1.31.3` | amd64 image exists; Renovate bumps it |
+| Command | `python /scripts/rightsizer.py` | |
+| `PYTHONPATH` | `/app` | KRR is not installed as a package; it is a folder in `/app` |
+| Scripts mounted at | `/scripts`, read-only | Mounting over `/app` would hide KRR |
+| Schedule | `0 5 * * 3`, `timeZone: ${TIMEZONE}` | Wednesday, away from the Saturday Renovate wave |
+| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | A pass took 16 to 64 seconds |
+| Resources | request 100m and 192Mi, limit 512Mi | KRR peaked at 177 MiB, measured outside the cluster. Label it a guess |
+| Pod | `priorityClassName: homelab-standard`, non-root, read-only root filesystem, `/tmp` emptyDir | |
+| ConfigMap | annotation `kustomize.toolkit.fluxcd.io/substitute: disabled` | Flux would otherwise replace any `${...}` in the scripts |
+
+**One run:**
+
+1. **Read Git.** Download `main` as a tarball from GitHub and find the markers.
+2. **Measure.** Four KRR passes, one after another, each over the namespaces that hold that tier's pods:
+
+   ```bash
+   python /scripts/tiered.py tiered -p http://thanos-query.monitoring.svc.cluster.local:10902 -w 2 --cpu-min 10 --mem-min 16 \
+     --timeframe-duration 10 --history_duration 2160 -f json -q --logtostderr \
+     --own_hours 360 --cpu_percentile 99 --memory_percentile 99 -n monitoring -n storage   # critical; one -n per namespace
+   ```
+
+3. **Ask Thanos for the 90-day peak and hours** of every container, matching pods by workload name. Two queries each, two at a time, 39 seconds for 161
+   containers. The query is in *Traps*.
+4. **Decide**, with `rules.evaluate`.
+5. **Report.** One JSON line per container to stdout (Alloy ships it to Loki), and the two numbers to Prometheus.
+6. **Propose**, only when `RIGHTSIZER_PROPOSE` is `"true"` and the day of the month is 1 to 7.
+
+**Fail loudly.** Exit non-zero if a pass fails, if under 80% of a tier's running containers have data, or if GitHub or Thanos refuses. `KubeJobFailed` then alerts.
+A failed run proposes nothing.
+
+**The two numbers** go to Prometheus as plain JSON over OTLP: `POST http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/otlp/v1/metrics`,
+gauges `rightsizer_fit_containers`, `rightsizer_rated_containers` (both by `tier`) and `rightsizer_tight_limits`. This needs `enableOTLPReceiver: true` beside
+`enableRemoteWriteReceiver` in the Prometheus values. Loki keeps only 14 days, so it cannot show a trend. Panels use `last_over_time(...[8d])`.
 
 ### Which YAML to edit
 
-A comment above the `resources:` block, like the Renovate hints:
+A comment directly above the `resources:` line, naming `namespace/workload/container`:
 
 ```yaml
-# rightsize: monitoring/loki/loki
+# rightsize: monitoring/thanos-compactor/app
 resources:
+  requests:
+    cpu: 50m
+    memory: 48Mi
 ```
 
-The value is `namespace/workload/container`, with an optional `route=namespace/name`. No marker means the job reports the container and never
-edits it. Only the numbers under `requests` change (and `limits.memory`, on the repair path), in place, so comments and layout survive. No AI
-is involved.
+- Only the numbers after `cpu:` and `memory:` under `requests` change, plus `limits.memory` on the repair path. Everything else stays byte for byte.
+- **The number in Git must equal the live request, or the job skips it and says so.** This catches a marker on the wrong block and a merge that has not rolled
+  out.
+- A missing number, a one-line `{...}` block, or a duplicate marker is reported and never guessed.
+- No marker means report only. **Do not mark caches** (their size is configured) or blocks shared by several workloads.
+- Markers work inside the Flux patches in `flux-instance`, which are text.
 
-### Pull requests and snoozing
+### Pull requests
 
-- Branch `rightsize/<namespace>-<workload>-<container>`. An open PR on that branch is updated, never duplicated.
-- The body has five lines: what changes, why (percentile, peak, windows), the tier, what restarts on merge, and how to snooze.
-- **Closed without merging:** silent for 90 days. **Merged:** no new proposal for 30 days. **Marker removed:** never again.
-- GitHub is the only state. There is no database.
+- **One per workload**, on branch `rightsize/<namespace>-<workload>`, so two containers cost one restart. At most 3 open at a time: raises first, then by tier.
+- **An open PR is updated in place.** Reset its branch to `main` and apply the edit again.
+- **State is GitHub.** `GET /repos/{owner}/{repo}/pulls?state=all&head={owner}:{branch}` still finds the PR after its branch is deleted. Closed without merging
+  in the last 90 days, or merged in the last 30: skip.
+- **Skip a workload that is not healthy**: any pod not Ready, or its HelmRelease not Ready.
+- **Title:** `fix(<app>): raise memory request to 176Mi`. **Body:** old and new value; percentile per window, peak and hours; tier; what restarts, and that
+  merging is a restart; "close to silence for 90 days, remove the marker to stop for good".
+- **Telegram:** one message listing newly opened PRs. No new PR, no message.
+- **There is no merge code.** A test asserts it.
 
 ### Access
 
-- **Cluster:** a read-only ClusterRole (`get`, `list`) for namespaces, pods, deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs and
-  horizontalpodautoscalers. No secrets.
-- **GitHub: a GitHub App on this repository only** (contents and pull requests, write), **not a personal token.** `protect-main` lets repository
-  admins bypass it, so a token of the owner's could push straight to `main`. An App cannot, but it can merge a PR whose check
-  passed, because no approval is required. The script has no merge code, and a test asserts it.
-- **Telegram:** the existing bot token.
+- **Cluster:** ClusterRole with `get` and `list` on namespaces, pods, deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs,
+  horizontalpodautoscalers and `helmreleases.helm.toolkit.fluxcd.io`. No secrets.
+- **GitHub:** a GitHub App installed on this repository only, with contents and pull requests write. **Not a personal token:** `protect-main` lets admins bypass
+  it, so the owner's token could push to `main`. The App cannot, though it could merge a PR whose check passed, since no approval is required.
+- **Telegram:** the existing `alertmanager-telegram-secret`, key `bot-token`; the chat id is in `alertmanagerconfig.yaml`.
 
-### What KRR cannot see
+## Traps
 
-KRR finds workloads by listing a fixed set of Kubernetes kinds (Deployment, StatefulSet, DaemonSet, CronJob and a few others). Three things here
-are none of those:
+Each of these cost time on 2026-12-24.
 
-| What | Why it is missed | What the job does |
-|---|---|---|
-| Postgres | Its pods belong to CloudNativePG's own `Cluster` kind | **Full treatment, PRs included.** The script measures it with the strategy's own queries, and the marker goes in `cluster.yaml`. A merge restarts Postgres (about 13 seconds without writes), and the PR says so |
-| Control plane | Static pods that Talos starts, with no workload behind them | **Report only.** Their sizes live in `talos/`, which Flux does not apply, so merging a PR would leave Git ahead of the nodes |
-| Longhorn instance managers | Pods of Longhorn's own kind, sized by a Longhorn setting | Report only |
+- **KRR sees only pods from the last 32 days.** The cap is hard-coded. It reported a peak of 16 MiB for `audacity`; the real one was 218. That is why the peak and
+  hours come from our own query:
 
-Support for `Cluster` in KRR itself would be worth an upstream request; it already has the same for Strimzi's Kafka pods.
+  ```promql
+  max_over_time(max(
+      max by (pod) (container_memory_working_set_bytes{namespace="NS",pod=~"NAME-SUFFIX",container="C"})
+    - max by (pod) (container_memory_total_active_file_bytes{namespace="NS",pod=~"NAME-SUFFIX",container="C"})
+  )[90d:10m])
+  ```
 
-## KRR and Thanos traps
-
-- **Without a Thanos flag, KRR silently reads about 15 days whatever it is asked for.** `thanos-query` needs
-  `--query.instant.default.max_source_resolution=5m`
-  ([JasonKoopmans/home-ops-hiro#1376](https://github.com/JasonKoopmans/home-ops-hiro/pull/1376), open on 2026-12-24). Do no real run before it merges.
-  Side effect: on data older than about 3 days, `count_over_time` counts 5-minute samples. The PR lists what was checked.
-- **Pass `--timeframe-duration 10`.** KRR's default step is 1.25 minutes, and Thanos keeps `rate()` windows under 10 minutes on raw data, so CPU
-  would still cover only about 15 days even with the flag.
-- **Pass `--mem-min 16`.** The default floor of 100 MB would inflate every small container.
-- **KRR looks up pods from the last 32 days only.** The cap is hard-coded since 2023 with the comment "Prometheus limit, the max can be
-  32 days"; Prometheus has no such limit, AWS's managed one does. It can follow restarts, through pod ownership records, but a Deployment's
-  replaced pods older than 32 days drop out. StatefulSets keep their pod names and are unaffected. So for a Deployment that Renovate
-  bumps often, "90 days" means nearer 32. Worth an upstream PR.
-- **KRR takes the worst pod, however short-lived.** A brief pod can set the result: with the 30-day settings `n8n` came out at 1185 MiB,
-  against 787 over 15 days. The strategy must ignore pods holding under 5% of the samples (task 2).
-- **A custom strategy needs a `description` property.** KRR's own example has none, and KRR then fails after the whole scan.
+  The hours are `count_over_time` of the same expression, divided by 6. `SUFFIX` by kind: Deployment `[a-z0-9]{6,10}-[a-z0-9]{5}`, DaemonSet and Job `[a-z0-9]{5}`,
+  StatefulSet `[0-9]+`, CronJob `[0-9]+-[a-z0-9]{5}`.
+- **Never drop short-lived pods from the peak.** The renderer's 564 MiB came from a pod that lived 9 hours. The strategy ignores pods under 24 hours for the
+  percentile only.
+- **Peaks are a floor.** Old data is 5-minute averages, and a scrape misses the spike that kills a pod.
+- **`--timeframe-duration 10` is required.** With a shorter step, Thanos answers CPU queries from raw data, which covers about 15 days.
+- **`--mem-min 16` is required.** The default floor of 100 MB inflates every small container.
+- **KRR skips `kube-system` unless it is named.** `-n '.*'` includes it.
+- **A strategy without a `description` property fails** after the whole scan. `tiered.py` has one.
+- **KRR's output contains labels, annotations and the cluster name.** This repository is public: never commit raw output.
+- **The image has no `tar`, `sed` or coreutils.** Use Python. For the App token, sign with the `rsa` package the image ships (tested: GitHub's key format loads
+  with `rsa.PrivateKey.load_pkcs1`). It is not in a source install of KRR.
+- **Merging a size change is a restart, and a restart can expose an old problem.** On 2026-12-24 `bookshelf` failed after a sizing merge, because it must run beside
+  `qbittorrent`, which is parked at 0 replicas.
+- **Longhorn must not be rolled back** ([gotchas-flux-helm](gotchas-flux-helm.md)). Merge its PRs by hand on a quiet day, never on a Saturday.
 
 ## Phases
 
 | Phase | What | Who | Done when |
 |---|---|---|---|
-| 0 | Thanos flag: [JasonKoopmans/home-ops-hiro#1376](https://github.com/JasonKoopmans/home-ops-hiro/pull/1376), open on 2026-12-24. No other tuning was needed | agent, owner merges | A plain `count_over_time((max(container_memory_working_set_bytes{namespace="monitoring",container="loki"}))[90d:1h])` returns over 2,000, not about 370 |
-| 1 | Scripts and tests, offline | Ralph loop | Every task below is ticked and `check.sh` passes |
-| 2 | Manifests, report-only; markers on 10 containers; one PR by hand for the repair-path limits above | Ralph loop writes, owner merges | Two weekly runs finish and the report matches a hand check of 5 containers |
-| 3 | GitHub App, Telegram secret, PRs on | owner creates the secrets | The first PR changes one number, passes Flux Local, and the owner decides on it |
-| 4 | Grafana panel for the two numbers | agent | It shows both, with KRR's score beside them. Loki keeps 14 days, so a weekly run always has a value but no long history |
+| 0 | Thanos reads 5-minute data in long queries | done | [JasonKoopmans/home-ops-hiro#1376](https://github.com/JasonKoopmans/home-ops-hiro/pull/1376) merged, flag live |
+| 1 | Finish the scripts, offline | builder (Ralph loop) | Tasks 1 to 8 ticked, `check.sh` passes, owner has read the diff |
+| 2 | Deploy, report-only | builder writes, owner merges | Task 9 merged. Two weekly runs succeed, and 5 containers match a query by hand |
+| 3 | Turn on PRs | owner, then builder | Task 10. The first PR changes one number, passes Flux Local, and the owner decides on it |
+| 4 | Dashboard, Postgres | builder | Tasks 11 and 12 |
 | 5 | Review after three months | owner | Keep, tune or delete |
 
-## Phase 1 as a Ralph loop
+**Off switch:** set `RIGHTSIZER_PROPOSE` to `"false"`, or `suspend: true` on the CronJob. **Undo a bad change:** revert its PR.
 
-The loop restarts a fresh agent on the same prompt. Each pass does one task, proves it with tests, commits and exits. Files hold the memory,
-not the conversation. It suits this phase because everything can be checked offline.
+**By hand, any time:** the four limit raises in *What the job would do today*. 2Gi is enough for `longhorn-manager`, whose high peak is over 45 days old. Cilium and
+Longhorn restart on every node, so give each its own PR.
+
+### Phase 3, owner's part
+
+1. Create a GitHub App with contents and pull requests write, and install it on this repository only. `docs/agent-pipeline.md` describes a script that does this.
+2. Fill in and encrypt `app/secret.sops.yaml` with `app-id`, `installation-id` and `private-key`. The builder commits it with placeholders.
+3. Merge the change that sets `RIGHTSIZER_PROPOSE` to `"true"`.
+
+### Phase 4, what KRR cannot see
+
+| What | Why | Plan |
+|---|---|---|
+| Postgres | Its pods belong to CloudNativePG's `Cluster` kind | Feed `rules.decide` from our own queries and mark `cluster.yaml`. A merge stops writes for about 13 seconds, and the PR says so |
+| Control plane | Static pods that Talos starts | Report only. Sizes live in `talos/`, which Flux does not apply |
+| Longhorn instance managers | Longhorn's own kind | Report only |
+
+## The build, as a Ralph loop
+
+The loop restarts a fresh agent on the same prompt. Each pass does one task, proves it, commits and exits. Files hold the memory, not the conversation.
 
 **Boundaries**
 
-- Run it in a **fresh clone with no `kubeconfig`, `age.key` or cloud credentials**. The devcontainer mounts all of these, so do not run it there.
-- It works on a branch and never pushes. The owner reads the diff.
-- **It may not edit `tests/golden/` or `check.sh`.** Those are the referee. `check.sh` fails if either differs from the first commit.
-- Stop after 25 passes, or when two passes in a row tick nothing.
+- Run it in a **fresh clone without `kubeconfig`, `age.key` or cloud credentials**. The devcontainer mounts all of these, so do not run it there. It needs Docker.
+- Start from `main` after this plan is merged, on branch `feat/rightsizer`. It never pushes; the owner reads the diff.
+- `tests/fixtures/`, `tests/golden.json`, `tests/test_rules.py` and `check.sh` are the referee. The loop may not edit them.
 
-**Before the loop (a person or supervised agent):** record the four KRR JSON outputs as fixtures. **Strip labels, annotations and the cluster
-name**: this repository is public and they may contain the domain. Write the golden list of expected decisions by hand, and `check.sh`.
+**Before the loop**, a person commits `check.sh`, `TASKS.md` and `PROMPT.md` in `kubernetes/apps/monitoring/rightsizer/`, and runs `check.sh` once. The last two are
+deleted before the PR.
+
+`check.sh`:
 
 ```bash
+#!/usr/bin/env bash
+# Referee: nothing protected was edited, and every test passes inside KRR's own image.
+set -euo pipefail
+cd "$(dirname "$0")"
+base=$(git log --diff-filter=A --format=%H -- check.sh | tail -1)
+git diff --quiet "$base" -- check.sh tests/fixtures tests/golden.json tests/test_rules.py || { echo "protected file edited"; exit 1; }
+docker run --rm --network none -e PYTHONPATH=/app -v "$PWD:/w:ro" docker.io/robustadev/krr:v1.31.3 \
+  python -B -m unittest discover -s /w/tests
+```
+
+The loop, run from the repository root:
+
+```bash
+cd kubernetes/apps/monitoring/rightsizer
+stuck=0
 for i in $(seq 1 25); do
-  claude -p "$(cat PROMPT.md)" --permission-mode acceptEdits --allowedTools "Bash(./check.sh)" "Bash(git add:*)" "Bash(git commit:*)" --max-budget-usd 3
-  grep -q '^- \[ \]' TASKS.md || break
+  before=$(grep -c '^- \[x\]' TASKS.md || true)
+  claude -p "$(cat PROMPT.md)" --permission-mode acceptEdits --max-budget-usd 3 \
+    --allowedTools "Bash(./check.sh)" "Bash(git add:*)" "Bash(git commit:*)"
+  after=$(grep -c '^- \[x\]' TASKS.md || true)
+  grep -q '^- \[ \]' TASKS.md || { echo "all tasks done"; break; }
+  if [ "$after" -gt "$before" ]; then stuck=0; else stuck=$((stuck + 1)); fi
+  [ "$stuck" -lt 2 ] || { echo "two passes without progress, read Blocked in TASKS.md"; break; }
 done
 ```
 
 `PROMPT.md`:
 
 ```text
-Read docs/plan-rightsizing.md and TASKS.md. Pick the first unticked task. Do only that task.
+Read docs/plan-rightsizing.md at the repository root, then TASKS.md. Pick the first unticked task. Do only that task.
 Write its tests first, then the code. Run ./check.sh. If it fails, fix your code, never the check.
-When it passes, tick the task, add one line of anything the next pass must know under "Notes", commit, and stop.
+When it passes, tick the task, add one line under "Notes" if the next pass must know something, commit, and stop.
 If the task cannot be done as written, write why under "Blocked", commit, and stop.
-Do not edit tests/golden/ or check.sh. Do not add dependencies beyond what the KRR image ships.
+Do not edit check.sh, tests/fixtures/, tests/golden.json or tests/test_rules.py. Use only Python's standard library and what the KRR image ships.
 ```
 
-`TASKS.md`:
+`TASKS.md` holds tasks 1 to 8, then empty `## Notes` and `## Blocked` headings:
 
-- [ ] 1. `tiered.py` from the appendix loads in KRR v1.31.3, and `tiered --help` lists its four settings.
-- [ ] 2. It ignores pods holding under 5% of a container's samples. Test: one long pod and one short spike.
-- [ ] 3. `rightsizer.py measure` builds the four KRR commands and parses their JSON. A failed or empty run exits non-zero.
-- [ ] 4. `decide`: tier from priority class, then rules 1, 2, 3 and 5. The output equals the golden list.
-- [ ] 5. `decide`: the used-enough rule, from recorded Thanos answers. Missing data blocks a cut and never a raise.
-- [ ] 6. `edit`: change only the numbers under a marked `requests`. Test on copies of the `loki`, `n8n` and `kube-prometheus-stack` HelmReleases:
-      the diff is only the changed lines. A missing, duplicated or malformed marker is reported, never guessed.
-- [ ] 7. `report`: JSON lines, fit and tight limits. The fixtures give 69 of 92.
-- [ ] 8. `propose`, against a fake GitHub: update instead of duplicate, 90-day snooze, 30-day rest after a merge, at most 3 open. No merge call exists.
-- [ ] 9. `--report` is the default. Opening PRs needs an explicit `--propose`, and only acts on the first run of a month.
-- [ ] 10. Limits: raise to 4x the 90-day peak on the repair path only. A test asserts that no code path lowers a limit.
-- [ ] 11. Extra targets: Postgres through the strategy's queries, with PRs; the control plane and instance managers, report only.
-- [ ] 12. Manifests for phase 2, per `docs/runbook-add-app.md`: CronJob, ClusterRole, `priorityClassName: homelab-standard`, a memory limit marked as
-      a guess. `kustomize build` passes.
+- [ ] 1. A test that `tiered.py` loads in the image: `python app/tiered.py tiered --help` exits 0 and lists `own_hours` and `min_pod_hours`.
+- [ ] 2. `measure.py`: build the four KRR commands from a pod list, run them, parse the JSON. Fail as described in *Fail loudly*. Test with a fake runner.
+- [ ] 3. `history.py`: the two Thanos queries per container, with the suffix for each kind. Test the query text and the parsing against a fake server.
+- [ ] 4. `markers.py`: find markers and rewrite numbers. Test on copies of the `thanos`, `longhorn-system`, `flux-instance` and `n8n` HelmReleases: the diff is only the
+      changed numbers, and every case under *Which YAML to edit* is refused or accepted as written.
+- [ ] 5. `report.py`: the JSON lines and the OTLP payload. The fixtures give 95 of 102 and 5 tight limits.
+- [ ] 6. `github.py`: App token, tarball download, branch, commit, PR, and the 90-day, 30-day and 3-open rules, against a fake API. A test asserts that no source file
+      contains a merge call.
+- [ ] 7. `propose`: group rows by workload, order them, apply the Git-equals-live and health checks, write title and body, send one Telegram message.
+- [ ] 8. `rightsizer.py`: ties it together. Without `RIGHTSIZER_PROPOSE=true` it makes no write call at all, and a test proves it.
 
-**Expected decisions on the 2026-12-24 data** (memory, MiB). This is the starting point for the golden list; check it by hand first.
+**After the loop**, in ordinary supervised sessions:
 
-| Decision | Containers |
-|---|---|
-| Raise | `cloudbeaver` 256 to 353 |
-| Cut | `cilium-agent` 512 to 368, `freshrss` 256 to 141, `mcp-playwright` 192 to 87, `minecraft-mc-backup` 128 to 16, `coredns` 128 to 26, `metrics-server` 128 to 58, `spegel` 128 to 31, `longhorn-global-manager` 128 to 44, four Knative controllers from 100 to 20-30 |
-| Held: windows disagree, or the smaller step is too small | `thanos-query`, `thanos-compactor`, `loki-chunks-cache`, `kustomize-controller`, `longhorn-manager`, `n8n`, `recording-annotator-app`, `grafana-image-renderer`, `knative-operator` |
-| Held: bursty | `kube-multus` (peak 79 against 25) |
+- [ ] 9. Manifests per [runbook-add-app](runbook-add-app.md) and the table in *How it runs*, with `enableOTLPReceiver` in the same PR (it restarts Prometheus). Markers on
+      `thanos-compactor`, `thanos-query`, `longhorn-manager`, `kustomize-controller`, `minecraft`, `n8n`, `loki` and `grafana-image-renderer`.
+- [ ] 10. The secret with placeholders, and the App's bot name beside `renovate[bot]` in `claude-code-review.yml`, so a number change does not trigger an AI review.
+- [ ] 11. Grafana panels for the two numbers, in a `grafana-dashboard-*.yaml`.
+- [ ] 12. Postgres, the control plane and the instance managers, as in *Phase 4*.
 
-The used-enough rule was not applied to this list, and the `kube-system` rows had only the 15-day run. PR 11 of the other plan will clear many of the
-cuts. Regenerate the fixtures after it merges.
+## Not tested yet
 
-## Not verified
-
-- The 4x limit rule and the Postgres measurement have not been run as code; their figures come from separate queries on 2026-12-24.
-- KRR's published image has not been pulled or run here. Phase 1 can use a source install; phase 2 needs the image.
-- Whether `-n '.*'` includes `kube-system` in one run, as KRR's source suggests.
-- The strategy ran through a relay that added the Thanos option to each query, not with the flag set on `thanos-query`.
-- Signing GitHub App tokens with the image's own `rsa` package.
-
-## Appendix: the strategy, as run on 2026-12-24
-
-```python
-import pydantic as pd, numpy as np
-import robusta_krr
-from robusta_krr.api.models import K8sObjectData, MetricsPodData, ResourceRecommendation, ResourceType, RunResult
-from robusta_krr.api.strategies import BaseStrategy, StrategySettings
-from robusta_krr.core.integrations.prometheus.metrics import PercentileCPULoader, PrometheusMetric, MemoryAmountLoader
-
-# What the kernel cannot reclaim: working set minus active file cache.
-MEM = """(max(container_memory_working_set_bytes{{{s}}}) by (container, pod, job)
-          - max(container_memory_total_active_file_bytes{{{s}}}) by (container, pod, job))[{d}:{st}]"""
-
-def _sel(o):
-    return f'namespace="{o.namespace}",pod=~"{"|".join(p.name for p in o.pods)}",container="{o.container}"'
-
-def PercentileMemoryLoader(p):
-    class PercentileMemoryLoader(PrometheusMetric):
-        def get_query(self, object, duration, step):
-            return f"quantile_over_time({p/100}, {MEM.format(s=_sel(object), d=duration, st=step)})"
-    return PercentileMemoryLoader
-
-class PeakMemoryLoader(PrometheusMetric):
-    def get_query(self, object, duration, step):
-        return f"max_over_time({MEM.format(s=_sel(object), d=duration, st=step)})"
-
-class TieredStrategySettings(StrategySettings):
-    cpu_percentile: float = pd.Field(95, gt=0, le=100, description="CPU request percentile.")
-    memory_percentile: float = pd.Field(90, gt=0, le=100, description="Memory request percentile.")
-    memory_buffer_percentage: float = pd.Field(10, ge=0, description="Buffer on the memory request.")
-    limit_multiple: float = pd.Field(1.75, ge=1, description="Memory limit as a multiple of the peak.")
-
-class TieredStrategy(BaseStrategy[TieredStrategySettings]):
-    """Percentile memory request, peak-based limit."""
-    display_name = "tiered"
-    @property
-    def description(self):  # KRR raises NotImplementedError after the whole scan without this
-        return f"tiered: {self.settings}"
-    @property
-    def metrics(self):
-        s = self.settings
-        return [PercentileCPULoader(s.cpu_percentile), PercentileMemoryLoader(s.memory_percentile), PeakMemoryLoader, MemoryAmountLoader]
-    def run(self, h: MetricsPodData, o: K8sObjectData) -> RunResult:
-        top = lambda n: max((v[:, 1].max() for v in h[n].values()), default=None)
-        cpu, mem, peak = top("PercentileCPULoader"), top("PercentileMemoryLoader"), top("PeakMemoryLoader")
-        no = ResourceRecommendation.undefined(info="No data")
-        return {
-            ResourceType.CPU: no if cpu is None else ResourceRecommendation(request=cpu, limit=None),
-            ResourceType.Memory: no if mem is None else ResourceRecommendation(
-                request=mem * (1 + self.settings.memory_buffer_percentage / 100), limit=peak * self.settings.limit_multiple),
-        }
-
-if __name__ == "__main__":
-    robusta_krr.run()
-```
+- The KRR image itself. The strategy ran on a source install of the same version. Task 1 settles this offline, phase 2 in the cluster.
+- KRR running with the ClusterRole above, from inside a pod.
+- Opening a PR as a GitHub App on this repository.

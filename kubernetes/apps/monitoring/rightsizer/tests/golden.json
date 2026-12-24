@@ -1,0 +1,60 @@
+{
+ "fit": [
+  95,
+  102
+ ],
+ "held": {
+  "default/n8n/app memory": "raise: last 15 days disagree",
+  "kube-system/cilium/cilium-agent memory": "cut: repair path needs 2x",
+  "lifeos/grafana-image-renderer/grafana-image-renderer memory": "cut: bursty",
+  "monitoring/loki-chunks-cache/memcached memory": "cut: another window disagrees"
+ },
+ "limit_raises": {
+  "kube-system/cilium-operator/cilium-operator": [
+   512,
+   992
+  ],
+  "kube-system/cilium/cilium-agent": [
+   1024,
+   1456
+  ],
+  "kube-system/spegel/registry": [
+   128,
+   192
+  ],
+  "storage/longhorn-manager/longhorn-manager": [
+   512,
+   2608
+  ]
+ },
+ "proposals": {
+  "default/minecraft/minecraft cpu": [
+   200,
+   50,
+   "cut"
+  ],
+  "flux-system/kustomize-controller/manager memory": [
+   128,
+   256,
+   "raise"
+  ],
+  "monitoring/thanos-compactor/app memory": [
+   48,
+   176,
+   "raise"
+  ],
+  "storage/longhorn-manager/longhorn-manager memory": [
+   192,
+   272,
+   "raise"
+  ]
+ },
+ "tight": [
+  "cert-manager/cert-manager-cainjector/cert-manager-cainjector",
+  "default/n8n/app",
+  "monitoring/loki-chunks-cache/memcached",
+  "storage/longhorn-manager/longhorn-manager",
+  "storage/recording-annotator-minio/minio"
+ ],
+ "with_limit": 97
+}
