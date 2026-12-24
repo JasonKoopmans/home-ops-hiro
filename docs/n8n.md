@@ -128,10 +128,21 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
   the blocks whose `type` is `text`. Haiku 4.5 returns one block, so the bug stays hidden until the model changes.
 - **Editing a published workflow through the API changes the live version at once** (no draft step). Build the change in a copy,
   validate it, then activate the copy and deactivate the old one; deactivate rather than delete, so there is a way back.
-- **The n8n MCP server can read and edit workflows but cannot run them.** `n8n_test_workflow` needs `N8N_MCP_ACCESS_TOKEN`
-  (Settings, Instance-level MCP, a key separate from `N8N_API_KEY`) and answers `NOT_CONFIGURED` without it. Until it is wired, a
-  test run is started by hand in n8n and the agent reads the execution afterwards (`n8n_executions`, `mode: filtered` with node
-  names; an unfiltered read of a run that carries article text exceeds the tool's size limit).
+- **The n8n MCP server can run a workflow** (checked 2026-12-24): `n8n_test_workflow` with `method: pinned` and pinned data for the
+  trigger only runs every other node for real. The workflow needs *Available in MCP* in its settings. Read the run afterwards with
+  `n8n_executions`, `mode: filtered` and node names; an unfiltered read of a run that carries article text or images exceeds the
+  tool's size limit.
+- **The MCP server's node versions can be newer than the installed n8n.** It suggested Form Trigger 2.8 while 3.4.5 has up to 2.7,
+  and the test run then reported the trigger as `not found`.
+
+## Forms
+
+- **A form is served from the webhook host, not the editor host:** `https://workflow-hook.${SECRET_DOMAIN}/form/<path>`. n8n builds the
+  address of the next page and the result page (`/form-waiting/<execution>`) from `WEBHOOK_URL`, so the `webhooks` route publishes
+  `/form` and `/form-waiting` beside `/webhook`. The editor host serves forms too.
+- **Every form is public.** Set *Authentication* on the Form Trigger; the default is none.
+- **Edit Image, version 2:** in *Multi Step* the font must be set on each text step. The node-level font option was ignored and the
+  text came out in regular Arial (3.4.5, 2026-12-24).
 
 ## Calling local Ollama from n8n
 

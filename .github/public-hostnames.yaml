@@ -31,7 +31,7 @@ hostnames:
   - host: workflow-hook.${SECRET_DOMAIN}
     route: default/n8n-webhooks
     protection: signed-webhook
-    why: n8n webhooks, path /webhook only. Each workflow must authenticate its own callers (not audited, 2026-12-24).
+    why: n8n webhooks and forms, paths /webhook, /form and /form-waiting only. Each workflow must authenticate its own callers (not audited, 2026-12-24).
   - host: workspaces.${SECRET_DOMAIN}
     route: default/guacamole
     protection: cloudflare-access
