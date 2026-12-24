@@ -1,0 +1,92 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# Weekly check of CPU and memory requests against real use. Design, rules and traps: docs/plan-rightsizing.md.
+# Run it now: kubectl -n monitoring create job rightsizer-now --from=cronjob/rightsizer
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: rightsizer
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: rightsizer
+  interval: 1h
+  values:
+    serviceAccount:
+      rightsizer: {}
+
+    defaultPodOptions:
+      priorityClassName: homelab-standard
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+
+    controllers:
+      rightsizer:
+        type: cronjob
+        cronjob:
+          # Wednesday, away from the Saturday Renovate wave.
+          schedule: "0 5 * * 3"
+          timeZone: ${TIMEZONE}
+          concurrencyPolicy: Forbid
+          # The chart allows 30 seconds, so a short control-plane outage would skip a week.
+          startingDeadlineSeconds: 3600
+          # A full run took 167 seconds (checked 2026-12-24).
+          activeDeadlineSeconds: 1800
+          backoffLimit: 1
+          successfulJobsHistory: 1
+          failedJobsHistory: 1
+        pod:
+          restartPolicy: Never
+        containers:
+          app:
+            image:
+              repository: docker.io/robustadev/krr
+              tag: v1.31.3
+            command: ["python", "/scripts/rightsizer.py"]
+            env:
+              # KRR is a folder in the image, not an installed package.
+              PYTHONPATH: /app
+              PYTHONDONTWRITEBYTECODE: "1"
+              TZ: ${TIMEZONE}
+              # "report" never writes to GitHub; "propose" opens pull requests.
+              RIGHTSIZER_MODE: report
+              # Smallest change worth proposing. Too many cuts: turn CUT up.
+              RIGHTSIZER_MEMORY_CUT_MIB: "64"
+              RIGHTSIZER_MEMORY_RAISE_MIB: "64"
+              # Same chat as Alertmanager (alertmanagerconfig.yaml).
+              TELEGRAM_CHAT_ID: "8854064758"
+              TELEGRAM_BOT_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: alertmanager-telegram-secret
+                    key: bot-token
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              # A guess: KRR peaked at 177 MiB outside the cluster (checked 2026-12-24). A weekly
+              # run of three minutes leaves few samples, so do not size it from a percentile.
+              requests:
+                cpu: 100m
+                memory: 192Mi
+              limits:
+                memory: 512Mi
+
+    persistence:
+      scripts:
+        type: configMap
+        name: rightsizer-scripts
+        globalMounts:
+          - path: /scripts
+            readOnly: true
+      tmp:
+        type: emptyDir
+        sizeLimit: 128Mi
+        globalMounts:
+          - path: /tmp

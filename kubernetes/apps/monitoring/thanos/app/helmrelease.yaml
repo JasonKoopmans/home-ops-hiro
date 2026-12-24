@@ -121,6 +121,7 @@ spec:
                   failureThreshold: 3
             # Memory is flat (P90 29Mi) with sharp query bursts near 1Gi that the
             # scrape cannot fully see (checked 2026-12-23).
+            # rightsize: monitoring/thanos-query/app
             resources:
               requests:
                 cpu: 50m
@@ -238,6 +239,7 @@ spec:
                 enabled: false
             # Measured 2026-09-28: 7d peak 970Mi against this 1Gi limit (95%).
             # Bumped to ~1.5x that peak.
+            # rightsize: monitoring/thanos-compactor/app
             resources:
               requests:
                 cpu: 50m

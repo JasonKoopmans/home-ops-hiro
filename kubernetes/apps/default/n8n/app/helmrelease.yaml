@@ -82,6 +82,7 @@ spec:
               N8N_PROXY_HOPS: 1
               N8N_LOG_LEVEL: warn
               N8N_LOG_OUTPUT: console
+            # rightsize: default/n8n/app
             resources:
               requests:
                 # Idles ~6m; 150m is the guaranteed share when a node is busy

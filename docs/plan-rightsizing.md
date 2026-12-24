@@ -1,7 +1,7 @@
 # Resource right-sizing with KRR
 
-> **Status:** design, ready to build (2026-12-24). The KRR strategy and the decision rules exist and are tested, in
-> `kubernetes/apps/monitoring/rightsizer/`; Flux does not deploy that directory yet. Measurements are from 2026-12-24, read-only, KRR v1.31.3.
+> **Status:** built, phase 2: runs weekly in report-only mode (2026-12-24). Code and tests are in `kubernetes/apps/monitoring/rightsizer/`; run `check.sh`
+> there after changing a script or bumping KRR. Measurements are from 2026-12-24, read-only, KRR v1.31.3.
 
 ## Goal
 
@@ -105,8 +105,7 @@ From the recorded data. The golden test asserts exactly this.
 
 ## How it runs
 
-`monitoring/rightsizer`, an app-template CronJob. Copy the shape of `default/pocket-bridge` (CronJob) and `monitoring/renovate-exporter` (script in a
-ConfigMap).
+`monitoring/rightsizer`, an app-template CronJob with its scripts in a ConfigMap.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -115,8 +114,8 @@ ConfigMap).
 | `PYTHONPATH` | `/app` | KRR is not installed as a package; it is a folder in `/app` |
 | Scripts mounted at | `/scripts`, read-only | Mounting over `/app` would hide KRR |
 | Schedule | `0 5 * * 3`, `timeZone: ${TIMEZONE}` | Wednesday, away from the Saturday Renovate wave |
-| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | A pass took 16 to 64 seconds |
-| Resources | request 100m and 192Mi, limit 512Mi | KRR peaked at 177 MiB, measured outside the cluster. Label it a guess |
+| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | A full run took 167 seconds |
+| Resources | request 100m and 192Mi, limit 512Mi | KRR peaked at 177 MiB, measured outside the cluster. A guess: check the first runs in the cluster |
 | Pod | `priorityClassName: homelab-standard`, non-root, read-only root filesystem, `/tmp` emptyDir | |
 | ConfigMap | annotation `kustomize.toolkit.fluxcd.io/substitute: disabled` | Flux would otherwise replace any `${...}` in the scripts |
 
@@ -151,7 +150,7 @@ Example message, from the recorded data:
 ```text
 Rightsizer, report only. Fit 85 of 102, tight limits 5.
 Would raise memory: kustomize-controller 128 to 256Mi, thanos-compactor 48 to 176Mi, longhorn-manager 192 to 272Mi
-Would cut memory: gotenberg 128 to 16Mi, spegel 128 to 48Mi, and 7 more in the log
+Would cut memory: gotenberg 128 to 16Mi, minecraft-mc-backup 128 to 16Mi, spegel 128 to 48Mi, longhorn-global-manager 128 to 48Mi, autoscaler 100 to 32Mi, controller 100 to 32Mi, knative-operator 100 to 32Mi, net-gateway-api-controller 100 to 32Mi, webhook 100 to 32Mi
 Would cut CPU: minecraft 200m to 50m
 Would raise limits: longhorn-manager, cilium-agent, cilium-operator, spegel
 Held back: 5 (reasons in the log)
@@ -178,8 +177,8 @@ Held back: 5 (reasons in the log)
 A failed run proposes nothing.
 
 **The two numbers** go to Prometheus as plain JSON over OTLP: `POST http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/otlp/v1/metrics`,
-gauges `rightsizer_fit_containers`, `rightsizer_rated_containers` (both by `tier`) and `rightsizer_tight_limits`. This needs `enableOTLPReceiver: true` beside
-`enableRemoteWriteReceiver` in the Prometheus values. Loki keeps only 14 days, so it cannot show a trend. Panels use `last_over_time(...[8d])`.
+gauges `rightsizer_fit_containers`, `rightsizer_rated_containers` (both by `tier`) and `rightsizer_tight_limits`. `enableOTLPReceiver` in the
+Prometheus values allows it. Loki keeps only 14 days, so it cannot show a trend. Panels use `last_over_time(...[8d])`.
 
 ### Which YAML to edit
 
@@ -280,89 +279,24 @@ Longhorn restart on every node, so give each its own PR.
 | Control plane | Static pods that Talos starts | Report only. Sizes live in `talos/`, which Flux does not apply |
 | Longhorn instance managers | Longhorn's own kind | Report only |
 
-## The build, as a Ralph loop
+## Remaining tasks
 
-The loop restarts a fresh agent on the same prompt. Each pass does one task, proves it, commits and exits. Files hold the memory, not the conversation.
+Tasks 1 to 8, the scripts, were written by a Ralph loop: a fresh agent per task, on the same prompt, in a clone without credentials. Task 9 is the deployment. The
+loop's files are in Git history only as this plan's first version ([JasonKoopmans/home-ops-hiro#1381](https://github.com/JasonKoopmans/home-ops-hiro/pull/1381)).
 
-**Boundaries**
-
-- Run it in a **fresh clone without `kubeconfig`, `age.key` or cloud credentials**. The devcontainer mounts all of these, so do not run it there. It needs Docker.
-- **A clean clone is not enough by itself.** The repository's `.mcp.json` and `.claude/settings.json` switch on the cluster and Proxmox connectors. `loop.sh` passes
-  `--restricted --strict-mcp-config`, which ignores all of that and keeps file access inside the clone.
-- It works on branch `feat/rightsizer` and never pushes (set the clone's push URL to something invalid). The owner reads the diff.
-- `tests/fixtures/`, `tests/golden.json`, `tests/test_rules.py` and `check.sh` are the referee. The loop may not edit them.
-
-**Before the loop**, commit `check.sh`, `loop.sh`, `TASKS.md` and `PROMPT.md` in `kubernetes/apps/monitoring/rightsizer/`, and run `check.sh` once. All but `check.sh`
-are deleted before the PR.
-
-`check.sh`:
-
-```bash
-#!/usr/bin/env bash
-# Referee: nothing protected was edited, and every test passes inside KRR's own image.
-set -euo pipefail
-cd "$(dirname "$0")"
-base=$(git log --diff-filter=A --format=%H -- check.sh | tail -1)
-git diff --quiet "$base" -- check.sh tests/fixtures tests/golden.json tests/test_rules.py || { echo "protected file edited"; exit 1; }
-docker run --rm --network none -e PYTHONPATH=/app -v "$PWD:/w:ro" docker.io/robustadev/krr:v1.31.3 \
-  python -B -m unittest discover -s /w/tests
-```
-
-`loop.sh`, also in that directory:
-
-```bash
-#!/usr/bin/env bash
-set -uo pipefail
-cd "$(dirname "$0")"
-root=$(git rev-parse --show-toplevel)
-stuck=0
-for i in $(seq 1 25); do
-  before=$(grep -c '^- \[x\]' TASKS.md || true)
-  claude -p "$(cat PROMPT.md)" --model claude-sonnet-5-6 --effort medium \
-    --restricted --strict-mcp-config --add-dir "$root" --permission-mode acceptEdits --max-budget-usd 3 \
-    --tools "Read,Edit,Write,Grep,Glob,Bash" --allowedTools "Bash(./check.sh)" "Bash(git add:*)" "Bash(git commit:*)"
-  after=$(grep -c '^- \[x\]' TASKS.md || true)
-  grep -q '^- \[ \]' TASKS.md || { echo "all tasks done"; break; }
-  if [ "$after" -gt "$before" ]; then stuck=0; else stuck=$((stuck + 1)); fi
-  [ "$stuck" -lt 2 ] || { echo "two passes without progress, read Blocked in TASKS.md"; break; }
-done
-```
-
-`PROMPT.md`:
-
-```text
-Read docs/plan-rightsizing.md at the repository root, then TASKS.md. Pick the first unticked task. Do only that task.
-Write its tests first, then the code. Run ./check.sh. If it fails, fix your code, never the check.
-When it passes, tick the task, add one line under "Notes" if the next pass must know something, commit, and stop.
-If the task cannot be done as written, write why under "Blocked", commit, and stop.
-Do not edit check.sh, tests/fixtures/, tests/golden.json or tests/test_rules.py. Use only Python's standard library and what the KRR image ships.
-```
-
-`TASKS.md` holds tasks 1 to 8, then empty `## Notes` and `## Blocked` headings:
-
-- [ ] 1. A test that `tiered.py` loads in the image: `python app/tiered.py tiered --help` exits 0 and lists `own_hours` and `min_pod_hours`.
-- [ ] 2. `measure.py`: build the four KRR commands from a pod list, run them, parse the JSON. Fail as described in *Fail loudly*. Test with a fake runner.
-- [ ] 3. `history.py`: the two Thanos queries per container, with the suffix for each kind. Test the query text and the parsing against a fake server.
-- [ ] 4. `markers.py`: find markers and rewrite numbers. Test on copies of the `thanos`, `longhorn-system`, `flux-instance` and `n8n` HelmReleases: the diff is only the
-      changed numbers, and every case under *Which YAML to edit* is refused or accepted as written.
-- [ ] 5. `report.py`: the JSON lines, the OTLP payload, the log table and the Telegram text. The fixtures give the example message in *Report mode*.
-- [ ] 6. `github.py`: App token, tarball download, branch, commit, PR, and the 90-day, 30-day and 3-open rules, against a fake API. A test asserts that no source file
-      contains a merge call.
-- [ ] 7. `propose`: group rows by workload, order them, apply the Git-equals-live and health checks, write title and body, send one Telegram message for new PRs.
-- [ ] 8. `rightsizer.py`: ties it together. Unless `RIGHTSIZER_MODE` is `propose` it sends GitHub nothing but reads, and a test proves it. Report mode must
-      work without the GitHub App secret, because phase 2 runs before it exists.
-
-**After the loop**, in ordinary supervised sessions:
-
-- [ ] 9. Manifests per [runbook-add-app](runbook-add-app.md) and the tables in *How it runs*, in report mode, with `enableOTLPReceiver` in the same PR (it restarts Prometheus). Markers on
-      `thanos-compactor`, `thanos-query`, `longhorn-manager`, `kustomize-controller`, `minecraft`, `n8n`, `loki` and `grafana-image-renderer`.
 - [ ] 10. The secret with placeholders, and the App's bot name beside `renovate[bot]` in `claude-code-review.yml`, so a number change does not trigger an AI review.
 - [ ] 11. Grafana panels for the two numbers, in a `grafana-dashboard-*.yaml`.
 - [ ] 12. Postgres, the control plane and the instance managers, as in *Phase 4*.
 
+## Checked against the live cluster (2026-12-24)
+
+The finished program ran in KRR's image, as a non-root user on a read-only filesystem with 512Mi, against the live API and Thanos, with Telegram and Prometheus faked.
+All four tiers had data for 100% of their running containers.
+
+Its test for an unhealthy HelmRelease noticed 69 of 72 workloads. It misses `prometheus`, `alertmanager` and the Knative `operator-webhook`, whose labels do not name
+their release. Do not mark those. Their pods are still checked.
+
 ## Not tested yet
 
-- A full scan from the KRR image. The image loads the strategy as a non-root user on a read-only filesystem (tested), but the scans ran on a source install of the
-  same version.
-- KRR running with the ClusterRole above, from inside a pod.
+- The job in a pod, with its own service account. Its ClusterRole was only simulated.
 - Opening a PR as a GitHub App on this repository.

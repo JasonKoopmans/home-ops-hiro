@@ -489,6 +489,7 @@ spec:
         RATE_LIMIT_MIN_LIMIT: "1"
         RATE_LIMIT_MAX_LIMIT: "3"
         RATE_LIMIT_MAX_AVAILABLE: "1207959552" # 1152Mi in bytes (raw bytes only; "1Gi" crash-loops)
+      # rightsize: lifeos/grafana-image-renderer/grafana-image-renderer
       resources:
         requests:
           cpu: 50m
