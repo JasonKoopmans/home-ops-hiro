@@ -20,6 +20,31 @@ finished on the router side; it is not a regression.
 - The finish-or-remove decision is tracked in #498 (open); read its state before assuming a direction. The BGP resources are on
   `cilium.io/v2` already (the `v2alpha1` ➔ `v2` bump landed with the Cilium 1.20 upgrade, #486).
 
+## A Multus restart can let pods start without their secondary network
+
+`network/kube-multus-ds` writes `/etc/cni/net.d/00-multus.conf`, which sorts ahead of Cilium's `05-cilium.conflist`. Cilium
+runs with `cni.exclusive: false` so that both files can sit there (both seen on a node, 2026-12-23).
+
+**The behaviour.** When `multus-daemon` shuts down cleanly it removes `00-multus.conf`. Until the next pod writes it again, the
+container runtime should use Cilium's file. A pod created in that window gets its normal interface and **no secondary one**
+(macvlan), reports `Running`, and nothing retries: delete it to get the interface. If the file is left behind instead, pod
+creation on that node fails and is retried until the daemon is back. The fallback is from the v4.3.2 source and upstream's
+`docs/configuration.md`; it has not been observed here.
+
+**Why the grace period is 30s anyway** (a patch in `kubernetes/apps/network/multus/app/kustomization.yaml`). Since v4.3.1 the
+daemon waits 10s after SIGTERM before it shuts down, so the vendored 10s grace period left the kubelet free to kill it before
+it cleaned up. Which of the two behaviours you got was then down to timing. 30s is what upstream ships, and removing the file
+is upstream's default and what builds older than v4.3.1 did. The cost is the silent case above, accepted on 2026-12-23 while
+no running pod requested a secondary network.
+
+**Revisit** when macvlan workloads come back, or when a release has `cleanupConfigOnExit` (on upstream master, not in v4.3.2,
+checked 2026-12-23). Setting it to `false` in `multus-daemon-config` keeps the file, so creation fails loudly and retries.
+After a Multus restart, check a macvlan pod's `k8s.v1.cni.cncf.io/network-status` annotation, not just that it is `Running`.
+
+**The version is pinned** by tag and digest in the same `kustomization.yaml` and is merged by hand. The vendored
+`install.yaml` names the floating `snapshot-thick` tag with `IfNotPresent`, and the five nodes were running three different
+builds under it (2026-12-23).
+
 ## `kind: Database` belongs to two operators
 
 CloudNativePG registers `postgresql.cnpg.io/v1` (`databases.postgresql.cnpg.io`) and mariadb-operator registers
