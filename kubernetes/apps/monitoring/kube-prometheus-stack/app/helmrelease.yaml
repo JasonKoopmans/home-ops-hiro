@@ -424,6 +424,8 @@ spec:
         retention: 3d
         retentionSize: 10GB
         enableRemoteWriteReceiver: true
+        # The rightsizer job pushes its two numbers here as OTLP JSON.
+        enableOTLPReceiver: true
         # Discover all ServiceMonitors, PodMonitors, and Probes in the cluster
         serviceMonitorSelectorNilUsesHelmValues: false
         podMonitorSelectorNilUsesHelmValues: false

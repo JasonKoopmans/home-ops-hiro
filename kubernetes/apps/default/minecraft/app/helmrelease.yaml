@@ -21,6 +21,7 @@ spec:
     # P90 plus 10% and the limit is 1.5x the peak of about 3.3Gi, from only 2 days of
     # data (checked 2026-12-23): re-measure after two weeks of real play. CPU p99 was
     # about 500m; the request is the share under contention, not a cap.
+    # rightsize: default/minecraft/minecraft
     resources:
       limits:
         memory: 5Gi
@@ -124,6 +125,7 @@ spec:
         backupDir:
           enabled: true
           Size: 5Gi
+      # rightsize: default/minecraft/minecraft-mc-backup
       resources:
         requests:
           cpu: 25m

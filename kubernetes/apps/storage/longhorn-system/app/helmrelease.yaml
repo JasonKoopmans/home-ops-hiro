@@ -68,6 +68,7 @@ spec:
       # enough to make the pod Burstable). Measured 2026-11-14 through Thanos:
       # manager container 14d peak 255Mi, typically 150-170Mi. Limit is ~2x the
       # peak. The CPU request is a small booking, not a measurement.
+      # rightsize: storage/longhorn-manager/longhorn-manager
       resources:
         requests:
           cpu: 50m

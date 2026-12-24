@@ -116,7 +116,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [revisit-register](revisit-register.md) | Looking for a decision made on incomplete information (placeholder limits, deferrals) and its trigger | live |
 | [plan-cloudnative-pg](plan-cloudnative-pg.md) | The CNPG design, phases and open items | design |
 | [cpu-priority-history](cpu-priority-history.md) | Why the priority classes and memory sizing rule exist: choices, what broke, where the full plan is in Git | historical |
-| [plan-rightsizing](plan-rightsizing.md) | A weekly in-cluster KRR job that opens a few small pull requests a month to keep requests matched to real use: tiers, rules, limits on the repair path, two numbers to watch, KRR and Thanos traps, the build as a Ralph loop | design |
+| [plan-rightsizing](plan-rightsizing.md) | A weekly in-cluster KRR job that opens a few small pull requests a month to keep requests matched to real use: tiers, rules, limits on the repair path, two numbers to watch, KRR and Thanos traps | live, report-only |
 | [spike-talhelper-replacement](spike-talhelper-replacement.md) | Why `talos/` moved from talhelper to topf. Layout today: [`talos/README.md`](../talos/README.md) | historical |
 
 ## Apps and integrations

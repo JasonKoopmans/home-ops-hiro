@@ -1,0 +1,297 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-instance
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: flux-instance
+  interval: 1h
+  values:
+    instance:
+      distribution:
+        artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.65.0
+        version: 2.x
+      cluster:
+        networkPolicy: false
+      components:
+        - source-controller
+        - kustomize-controller
+        - helm-controller
+        - notification-controller
+      sync:
+        kind: GitRepository
+        url: "https://github.com/JasonKoopmans/home-ops-hiro.git"
+        ref: "refs/heads/main"
+        path: kubernetes/flux/cluster
+      commonMetadata:
+        labels:
+          app.kubernetes.io/name: flux
+      kustomize:
+        patches:
+          - # Increase the number of workers
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --concurrent=10
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --requeue-dependency=5s
+            target:
+              kind: Deployment
+              name: (kustomize-controller|source-controller)
+          - # helm-controller gets fewer workers than the other two, on purpose. A
+            # worker is held for a HelmRelease's whole upgrade, readiness wait
+            # included, so --concurrent is also "how many rollouts start at once".
+            # At 10, a burst of merges started ~20 upgrades inside five minutes on
+            # 2026-10-03 and the new pods' image pulls piled onto hiro-cmp-05 (system
+            # disk ~90% busy, 13 pulls in parallel averaging 181s against 11-20s on the
+            # other nodes), so three upgrades outran Helm's timeout and Stalled (#737).
+            # That disk copes with one or two pulls at a time. 4 is the Flux default.
+            # The cost is that a HelmRelease stuck waiting holds a worker for up to its
+            # `timeout` (5m by default, 20-30m on a few), which four workers absorb.
+            # kustomize-controller and source-controller keep 10 (kustomize 20, below):
+            # applying manifests and fetching sources do not wait on pods.
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --concurrent=4
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --requeue-dependency=5s
+            target:
+              kind: Deployment
+              name: helm-controller
+          - # Increase the memory limits
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          limits:
+                            memory: 1Gi
+            target:
+              kind: Deployment
+              name: (kustomize-controller|helm-controller|source-controller)
+          - # Right-size CPU requests. Controllers idle at 1-3m but the
+            # flux-operator defaults reserve 50-100m each. The request is what
+            # schedules the pod and what sets its CPU shares under contention,
+            # so this is the number that matters; see the CPU *limit* removal
+            # immediately below for why there is nothing capping the burst.
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            cpu: 25m
+            target:
+              kind: Deployment
+              name: (kustomize-controller|helm-controller|source-controller|notification-controller)
+          # Memory requests, P90 plus 10% over 45 days (checked 2026-12-24).
+          # Limits are left alone: Flux needs them to apply a fix.
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 112Mi
+            target:
+              kind: Deployment
+              name: helm-controller
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 128Mi
+            target:
+              kind: Deployment
+              name: kustomize-controller
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 112Mi
+            target:
+              kind: Deployment
+              name: source-controller
+          - patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          requests:
+                            memory: 32Mi
+            target:
+              kind: Deployment
+              name: notification-controller
+          # The other three controllers ship with this class already.
+          - patch: |
+              - op: add
+                path: /spec/template/spec/priorityClassName
+                value: system-cluster-critical
+            target:
+              kind: Deployment
+              name: notification-controller
+          - # Remove the CPU limit the flux-operator manifests set (cpu: 1 on
+            # every controller). Repo convention is memory limits yes, CPU
+            # limits no: a memory limit contains a leak before it destabilizes
+            # the node, while a CPU limit only buys CFS throttling. The memory
+            # limit above is deliberately kept.
+            #
+            # This is not theoretical here. kustomize-controller throttled 26.5%
+            # in a 5m window on 2026-08-31 while using 0.047 cores at peak
+            # against its 1-core limit — under 5% of it. Throttling at that
+            # utilization is a parallelism artifact, not a load problem: the
+            # controller runs with --concurrent=20 (10 from the patch above,
+            # then 20 from the kustomize-controller-specific one below; the
+            # flag is passed twice and the last wins) and Go sets GOMAXPROCS from
+            # the node's CPU count, so a reconcile burst fans across several
+            # threads and briefly wants more than one core-equivalent inside a
+            # single 100ms CFS period. It gets clamped, every time, however
+            # idle the cluster is.
+            #
+            # Nothing is queueing today — workqueue_depth has a 24h max of 0 and
+            # queue-duration p99 is 0s, so this is headroom rather than a live
+            # incident. But the effect scales with fan-out width, not with load,
+            # so it grows with the app count and gets *worse* on a larger node
+            # (higher GOMAXPROCS, same 1-core quota). CPU is compressible and
+            # the requests above still set the shares, so removing the ceiling
+            # cannot starve anything else on the node.
+            #
+            # `cpu: null` rather than a JSON-patch `remove` op deliberately: a
+            # remove against a missing path is a hard error, so it would break
+            # reconciliation the day upstream stops setting this default. A
+            # strategic-merge null is a no-op in that case.
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: all
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: manager
+                        resources:
+                          limits:
+                            cpu: null
+            target:
+              kind: Deployment
+              name: (kustomize-controller|helm-controller|source-controller|notification-controller)
+          - # Enable in-memory kustomize builds
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --concurrent=20
+              - op: replace
+                path: /spec/template/spec/volumes/0
+                value:
+                  name: temp
+                  emptyDir:
+                    medium: Memory
+            target:
+              kind: Deployment
+              name: kustomize-controller
+          - # Enable Helm repositories caching
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --helm-cache-max-size=10
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --helm-cache-ttl=60m
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --helm-cache-purge-interval=5m
+            target:
+              kind: Deployment
+              name: source-controller
+          - # Flux near OOM detection for Helm
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --feature-gates=OOMWatch=true
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --oom-watch-memory-threshold=95
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --oom-watch-interval=500ms
+            target:
+              kind: Deployment
+              name: helm-controller
+          - # Disable chart digest tracking
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --feature-gates=DisableChartDigestTracking=true
+            target:
+              kind: Deployment
+              name: helm-controller
+          - # Controller-level SOPS decryption
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --sops-age-secret=sops-age
+            target:
+              kind: Deployment
+              name: kustomize-controller
+          - # Watch configmaps and secrets attached to HelmReleases and Kustomizations
+            patch: |-
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --watch-configs-label-selector=owner!=helm
+            target:
+              kind: Deployment
+              name: (helm-controller|kustomize-controller)
+          - # Cancel health checks on new Kustomizations revisions
+            patch: |-
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: --feature-gates=CancelHealthCheckOnNewRevision=true
+            target:
+              kind: Deployment
+              name: kustomize-controller

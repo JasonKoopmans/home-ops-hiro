@@ -129,6 +129,7 @@ spec:
                   spec:
                     containers:
                       - name: manager
+                        # rightsize: flux-system/kustomize-controller/manager
                         resources:
                           requests:
                             memory: 128Mi
