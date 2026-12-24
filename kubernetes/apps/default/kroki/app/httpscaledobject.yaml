@@ -1,0 +1,25 @@
+---
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: kroki
+spec:
+  hosts: ["kroki.${SECRET_DOMAIN}"]
+  scaleTargetRef:
+    name: kroki
+    service: kroki
+    port: 8000
+  replicas:
+    min: 0
+    max: 1
+  # Seconds without a request in flight before scaling to zero. A guess: long enough to
+  # edit a diagram between renders without paying a cold start each time.
+  scaledownPeriod: 300
+  scalingMetric:
+    # In-flight requests, so a slow render counts as activity until it returns.
+    concurrency:
+      targetValue: 100
+  timeouts:
+    # Boot takes seconds (about 4s, 2026-12-24); the rest is room for scheduling and a
+    # short image pull. A long pull on a cold node still fails the first request.
+    conditionWait: 3m
