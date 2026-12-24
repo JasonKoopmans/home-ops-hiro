@@ -62,25 +62,20 @@ break for this setup.
 - To confirm what Cloudflare actually sends, check the Access application logs
   (Zero Trust → Logs → Access) or add a temporary echo route.
 
-## ⚠️ Gotcha 2 — header trust has an internal blind spot
+## ⚠️ Gotcha 2 — two policies make the header trustworthy
 
-Guacamole **blindly trusts** the `Cf-Access-Authenticated-User-Email` header. That is
-safe on the **public** path because Cloudflare strips any forged copy at the edge and
-re-adds the authenticated one.
+Guacamole signs in whoever `Cf-Access-Authenticated-User-Email` names and checks nothing itself. Two manifests in
+`kubernetes/apps/default/guacamole/app/` make that safe. Keep both while `HEADER_ENABLED` is on:
 
-It is **not** enforced on the **internal** route (`envoy-internal`, `192.168.25.101`),
-which has no Cloudflare Access in front and does **not** strip the header. Anyone who
-can reach `.101` on the LAN/tailnet could send a forged
-`Cf-Access-Authenticated-User-Email: michele@…` header and be trusted as her — no login.
+- **`securitypolicy.yaml`**: the gateway verifies the Cloudflare Access token and sets the header from it. A copy sent by a client is
+  dropped. With no token (a LAN client, which reaches the gateway without passing Cloudflare) Guacamole shows its password form.
+- **`networkpolicy.yaml`**: only `envoy-external` can call the pod, so no other pod can go around the gateway.
 
-- For a homelab where `.101` is only reachable over a trusted LAN/tailnet, this is an
-  accepted risk. The internal route otherwise falls back to Guacamole's login form
-  (use the `user-mapping.xml` username/password) when no header is present.
-- To close it if desired: don't ship the internal route; **or** strip `Cf-Access-*`
-  headers on the internal envoy listener; **or** drop header auth on the internal path.
-- Do **not** expose the internal route (or the raw `guacamole` Service) via any path
-  that bypasses Cloudflare — the header trust assumes Cloudflare is the only front door
-  on the public side.
+Consequences:
+
+- **Do not enable the commented `internal:` route as it stands.** Neither policy covers `envoy-internal`.
+- **Recreating the Access application changes its AUD tag.** Every sign-in then fails with `403` until `audiences` in
+  `securitypolicy.yaml` matches (Zero Trust shows the tag in the application's settings).
 
 ## Test from off-network
 
