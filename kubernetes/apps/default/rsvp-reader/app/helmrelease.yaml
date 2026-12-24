@@ -21,10 +21,9 @@ spec:
       priorityClassName: homelab-standard
     controllers:
       main:
-        # Parked: scaled by hand until now, and a Helm upgrade started it again
-        # (2026-12-24). It is public when running: read docs/public-exposure.md,
-        # then set 1 to use it.
-        replicas: 0
+        # 1 only until phase 2 of the KEDA wiring, so that the new probes can be seen
+        # passing. It has no route meanwhile, so nothing outside the cluster reaches it.
+        replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -34,9 +33,44 @@ spec:
               tag: 1.1.2
             env:
               TZ: ${TIMEZONE}
-              # Required: allow browser WebSocket upgrades from the public hostname.
+              # Required: allow browser WebSocket upgrades from the app's hostname.
               # Without this the server only accepts localhost origins by default.
               WS_ALLOWED_ORIGINS: "https://rsvp-reader.${SECRET_DOMAIN}"
+            # Without a readiness probe the pod is Ready before the server listens, and the
+            # KEDA interceptor would proxy a cold request to a closed port. See
+            # docs/ephemeral-apps-keda.md, "the app must have a real readiness probe".
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: &healthPath /health
+                    port: &port 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: *healthPath
+                    port: *port
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: *healthPath
+                    port: *port
+                  periodSeconds: 2
+                  timeoutSeconds: 5
+                  # 60 x 2s = 2m of boot allowance.
+                  failureThreshold: 60
             resources:
               requests:
                 cpu: 10m
@@ -49,23 +83,7 @@ spec:
         controller: main
         ports:
           http:
-            port: &port 8080
+            port: *port
 
-    route:
-      main:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://rsvp-reader.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: RSVP Reader
-          gethomepage.dev/description: "Speed reading with multi-device sync"
-          gethomepage.dev/group: "Knowledge Systems"
-        hostnames:
-          - &hostName rsvp-reader.${SECRET_DOMAIN}
-        parentRefs:
-          - name: envoy-external
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: *port
+    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.

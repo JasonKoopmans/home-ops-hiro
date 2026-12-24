@@ -24,10 +24,6 @@ hostnames:
     route: default/knative-smoke
     protection: none
     why: Knative smoke test; holds no data.
-  - host: rsvp-reader.${SECRET_DOMAIN}
-    route: default/rsvp-reader
-    protection: none
-    why: Scaled to zero (checked 2026-12-24). Decide its protection before scaling it up.
   - host: workflow.${SECRET_DOMAIN}
     route: default/n8n-app
     protection: app-login
