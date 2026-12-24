@@ -68,7 +68,8 @@ New values round up to 16 MiB and 10m, which are also the smallest it proposes. 
 - **The peak test** catches workloads that wait and then spike. `grafana-image-renderer` sits at 16 MiB and peaked at 564. Across 120 containers the median
   peak was 1.3x the P90 and three quarters were under 2x, so 4x separates the unusual ones. It is a setting, not a standard.
 - **The hours test** covers apps that KEDA scales to zero. `audacity` ran 2 hours in 90 days.
-- **Not detected:** an app that runs all the time but is never used looks small and steady. `gotenberg` may be one: it never passed 9 MiB in 90 days.
+- **Not detected:** an app that runs all the time but is never used looks small and steady. `gotenberg` was one: it never passed 9 MiB in 90 days, then used 92 to 97 as soon as it was
+  woken by real requests (2026-12-24). The cut to 16 MiB this job had proposed would have been wrong; it is now held as bursty.
   Before merging a cut, ask whether the app was in use.
 
 ### Limits, on the repair path only
@@ -117,7 +118,7 @@ The recording predates the closer peak query. Live, that query adds a limit rais
 | `PYTHONPATH` | `/app` | KRR is not installed as a package; it is a folder in `/app` |
 | Scripts mounted at | `/scripts`, read-only | Mounting over `/app` would hide KRR |
 | Schedule | `0 5 * * 3`, `timeZone: ${TIMEZONE}` | Wednesday, away from the Saturday Renovate wave |
-| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | The first run in the cluster took 3 minutes 51 seconds (2026-12-24) |
+| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | Two runs in the cluster took 3 minutes 51 and 6 minutes 5 seconds. The second had more queries per container and a busy `cmp-05` (2026-12-24) |
 | Resources | request 100m and 192Mi, limit 512Mi | Peak 188 MiB in the first run in the cluster (2026-12-24). One run, so still a guess |
 | Pod | `priorityClassName: homelab-standard`, non-root, read-only root filesystem, `/tmp` emptyDir | |
 | ConfigMap | annotation `kustomize.toolkit.fluxcd.io/substitute: disabled` | Flux would otherwise replace any `${...}` in the scripts |
@@ -267,7 +268,9 @@ docker run --rm --memory 512m -e PYTHONPATH=/app -e PYTHONDONTWRITEBYTECODE=1 -e
 kill $proxy $forward; echo "$out/run.log"
 ```
 
-Do it once on `main` and once on the branch, and compare the tables at the end of the two logs. Do not commit a log. The run uses your rights, not the job's: after merging a
+Do it once on `main` and once on the branch, one after the other, and compare the tables at the end of the two logs. **Check `thanos-storegateway`'s memory first:** each run
+leaves it higher. A day of runs and replays took it from about 160 to 1,244 MiB of its 1,792 MiB limit, and it did not come back down within the hour (2026-12-24;
+[revisit-register](revisit-register.md) #54). Do not commit a log. The run uses your rights, not the job's: after merging a
 change to `rbac.yaml`, check it with `kubectl auth can-i list <resource> --as=system:serviceaccount:monitoring:rightsizer`.
 
 ## Traps

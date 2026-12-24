@@ -118,8 +118,9 @@ dashboards queue behind the job. Nothing else was worth changing: time spent wai
 reads, which a weekly job does not do; and about a third of the single-worker time was outside the server (port-forward, transfer and
 JSON parsing), which is the most that running in the cluster could save.
 
-The job itself is `monitoring/rightsizer` ([plan-rightsizing](plan-rightsizing.md)). Its first run in the cluster, four KRR passes and its
-own queries, took 3m51s (2026-12-24).
+The job itself is `monitoring/rightsizer` ([plan-rightsizing](plan-rightsizing.md)). Its first two runs in the cluster, four KRR passes and
+its own queries, took 3m51s and 6m05s (2026-12-24). The cost shows on `thanos-storegateway`, not on Query: its memory rises with each run and stays
+up ([revisit-register](revisit-register.md) #54).
 
 ## Finding the query that did it
 
