@@ -5,4 +5,5 @@ resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
   - ./configmap.yaml
+  - ./networkpolicy.yaml
   - ./secret.sops.yaml

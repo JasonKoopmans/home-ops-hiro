@@ -42,6 +42,7 @@ whole point — one template and one client-config shape cover all of them.
 | Hostname | `mcp-<target>.${SECRET_DOMAIN}` | Single label — see below |
 | Gateway | `envoy-internal` | Public exposure requires auth first |
 | Namespace | `mcp` | One group for all of them |
+| Egress | a `NetworkPolicy` naming only the backend | The pod holds a credential; see [Egress restriction](#egress-restriction--a-second-axis-orthogonal-to-the-ladder) |
 
 Directory name, app name, Service name, `chartRef` and hostname are all the same
 string (`mcp-proxmox`), so there is nothing to keep in sync.
@@ -416,33 +417,51 @@ Existing Hermes sessions do not pick up new tools; new ones do.
 ## Security posture
 
 Phase 1 is **internal-only and unauthenticated, by explicit choice**. Worth being
-precise about what that means: this cluster has effectively no NetworkPolicies,
-so "internal-only" means the whole LAN plus every pod. That is an acceptable
+precise about what that means: no server in `mcp` has an ingress policy, so
+"internal-only" means the whole LAN plus every pod. That is an acceptable
 trade for a read-only Kubernetes view. It is **not** acceptable for Proxmox or
 Gmail — those should ship at step 2 or later of the ladder below.
 
 ### Egress restriction — a second axis, orthogonal to the ladder
 
-The ladder above answers "who can call this server." A server that can act on
-attacker-chosen *targets* — a browser, a shell, anything that takes a
-host/URL as input rather than talking to one fixed backend — needs a second
-question answered: "what can it reach once called." `mcp-kubernetes` and
-`mcp-prometheus` don't need this; their target is fixed by the deployment
-(the K8s API, one `PROMETHEUS_URL`). `mcp-playwright` does: unrestricted, its
-Chromium instance can navigate to any host/port the pod's network reaches,
-turning an unauthenticated phase-1 server into an open internal SSRF/recon
-tool against the LAN and every other in-cluster Service.
+The ladder answers "who can call this server". An egress `NetworkPolicy`
+answers "where can this pod send its credential, if the image or a caller
+turns hostile". Give every server one. `mcp-freshrss`, `mcp-n8n`,
+`mcp-playwright` and `mcp-proxmox` have one; the rest do not yet
+(checked 2026-12-24).
 
-Fix with a pod-scoped egress `NetworkPolicy` (see
-`kubernetes/apps/mcp/mcp-playwright/app/networkpolicy.yaml` for the reference
-implementation) rather than by moving up the auth ladder — the two are
-independent and both may be needed. Shape: allow `0.0.0.0/0` except the LAN
-and the cluster's own pod/service CIDRs (see the cluster reference table in
-`.github/copilot-instructions.md` for current values), plus an explicit
-carve-out to CoreDNS since its ClusterIP sits inside the excluded service
-CIDR. IP-based, so it isn't defeated by DNS-rebinding tricks the way a
-hostname-matching check would be. Confirm the CIDRs against the live cluster
-before writing one — this cluster does not use Talos/Kubernetes defaults.
+| The server's target is | Shape | Copy |
+|---|---|---|
+| a fixed backend (the usual case) | allow-list: that backend and nothing else | `mcp-n8n` (in-cluster), `mcp-proxmox` (LAN address) |
+| chosen by the caller (browser, shell) | everything except the ranges it must not reach | `mcp-playwright`; list every private range that should be unreachable, not only the node subnet |
+
+Traps, each of which looks like a working policy until a tool is called:
+
+- **Select backend pods and the pod port, not the Service.** Service
+  translation happens before policy, so a ClusterIP rule matches nothing and a
+  Service port that differs from the container port blocks the call (both
+  Grafanas: Service 80, pod 3000).
+- **Allow DNS only if the app resolves a name** (CoreDNS pods, 53 UDP and TCP).
+  DNS is itself a way out, because CoreDNS forwards to public resolvers.
+- **`ipBlock` does not match cluster node IPs**, and the API server is node
+  IPs, so `mcp-kubernetes` needs a `CiliumNetworkPolicy` with `toEntities`
+  ([gotchas-cluster](gotchas-cluster.md#network-policy-matches-pods-and-identities-not-services-or-node-ips)).
+- **A blocked connection hangs** ([gotchas-cluster](gotchas-cluster.md#cilium-drops-blocked-egress-so-the-client-hangs)).
+  The `tcpSocket` probes are ingress, so the pod stays Ready while its tools
+  time out, and nothing alerts. The exception is a server that opens its port
+  only after reaching its backend (`mcp-postgres`), which restart-loops instead.
+- **Drops are not attributed to a pod**: see *Detecting a policy hit* in
+  [gotenberg-egress-policy](gotenberg-egress-policy.md).
+
+Test before merging, because Flux Local only renders the file. In a scratch
+namespace, apply the app's `networkpolicy.yaml`, start one pod carrying the
+app's `app.kubernetes.io/name` label and one without it, and `curl -m 5` from
+both: the backend must answer from each, and an address that must be blocked
+must time out only from the labelled one. Delete the namespace afterwards.
+
+Allow by IP or pod selector rather than hostname, which DNS tricks cannot
+defeat. Confirm addresses and labels against the live cluster before writing
+them.
 
 ### Upstream renames and namespace takeover
 
@@ -670,12 +689,13 @@ They live in `.taskfiles/mcp/resources/` instead.
 
 Facts that belong to one image, verified when the server was onboarded. Re-check them after a version bump.
 
-**mcp-proxmox** (`ProxmoxMCP-Plus` v0.7.2, repointed 2026-12-06). 65 tools; `MCP_TOOL_ALLOWLIST` serves 53 (no delete, restore, rollback, `download_*`, `execute_vm_command`). The allowlist is a server-side filter, not a boundary: the API token is, so scope it too (see the PVEAuditor note under *Security posture*). v0.5.14 had no allowlist; v0.7.x does.
+**mcp-proxmox** (`ProxmoxMCP-Plus` v0.7.2, repointed 2026-12-06). 65 tools; `MCP_TOOL_ALLOWLIST` serves 53 (no delete, restore, rollback, `download_*`, `execute_vm_command`). The allowlist is a server-side filter, not a boundary: the API token is, so scope it too (a `PVEAuditor` token makes every mutating tool 403). v0.5.14 had no allowlist; v0.7.x does.
 
 - Run with `PROXMOX_MCP_MODE=mcp-http` and `MCP_TRANSPORT=STREAMABLE_HTTP`. The default mode is an OpenAPI bridge on 8811, a different surface. `MCP_API_KEY` is the bearer token (401 without it).
 - `MCP_ALLOWED_HOSTS` takes a comma list of **bare hostnames**; a `host:*` form answers 421 to everything.
 - `PROXMOX_TOKEN_NAME` is the bare token id (`mcp`), never `root@pam!mcp`: proxmoxer builds `PVEAPIToken={user}!{token_name}={value}` itself, so the full form doubles the user and 401s. Create the token with `pveum user token add root@pam mcp --privsep 0`; the UI checkbox defaults the other way and yields a token with no permissions. `GET /api2/json/access/permissions` shows the scope (roles on `/` means privsep is off).
-- **n8n and Hermes are deliberately not wired to this server** (as of 2026-09-05; Claude Code and Claude Desktop are). Both run autonomously with no human approving each call, and this server can delete VMs. Wiring either needs an explicit owner decision, not a routine client-wiring PR.
+- **n8n and Hermes are deliberately not wired to this server** (as of 2026-09-05; Claude Code and Claude Desktop are). Both run autonomously with no human approving each call, and this server can delete VMs. Wiring either needs an explicit owner decision, not a routine client-wiring PR. Only the bearer token enforces this; no network rule stops them reaching the Service.
+- Egress is limited to `PROXMOX_HOST:PROXMOX_PORT`, with no DNS (`networkpolicy.yaml`). It does not limit what a compromised image does *through* the PVE API, which can fetch URLs for it; token scope is what limits that. A new hostname in the config needs a DNS rule. Tested in a scratch namespace on 2026-12-24: only `192.168.1.11:8006` answered, so a `/32` `ipBlock` does select a LAN host here.
 - It refuses `verify_ssl=false` outside dev mode, so mount Proxmox's cluster CA and point `REQUESTS_CA_BUNDLE` at it. The CA is fetchable through the API, no SSH: `GET /api2/json/nodes/<node>/certificates/info` returns `pve-root-ca.pem`; check it with `openssl verify -CAfile`.
 - The SQLite job store needs a writable path (`PROXMOX_JOBS_SQLITE_PATH`) or it dies under `readOnlyRootFilesystem`. `COMMAND_POLICY_MODE` defaults to `deny_all`.
 - Proxmox is its own cluster (vm01-vm08 on 2026-12-23, `vm04` being retired) hosting this cluster's five VMs; do not conflate the two. `vm01` (192.168.1.11) is NXDOMAIN from public resolvers and in-cluster CoreDNS forwards to public resolvers, so pods address it by IP. The certificate SAN includes the IP, so TLS still verifies. Run `dig @1.1.1.1` on any LAN hostname before it goes into a manifest.

@@ -1,0 +1,35 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/networking.k8s.io/networkpolicy_v1.json
+#
+# Egress only: the Proxmox API at PROXMOX_HOST:PROXMOX_PORT and nothing else.
+# This pod holds a full-privilege PVE token (see helmrelease.yaml). Change the
+# address or port there and here together: a mismatch leaves the pod Ready
+# while every tool call hangs.
+#
+# No DNS rule: PROXMOX_HOST is an IP and the CA comes from a file. A hostname
+# added to the app's config needs a CoreDNS rule (copy mcp-n8n's).
+#
+# Limit: this stops a compromised image reaching the internet, the LAN and the
+# cluster directly. It does not stop misuse of the token against the Proxmox
+# API, which can itself act and fetch URLs on the pod's behalf. Only token
+# scope on the PVE side does that.
+#
+# Ingress is left open (absent from policyTypes), like every sibling.
+# Shape and traps: docs/mcp-onboarding.md, "Egress restriction".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-proxmox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-proxmox
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.11/32
+      ports:
+        - port: 8006
+          protocol: TCP

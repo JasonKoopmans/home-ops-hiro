@@ -240,9 +240,17 @@ selected nothing and the connection was dropped. #851 worked around it with `ndo
 - `pods verified` in the kubernetes plugin was there for autopath and still keeps CoreDNS watching every pod. Switching it to
   `disabled` is possible once nothing is shown to use `*.pod.cluster.local` names; nobody has checked yet.
 
+## Network policy matches pods and identities, not Services or node IPs
+
+- **ClusterIPs are translated before policy is checked** (`bpf-lb-sock=false`), so a rule names the backend pods and their
+  container port. Seen on 2026-12-06: `mcp-n8n` reached `n8n` through its ClusterIP under a policy that names only pods.
+- **`ipBlock` and `toCIDR` do not select cluster node IPs**, which Cilium treats as the `host` and `remote-node` identities
+  (`policy-cidr-match-mode` is unset, checked 2026-12-24). The API server is the control-plane nodes on 6443, so allowing it
+  takes `toEntities: [kube-apiserver]`. This is Cilium's documented behaviour; neither half has been tried here.
+
 ## Cilium drops blocked egress, so the client hangs
 
-A pod under a `CiliumNetworkPolicy` egress allowlist gets no reset or ICMP error for a host the policy does not allow: Cilium
+A pod under an egress allowlist (`NetworkPolicy` or `CiliumNetworkPolicy`) gets no reset or ICMP error for a host the policy does not allow: Cilium
 drops the packets, so the client waits for its TCP timeout and retries. Tools that reach hosts besides the obvious one then look
 stuck, not failed. Seen with the agent-pipeline pods ([agent-pipeline](agent-pipeline.md)), whose policy allowed NuGet's HTTPS feed:
 

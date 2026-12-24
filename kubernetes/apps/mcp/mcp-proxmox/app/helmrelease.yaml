@@ -79,6 +79,8 @@ spec:
               # in-cluster CoreDNS forwards to public resolvers, so a pod here
               # cannot resolve the name. The IP is in the certificate's SAN
               # list, so TLS hostname verification still passes.
+              # networkpolicy.yaml allows this address and port only: change
+              # them together.
               PROXMOX_HOST: 192.168.1.11
               PROXMOX_PORT: "8006"
               # Not negotiable: the image refuses to start with verify_ssl
