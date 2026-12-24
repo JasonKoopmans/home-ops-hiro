@@ -59,6 +59,7 @@ spec:
               limits:
                 memory: 96Mi
     defaultPodOptions:
+      priorityClassName: homelab-critical
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534

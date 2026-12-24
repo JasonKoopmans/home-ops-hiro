@@ -85,8 +85,8 @@ spec:
               - --log.level=debug
               - "--request.logging-config=http:\n  options:\n    level: DEBUG\n    decision:\n      log_start: false\n      log_end: true"
             env:
-              # Go heap target under the 1Gi cgroup limit (85%): the GC works harder before the
-              # kernel kills the pod, leaving room for non-heap memory.
+              # Go heap target: the GC works harder above it, leaving the rest of the
+              # cgroup limit for non-heap memory and query bursts.
               GOMEMLIMIT: 850MiB
             probes:
               liveness: &probes
@@ -110,16 +110,15 @@ spec:
                   periodSeconds: 15
                   timeoutSeconds: 5
                   failureThreshold: 3
-            # OOMKilled within the 14d window ending 2026-08-06: measured peak
-            # was 491.9Mi against the previous 512Mi limit (4% headroom), while
-            # the 14d average is only ~20Mi — query bursts are sharp and the 30s
-            # scrape can't see their true crest. 1Gi gives ~2x the observed peak.
+            # Memory is flat (P90 29Mi) with sharp query bursts near 1Gi that the
+            # scrape cannot fully see (checked 2026-12-23).
             resources:
               requests:
                 cpu: 50m
-                memory: 128Mi
+                memory: 48Mi
               limits:
-                memory: 1Gi
+                # 1.75x the 1Gi it was OOM killed at.
+                memory: 1792Mi
 
       storegateway:
         pod:
@@ -168,20 +167,14 @@ spec:
                   periodSeconds: 15
                   timeoutSeconds: 5
                   failureThreshold: 3
-            # OOMKilled within the 14d window ending 2026-08-06: measured peak
-            # was 500.5Mi against the previous 512Mi limit — 2% headroom. 14d
-            # average is ~220Mi, so this one runs hot continuously rather than
-            # in bursts. 1Gi gives ~2x the observed peak.
-            # Request was still 128Mi — well under the ~220Mi average, so the
-            # scheduler was under-booking this node's memory for a pod that
-            # runs hot continuously. Bumped to 256Mi for average+headroom
-            # (2026-08-08).
+            # Sized on 45 days (checked 2026-12-23): P90 89Mi, peaks near 1Gi. It
+            # was OOM killed at 512Mi in August 2026.
             resources:
               requests:
                 cpu: 50m
-                memory: 256Mi
+                memory: 112Mi
               limits:
-                memory: 1Gi
+                memory: 1792Mi
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
@@ -239,7 +232,7 @@ spec:
             resources:
               requests:
                 cpu: 50m
-                memory: 128Mi
+                memory: 48Mi
               limits:
                 memory: 1472Mi
             securityContext:
@@ -253,6 +246,7 @@ spec:
               runAsUser: 1001
 
     defaultPodOptions:
+      priorityClassName: homelab-critical
       securityContext:
         fsGroup: 1001
         fsGroupChangePolicy: OnRootMismatch

@@ -32,11 +32,18 @@ spec:
       retries: 3
   values:
     prometheusOperator:
+      priorityClassName: homelab-critical
+      # The reloader next to Prometheus and Alertmanager. P90 15Mi (checked
+      # 2026-12-23).
+      prometheusConfigReloader:
+        resources:
+          requests:
+            memory: 32Mi
       # 14d peak 52Mi (checked 2026-12-12); limit ~2x.
       resources:
         requests:
           cpu: 10m
-          memory: 32Mi
+          memory: 48Mi
         limits:
           memory: 128Mi
       admissionWebhooks:
@@ -176,6 +183,11 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: etcd_requests_total|etcd_bookmark_total|watch_cache_capacity|apiextensions_openapi_v2_regeneration_count|apiextensions_openapi_v3_regeneration_count|apiserver_storage_consistency_checks_total|apiserver_storage_list_total|apiserver_storage_list_fetched_objects_total|apiserver_storage_list_evaluated_objects_total|apiserver_storage_list_returned_objects_total|apiserver_watch_cache_events_dispatched_total|apiserver_watch_cache_initializations_total|apiserver_watch_cache_resource_version|apiserver_watch_events_total|etcd_request_duration_seconds_sum|etcd_request_duration_seconds_count|apiserver_request_duration_seconds_sum|apiserver_request_duration_seconds_count|apiserver_response_sizes_sum|apiserver_response_sizes_count|apiserver_storage_list_duration_seconds_sum|apiserver_storage_list_duration_seconds_count|apiserver_watch_cache_initialization_duration_seconds_sum|apiserver_watch_cache_initialization_duration_seconds_count|apiserver_watch_cache_read_wait_seconds_sum|apiserver_watch_cache_read_wait_seconds_count|apiserver_watch_events_dispatch_duration_seconds_sum|apiserver_watch_events_dispatch_duration_seconds_count|apiserver_watch_events_sizes_sum|apiserver_watch_events_sizes_count|apiserver_watch_list_duration_seconds_sum|apiserver_watch_list_duration_seconds_count
+          # Unread histograms, checked 2026-12-23 (~50,000 series): no rule or
+          # dashboard reads them.
+          - action: drop
+            sourceLabels: [__name__]
+            regex: apiserver_watch_events_dispatch_duration_seconds_bucket|apiserver_storage_list_duration_seconds_bucket|apiserver_watch_cache_initialization_duration_seconds_bucket|informer_processing_latency_seconds_bucket
 
     # Not otherwise customized — chart defaults for scrape config are fine. This
     # block exists only to drop the same client-go workqueue/feature-gate series
@@ -192,6 +204,11 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: scheduler_event_handling_duration_seconds_bucket|rest_client_request_size_bytes_bucket|rest_client_response_size_bytes_bucket|rest_client_rate_limiter_duration_seconds_bucket
+          # Unread histograms, checked 2026-12-23 (~a few thousand series): no rule or
+          # dashboard reads them.
+          - action: drop
+            sourceLabels: [__name__]
+            regex: scheduler_plugin_execution_duration_seconds_bucket|informer_processing_latency_seconds_bucket
 
     # See kubeScheduler above — same client-go workqueue/feature-gate series,
     # emitted by kube-controller-manager under its own job.
@@ -205,6 +222,11 @@ spec:
           - action: drop
             sourceLabels: [__name__]
             regex: rest_client_request_size_bytes_bucket|rest_client_response_size_bytes_bucket|rest_client_rate_limiter_duration_seconds_bucket
+          # Unread histograms, checked 2026-12-23 (~a few thousand series): no rule or
+          # dashboard reads them.
+          - action: drop
+            sourceLabels: [__name__]
+            regex: informer_processing_latency_seconds_bucket
 
     kubelet:
       serviceMonitor:
@@ -275,6 +297,7 @@ spec:
 
     alertmanager:
       alertmanagerSpec:
+        priorityClassName: homelab-critical
         replicas: 1
         # Without this, the operator defaults to OnNamespace and silently
         # injects a namespace="monitoring" matcher into every route our
@@ -317,9 +340,9 @@ spec:
         resources:
           requests:
             cpu: 10m
-            memory: 64Mi
+            memory: 32Mi
           limits:
-            memory: 256Mi
+            memory: 128Mi
 
     prometheus:
       # Metrics of the Thanos sidecar in the Prometheus pod (port 10902), via the
@@ -342,6 +365,7 @@ spec:
             sourceLabels: [__name__]
             regex: thanos_shipper_(upload_failures_total|dir_sync_failures_total|uploads_total)
       prometheusSpec:
+        priorityClassName: homelab-critical
         replicas: 1
         # Disable the chart's own podAntiAffinity convenience default (it
         # defaults to "soft" and renders its own podAntiAffinity block under
@@ -459,6 +483,10 @@ spec:
         # long-term storage.
         thanos:
           image: quay.io/thanos/thanos:v0.42.5
+          # P90 33Mi (checked 2026-12-23).
+          resources:
+            requests:
+              memory: 48Mi
           objectStorageConfig:
             existingSecret:
               name: thanos-objstore-config
@@ -476,6 +504,7 @@ spec:
 
     grafana:
       enabled: true
+      priorityClassName: homelab-critical
       deploymentStrategy:
         type: Recreate
       serviceMonitor:
@@ -537,7 +566,7 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 128Mi
+          memory: 368Mi
         limits:
           # Was 512Mi: pod ran at ~420Mi (82% of limit) with GOMEMLIMIT pinned to the
           # limit, forcing aggressive GC that stalled the SQLite/unified-storage backend
@@ -554,7 +583,7 @@ spec:
         resources:
           requests:
             cpu: 10m
-            memory: 64Mi
+            memory: 96Mi
           limits:
             memory: 192Mi
         datasources:
@@ -679,6 +708,7 @@ spec:
 
     prometheus-node-exporter:
       enabled: true
+      priorityClassName: homelab-critical
       extraArgs:
         - --no-collector.kernel_hung
         # Exclude highly dynamic pod volume mounts that can emit duplicate filesystem series.
@@ -686,12 +716,13 @@ spec:
       resources:
         requests:
           cpu: 10m
-          memory: 32Mi
+          memory: 16Mi
         limits:
           memory: 128Mi
 
     kube-state-metrics:
       enabled: true
+      priorityClassName: homelab-critical
       prometheus:
         monitor:
           metricRelabelings:
@@ -703,6 +734,6 @@ spec:
       resources:
         requests:
           cpu: 10m
-          memory: 64Mi
+          memory: 48Mi
         limits:
           memory: 256Mi

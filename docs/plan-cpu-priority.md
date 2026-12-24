@@ -128,8 +128,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 | 3 | Classes, bootstrap, docs | merged, #1360 (2026-12-23) |
 | 4 | System-tier gaps | merged, #1361 (2026-12-23) |
 | 5 | `homelab-low`, park Ollama | merged, #1366 (2026-12-23) |
-| 6 | `homelab-apps` | in review (2026-12-23) |
-| 7 | Monitoring | not started |
+| 6 | `homelab-apps` | merged, #1369 (2026-12-23) |
+| 7 | Monitoring | in review (2026-12-23); Prometheus request still to set from 14 days of data, from 2027-01-06 |
 | 8 | Network, certificates, Flux | not started |
 | 9 | Data | not started |
 | 10 | `agent-eshop` requests | not started |
@@ -491,7 +491,7 @@ Class on everything in `monitoring`, and:
 | `kube-state-metrics` | 34 | 119 | 64 to 48 | keep |
 | `alloy` | 117 | 135 | 128 to 144 | keep |
 | `alloy` config-reloader | 7 | 8 | 50 to 16 | keep |
-| `loki` | 165 | 482 | 256 to 192 | 1024 to 896 |
+| `loki` | 165 | 482, later 612 | 256 to 192 | keep (896 by the earlier peak) |
 | `loki` rules sidecar | 72 | 74 | 64 to 80 | keep |
 | chunks cache | 333 | 379 | 512 to 368 | keep (cache size) |
 | results cache | 12 | 12 | 64 to 16 | keep (cache size) |
