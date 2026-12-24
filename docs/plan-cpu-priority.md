@@ -454,7 +454,7 @@ Class on all four. CPU: `n8n` request 50m to 150m.
 | Container | P90 | Peak | Request | Limit |
 |---|---|---|---|---|
 | `n8n` (last 14 days) | 688 | 807 | 512 to 768 | 2048 to 1472 |
-| `obsidian` | 411 | 536 | 512 to 464 | 4096 to 1344 |
+| `obsidian` | 411 | 536 | 512 to 464 | 4096 to 2048 (1344 by the rule; raised in review) |
 | `lifeos/grafana` | 253 | 293 | 128 to 288 | keep |
 | `lifeos/grafana` sidecar | 81 | 97 | 32 to 96 | 128 to 192 |
 | `recording-annotator-app` | 155 | 320 | 256 to 176 | keep |
