@@ -116,6 +116,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [revisit-register](revisit-register.md) | Looking for a decision made on incomplete information (placeholder limits, deferrals) and its trigger | live |
 | [plan-cloudnative-pg](plan-cloudnative-pg.md) | The CNPG design, phases and open items | design |
 | [plan-cpu-priority](plan-cpu-priority.md) | Implementor plan: priority tiers, CPU and memory request right-sizing, replacing the CPU request warning with a contention alert, parking in-cluster Ollama, KEDA for idle apps | design |
+| [plan-rightsizing](plan-rightsizing.md) | An in-cluster KRR job that keeps CPU and memory requests matched to real use through a few pull requests a month: per-tier settings, when it proposes, limits on the repair path, the two numbers to watch, KRR and Thanos traps, a Ralph-loop task list | design |
 | [spike-talhelper-replacement](spike-talhelper-replacement.md) | Why `talos/` moved from talhelper to topf. Layout today: [`talos/README.md`](../talos/README.md) | historical |
 
 ## Apps and integrations
