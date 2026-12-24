@@ -11,8 +11,9 @@ patches:
   # `resources: {}`. Bound it here rather than editing the vendored file, so
   # re-vendoring on a plugin upgrade stays a clean copy of the release asset.
   #
-  # Memory without file cache (checked 2026-12-24, 45d): peak 20Mi. The limit
-  # leaves room for the 79Mi binary (v0.16.0), whose cached pages count toward it.
+  # 45d (checked 2026-12-24): peak 20Mi without file cache, working set peak
+  # 50Mi. The limit is well above the 79Mi binary (v0.16.0), whose cached pages
+  # count toward it.
   # Memory limit only, per repo convention.
   - target:
       kind: Deployment
@@ -33,4 +34,4 @@ patches:
                     cpu: 50m
                     memory: 32Mi
                   limits:
-                    memory: 128Mi
+                    memory: 192Mi

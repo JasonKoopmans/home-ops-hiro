@@ -539,7 +539,7 @@ Class on `postgres`, `cloudnative-pg`, `barman-cloud`, `minio`, `recording-annot
 | `postgres` | 104 | 496 | 768 to 200 | 2048 to 1024 |
 | barman sidecar (`ObjectStore`) | 24 | 144 | 128 to 32 | 512 to 320 |
 | `cloudnative-pg` | 55 | 64 | 128 to 64 | 512 to 192 |
-| `barman-cloud` | 16 | 20 | 64 to 32 | 256 to 128 |
+| `barman-cloud` | 16 | 20 | 64 to 32 | 256 to 192 (the binary is 79Mi) |
 | `minio` | 528 | 677 | 256 to 592 | keep |
 | `recording-annotator-minio` | 126 | 158 | 128 to 144 | 512 to 384 |
 
