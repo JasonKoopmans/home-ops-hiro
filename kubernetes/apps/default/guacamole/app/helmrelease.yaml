@@ -19,6 +19,10 @@ spec:
   values:
     controllers:
       guacamole:
+        # Parked: scaled by hand until now, and a Helm upgrade started it again
+        # (2026-12-24). It is public when running: read docs/public-exposure.md,
+        # then set 1 to use it.
+        replicas: 0
         annotations:
           reloader.stakater.com/auto: "true"
         strategy: RollingUpdate
