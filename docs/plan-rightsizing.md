@@ -143,7 +143,8 @@ One weekly CronJob, `monitoring/rightsizer`, in KRR's own image, with two mounte
 
 1. **Measure.** Run KRR once per tier row above: critical, apps and standard over all namespaces, and low over the namespaces that hold
    low-tier pods. The critical and standard runs double as the 15-day and 90-day windows. KRR leaves `kube-system` out by default, so
-   include it explicitly. A run took 70 to 90 seconds with `-w 2`, three at once.
+   include it explicitly. Run them one after another with `-w 2`, and allow two minutes each
+   (estimated from a replay of KRR's queries on 2026-12-24; more workers or a higher Thanos concurrency did not look worthwhile).
 2. **Decide.** Pick each container's tier from its pod's priority class and apply the rules above.
 3. **Report.** Print one JSON line per container, plus one summary line with fit, tight limits and KRR's score. Alloy already ships them to Loki.
 4. **Propose, on the first run of each month only.** At most 3 PRs open at a time: raises first, then by tier. One Telegram message lists new PRs;
@@ -194,9 +195,11 @@ Support for `Cluster` in KRR itself would be worth an upstream request; it alrea
 ## KRR and Thanos traps
 
 - **Without a Thanos flag, KRR silently reads about 15 days whatever it is asked for.** `thanos-query` needs
-  `--query.instant.default.max_source_resolution=5m` (hidden flag, v0.42.5; it works because auto-downsampling is on). Side effect:
-  `count_over_time` over old data then counts 5-minute samples. No dashboard or rule in Git uses it (checked); check dashboards edited in the UI.
-- **Pass `--timeframe-duration 10`.** At the default step of 1.25 minutes, CPU still silently falls back to about 15 days.
+  `--query.instant.default.max_source_resolution=5m`
+  ([JasonKoopmans/home-ops-hiro#1376](https://github.com/JasonKoopmans/home-ops-hiro/pull/1376), open on 2026-12-24). Do no real run before it merges.
+  Side effect: on data older than about 3 days, `count_over_time` counts 5-minute samples. The PR lists what was checked.
+- **Pass `--timeframe-duration 10`.** KRR's default step is 1.25 minutes, and Thanos keeps `rate()` windows under 10 minutes on raw data, so CPU
+  would still cover only about 15 days even with the flag.
 - **Pass `--mem-min 16`.** The default floor of 100 MB would inflate every small container.
 - **KRR looks up pods from the last 32 days only.** The cap is hard-coded since 2023 with the comment "Prometheus limit, the max can be
   32 days"; Prometheus has no such limit, AWS's managed one does. It can follow restarts, through pod ownership records, but a Deployment's
@@ -210,7 +213,7 @@ Support for `Cluster` in KRR itself would be worth an upstream request; it alrea
 
 | Phase | What | Who | Done when |
 |---|---|---|---|
-| 0 | Thanos flag and query tuning, as its own PR. Running in a separate session since 2026-12-24 | agent, owner merges | A plain `count_over_time((max(container_memory_working_set_bytes{namespace="monitoring",container="loki"}))[90d:1h])` returns over 2,000, not about 370 |
+| 0 | Thanos flag: [JasonKoopmans/home-ops-hiro#1376](https://github.com/JasonKoopmans/home-ops-hiro/pull/1376), open on 2026-12-24. No other tuning was needed | agent, owner merges | A plain `count_over_time((max(container_memory_working_set_bytes{namespace="monitoring",container="loki"}))[90d:1h])` returns over 2,000, not about 370 |
 | 1 | Scripts and tests, offline | Ralph loop | Every task below is ticked and `check.sh` passes |
 | 2 | Manifests, report-only; markers on 10 containers; one PR by hand for the repair-path limits above | Ralph loop writes, owner merges | Two weekly runs finish and the report matches a hand check of 5 containers |
 | 3 | GitHub App, Telegram secret, PRs on | owner creates the secrets | The first PR changes one number, passes Flux Local, and the owner decides on it |
