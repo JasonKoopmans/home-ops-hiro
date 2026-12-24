@@ -21,9 +21,9 @@ spec:
       priorityClassName: homelab-standard
     controllers:
       main:
-        # 1 only until phase 2 of the KEDA wiring, so that the new probes can be seen
-        # passing. It has no route meanwhile, so nothing outside the cluster reaches it.
-        replicas: 1
+        # KEDA owns the replica count (./httpscaledobject.yaml). null leaves the field out
+        # of the Deployment; the chart's default of 1 would start it at every Helm upgrade.
+        replicas: null
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -85,5 +85,5 @@ spec:
           http:
             port: *port
 
-    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
-    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
+    # No `route:` block on purpose: ./httproute.yaml points at the KEDA interceptor in the
+    # `keda` namespace. See docs/ephemeral-apps-keda.md.
