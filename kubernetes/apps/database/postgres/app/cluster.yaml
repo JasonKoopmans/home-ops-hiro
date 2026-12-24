@@ -139,7 +139,7 @@ spec:
   # Memory without file cache (checked 2026-12-24, 45d): P90 103Mi, peak 495Mi;
   # working set peak 643Mi. The request is 200Mi, above the 128Mi the sizing
   # rule gives, for headroom over shared_buffers (128MB): the owner's choice.
-  # The limit is ~2x the peak. See docs/plan-cpu-priority.md, PR 9.
+  # The limit is ~2x the peak. See docs/runbook-local-render.md, Sizing memory from data.
   #
   # No CPU limit by repo convention: CFS throttling is especially harmful to a
   # database (latency spikes while locks are held). Memory limit only.

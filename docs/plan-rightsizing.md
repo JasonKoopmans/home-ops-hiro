@@ -5,7 +5,7 @@
 
 ## Goal
 
-Turn the one-off sizing work of [plan-cpu-priority](plan-cpu-priority.md) into a habit that costs the owner minutes. A job in the cluster
+Turn the one-off sizing work of the [CPU priority work](cpu-priority-history.md) into a habit that costs the owner minutes. A job in the cluster
 measures weekly. Once a month it opens a few small pull requests, if any are worth making, and the owner merges or closes them. Two numbers on
 a dashboard show whether it is working. Nothing to say means no message.
 

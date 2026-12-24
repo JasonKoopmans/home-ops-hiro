@@ -62,8 +62,50 @@ bites with a copy holding an invalid enum value (`waitStrategy.name: bogus` is r
 ## Before overriding a chart's `resources:`
 
 Read the chart's defaults first. Several charts (minio's `makeBucketJob`) ship a request that a values override replaces
-wholesale; see [gotchas-flux-helm](gotchas-flux-helm.md). To size from data, follow *Size memory from 45 days of real data*
-under Resource Requests & Limits in `.github/copilot-instructions.md`, and read `avg_over_time` as well: it separates a bursty workload
+wholesale; see [gotchas-flux-helm](gotchas-flux-helm.md). To size from data, follow *Sizing memory from data* below, and read
+`avg_over_time` as well: it separates a bursty workload
 (thanos-query, about 20Mi average against a 492Mi peak) from a continuously hot one (thanos-storegateway, about 220Mi average). Requests across the repo were widely under-set relative to steady-state when this was measured (2026-08-06: thanos-storegateway
 128Mi request against about 220Mi average, homepage 10Mi against about 113Mi), which under-books nodes. It was left alone in #401
 because changing requests alters scheduling and eviction, not only kill behaviour; re-measure before relying on it.
+
+## Sizing memory from data
+
+The short form is under Resource Requests & Limits in `.github/copilot-instructions.md`.
+
+- **Measure** working set minus active file cache, over 45 days, on the busiest replica. Cache is given back before anything is
+  killed; counting it made Prometheus look like a 2.6 GiB process when it needs 1.6.
+- **Request:** P90 plus 10%, rounded up to 16Mi.
+- **Except for bursty or mostly idle apps** (renderers, converters, editors): their P90 is that of an idle pod. Size the request
+  from the working set under load, or keep the old one, and say so in the comment. A request far below real use lets other pods
+  fill the node, and the app is then evicted first.
+- **Limit:** keep it if it is 1.5 to 2.0 times the peak; otherwise 1.75 times the peak, rounded up to 64Mi. A lowered limit also
+  stays at least 1.5 times the **working-set** peak and never below 128Mi. A container with no limit today gets none.
+- **Binary size:** leave a clear margin above it (192Mi was used for 80 to 90Mi binaries). See the instructions for why.
+- **Lowering a limit frees no capacity** and can only add OOM kills. Revert at the first one.
+- **The repair path keeps its limits:** never lower them on `flux-operator`, the Flux controllers, `coredns`, `cilium`,
+  `kube-multus-ds`, `cert-manager`'s webhook or `longhorn-manager` (their webhooks fail closed, so a killed one can block its own
+  fix). The two Envoy proxies keep theirs too: all traffic into the services goes through them.
+- **Never below what the process is configured to hold** (`memcached -m`, a JVM heap).
+- **Update the comment beside a value you change.** A comment explaining the old number misleads the next person.
+- The scheduler books one request per pod: the larger of (main containers plus native sidecars) and the largest init container.
+
+```promql
+# M: memory the kernel cannot give back
+(max by (namespace, pod, container) (container_memory_working_set_bytes{container!="", container!="POD"})
+ - max by (namespace, pod, container) (container_memory_total_active_file_bytes{container!="", container!="POD"}))
+
+# W, the pod-name regex that groups restarted pods: ^(.*?)(-[a-f0-9]{6,10}-[a-z0-9]{5}|-[a-z0-9]{5}|-[0-9]+)?$
+# P90 MiB per container, busiest replica
+quantile_over_time(0.9, (max by (namespace, w, container) (label_replace(M, "w", "$1", "pod", "W")))[45d:5m]) / 1048576
+
+# peak MiB: the larger of these two
+max by (namespace, w, container) (label_replace(max_over_time(M[45d:5m]), "w", "$1", "pod", "W")) / 1048576
+max by (namespace, w, container) (label_replace(
+  max_over_time(container_memory_rss{container!="", container!="POD"}[45d]), "w", "$1", "pod", "W")) / 1048576
+
+# OOM kills in the window (compare with the limit in force at the time)
+max_over_time(kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}[45d]) > 0
+```
+
+A server-side dry run of a whole rendered chart can fail on large CRDs (the `last-applied` annotation is too long): add
+`--server-side --force-conflicts`.

@@ -1,8 +1,5 @@
 # Priority classes
 
-> **Status:** live. The classes exist; workloads are being given theirs in stages (`plan-cpu-priority.md`, *Progress*). Until that
-> finishes, most running pods name none.
-
 Every workload names a class. A class decides who is scheduled first, who may evict whom to get scheduled, and weighs in which pod
 goes first when a node runs out of memory. It does **not** change CPU share: the CPU request does that.
 
@@ -36,7 +33,7 @@ An editor with unsaved work (`audacity`, `kdenlive`, `freecad`) is `homelab-stan
 | `homelab-standard` | everything not listed above, all app CronJobs included |
 
 The other MCP servers are `homelab-standard`: `mcp-freshrss` because n8n calls it for scheduled briefings, the rest because they
-are used for diagnosis.
+are used for diagnosis. MariaDB runs at 0 and has no class yet: give it `homelab-critical` when it is brought back.
 
 The Knative Serving pods that the operator creates stay `homelab-unclassified`: `KnativeServing` has no field for a class
 (checked 2026-12-23).
@@ -44,13 +41,30 @@ The Knative Serving pods that the operator creates stay `homelab-unclassified`: 
 ## Setting it
 
 It is a Pod field, so init containers and sidecars need nothing of their own. Where it goes depends on the chart, and a key the
-chart does not know is ignored without an error, so **render the chart and check the pod template**.
+chart does not know is **ignored without an error** (the KEDA HTTP add-on takes one per component and drops a top-level one), so
+**render the chart and check the pod template**.
 
-- **app-template:** `defaultPodOptions.priorityClassName`. It covers every controller, so where one release has an app and
-  CronJobs in different classes (`recording-annotator`), set `controllers.<name>.pod.priorityClassName` on each instead.
-- **Raw CronJob:** `spec.jobTemplate.spec.template.spec.priorityClassName`.
-- **Other charts and operators:** each has its own key, and some need several (`loki` has one for itself and one per cache).
-  The keys verified for this repo are in `plan-cpu-priority.md`, *Where each class is set*.
+Keys verified by rendering (2026-12-23 and 12-24; check again after a major chart bump):
+
+| Workload | Key or method |
+|---|---|
+| app-template apps | `defaultPodOptions.priorityClassName`. It covers every controller, so where one release has an app and CronJobs in different classes (`recording-annotator`), set `controllers.<name>.pod.priorityClassName` on each instead |
+| `coredns`, `cloudnative-pg`, `minio`, `recording-annotator-minio`, `cloudflare-dns`, `k8s-gateway`, `flux-operator`, `blackbox-exporter`, `keda-core` | top-level `priorityClassName` |
+| `lifeos/grafana` | `priorityClassName`, and `imageRenderer.priorityClassName` |
+| `envoy-gateway` controller | `deployment.priorityClassName` |
+| Envoy proxies | `EnvoyProxy` `spec.provider.kubernetes.envoyDeployment.pod.priorityClassName` |
+| `cert-manager`, `cainjector`, `webhook` | `global.priorityClassName` |
+| `kube-prometheus-stack` | `priorityClassName` under each of `prometheus.prometheusSpec`, `alertmanager.alertmanagerSpec`, `prometheusOperator`, `grafana`, `kube-state-metrics`, `prometheus-node-exporter` |
+| `alloy` | `controller.priorityClassName` |
+| `loki` | `global.priorityClassName` **and** `chunksCache.priorityClassName` **and** `resultsCache.priorityClassName` |
+| `keda-http-add-on` | `operator`, `scaler` and `interceptor`, each `.priorityClassName` |
+| `reloader` | `reloader.deployment.priorityClassName` |
+| `minecraft` | `extraPodSpec.priorityClassName` |
+| `postgres` | `Cluster` `spec.priorityClassName` |
+| raw CronJob | `spec.jobTemplate.spec.template.spec.priorityClassName` |
+| vendored or chart-generated manifests (`barman-cloud`, `kube-multus-ds`, `notification-controller` via `flux-instance`) | a kustomize patch adding `/spec/template/spec/priorityClassName`; never edit the vendored file |
+| `knative-operator`, `agent-eshop` (no chart key) | `postRenderers`, same patch |
+| a Knative `Service` of ours | `priorityClassName`, allowed by `kubernetes.podspec-priorityclassname` in `knativeserving.yaml` |
 
 CI cannot catch a misspelled class: the pod is rejected when it is created, and a `Recreate` app stays down. This should list only
 classes that exist:
@@ -58,6 +72,25 @@ classes that exist:
 ```bash
 grep -rhoE 'priorityClassName: *[^ ]+|value: *homelab-[a-z-]+' kubernetes | sort | uniq -c
 ```
+
+The alert `PodWithoutPriorityClass` catches a pod left unclassified for 24 hours. It never sees a Job shorter than that, so set the
+class on every new CronJob by hand.
+
+## What a class does when a node runs short
+
+Kubernetes never moves a pod or scales a workload down to make room. It **deletes** the pod; its controller creates a new one,
+which lands where there is room or stays Pending, and nothing moves back (no descheduler).
+
+| Path | Who is picked | Time the pod gets |
+|---|---|---|
+| Drain (node maintenance) | every pod on the node | its grace period |
+| Preemption (a higher-class pod fits nowhere) | lower-class pods on one node | its grace period |
+| Node-pressure eviction or OOM kill | first the pods using more than they **requested**, then by class | none |
+| Node failure | every pod | none |
+
+So a class does not protect a pod whose memory request is far below what it uses. A busy CPU never evicts anything. A move restarts
+the app, and an RWO volume detaches and reattaches: a minute or more of downtime. A Pending `homelab-low` pod alerts
+(`KubePodNotReady`), which is wanted.
 
 ## Rules that keep it safe
 

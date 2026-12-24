@@ -80,6 +80,13 @@ Prometheus pod (the heaviest stateful I/O workload: TSDB writes plus scrape inge
 - **Longhorn replica rebalancing is not the lever:** `replica-auto-balance: best-effort` is already set cluster-wide and replica
   counts are roughly even; the hotspot follows *which* volumes and co-located pods are I/O-intense.
 
+## Restarting many workloads at once can take `cmp-05`'s API server down
+
+One merge that changed almost every pod template (2026-12-24, priority classes) left `kube-apiserver` on `hiro-cmp-05` unready
+for about six minutes and restarted it once (exit 137); etcd WAL fsync p99 on that node reached 1 s. The other three API servers
+stayed ready. The likely cause is its slow system disk under the pull and restart writes ([runbook-node-disk-slow](runbook-node-disk-slow.md)).
+Split a change that restarts dozens of workloads into several merges.
+
 ## A node can come back with less RAM than the others
 
 `hiro-cmp-05` joined as the fifth control-plane node (about 2026-07-23) with roughly 5.6 GiB against 11.8 GiB on cmp-01..04, while
