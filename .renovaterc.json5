@@ -359,6 +359,19 @@
       automerge: false,
     },
     {
+      // The rightsizer job (kubernetes/apps/monitoring/rightsizer/) subclasses KRR's
+      // strategy and reads its output, so a KRR bump can change the numbers it
+      // proposes without failing a test or the job. Flux Local never runs the
+      // image. docs/plan-rightsizing.md (*Changing a script or bumping KRR*) says to
+      // run the tests and compare two live runs before merging; an automerged
+      // bump skipped both. Move the devcontainer pin (mise.devcontainer.toml,
+      // rule above) to the same tag.
+      description: "Never auto-merge the rightsizer's KRR image — a bump can change its numbers",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["docker.io/robustadev/krr"],
+      automerge: false,
+    },
+    {
       // Cilium supports upgrading one minor at a time, and a minor can need
       // manifest changes first (#509 moved the BGP and LB-IPAM CRDs to v2). #530
       // took 1.18 -> 1.19 by hand as phase 2 of #486, and Renovate auto-merged
