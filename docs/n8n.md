@@ -146,6 +146,18 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
 - **Edit Image, version 2:** in *Multi Step* the font must be set on each text step. The node-level font option was ignored and the
   text came out in regular Arial (3.4.5, 2026-12-24).
 
+## Calling Gotenberg and Tika NER from n8n
+
+Both sleep at 0 replicas ([ephemeral-apps-keda](ephemeral-apps-keda.md)). Only the `-wake` address starts them; the app's own Service
+(`gotenberg:3000`, `tika-ner:9998`) fails while it sleeps, and the pod cannot resolve the `<app>.<domain>` hostnames.
+
+| App | Base URL | HTTP Request timeout (measured 2026-12-24) |
+|---|---|---|
+| Gotenberg | `http://gotenberg-wake.default.svc.cluster.local:8080` | 300s: about 6s to wake, up to 120s to convert |
+| Tika NER | `http://tika-ner-wake.default.svc.cluster.local:8080` | at least 10 minutes: 88.5s to wake, 525s at worst |
+
+Send Tika NER large texts in pieces: 400 KB hit its own limit of 120s without progress.
+
 ## Calling local Ollama from n8n
 
 `default/ollama` ([ollama-oom-rca](ollama-oom-rca.md), [spike-local-llm-hosting](spike-local-llm-hosting.md)) is parked at 0

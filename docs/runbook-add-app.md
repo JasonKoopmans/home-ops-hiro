@@ -38,6 +38,9 @@ Copy a similar existing app rather than writing one from scratch: `default/echo`
    **Routes go on `envoy-internal`.** `envoy-external` publishes the app to the internet and needs the owner's decision and an
    allowlist entry: [public-exposure](public-exposure.md).
 
+   **Used only now and then?** Let KEDA scale it to zero instead of parking it by hand: copy an app named in
+   [ephemeral-apps-keda](ephemeral-apps-keda.md) (*Next candidates*). It needs a real readiness probe first.
+
 6. **Register the app** in the parent group's `kustomization.yaml`:
    ```yaml
    resources:
