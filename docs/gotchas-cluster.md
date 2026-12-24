@@ -87,6 +87,24 @@ for about six minutes and restarted it once (exit 137); etcd WAL fsync p99 on th
 stayed ready. The likely cause is its slow system disk under the pull and restart writes ([runbook-node-disk-slow](runbook-node-disk-slow.md)).
 Split a change that restarts dozens of workloads into several merges.
 
+## The API servers hold unequal memory, and their watch count tracks it
+
+`kube-apiserver` memory follows how many long-lived WATCH requests it holds, and the in-cluster clients that open them are not
+spread evenly. On 2026-12-24 (about 19:58 UTC) `hiro-cmp-01`, `-02` and `-03` held 410, 632 and 421 WATCHes and 2056, 2410 and 2233 MiB
+resident; `hiro-cmp-05`'s had restarted three minutes earlier, so it has no figure. In November a side session found `hiro-cmp-02`
+holding about 835 against 69 on `-01` (not re-checked). Read both per instance before a restart, a drain or a demotion
+([runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md)), because the one with the most WATCHes nears its
+memory first:
+
+```promql
+sum by (instance) (apiserver_longrunning_requests{verb="WATCH"})
+process_resident_memory_bytes{job="apiserver"} / 1024 / 1024
+```
+
+Untested: restarting the biggest in-cluster watchers one at a time (the Flux controllers, kube-state-metrics, Longhorn manager, Alloy;
+not Cilium) should move the load, and `--goaway-chance` on the API servers is the configuration route. Neither has been tried.
+The memory request and `GOGC` are in [revisit-register](revisit-register.md) #42.
+
 ## A node can come back with less RAM than the others
 
 `hiro-cmp-05` joined as the fifth control-plane node (about 2026-07-23) with roughly 5.6 GiB against 11.8 GiB on cmp-01..04, while

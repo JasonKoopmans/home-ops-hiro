@@ -113,7 +113,7 @@ The recording predates the closer peak query. Live, that query adds a limit rais
 
 | Setting | Value | Why |
 |---|---|---|
-| Image | `docker.io/robustadev/krr`, tag `v1.31.3` | amd64 image exists. Renovate bumps it, and minor and patch bumps merge by themselves (checked 2026-12-24) |
+| Image | `docker.io/robustadev/krr`, tag `v1.31.3` | amd64 image exists. Renovate opens the bump PR but never merges it (`automerge: false` in `.renovaterc.json5`); see *Changing a script or bumping KRR* |
 | Command | `python /scripts/rightsizer.py` | |
 | `PYTHONPATH` | `/app` | KRR is not installed as a package; it is a folder in `/app` |
 | Scripts mounted at | `/scripts`, read-only | Mounting over `/app` would hide KRR |
@@ -232,6 +232,10 @@ CI only renders the manifests. It runs neither the tests nor KRR, so do both by 
 2. **A live run, before and after the change.** All 100 tests passed on a version that gave `thanos-compactor` another tier's percentile (113 MiB instead of 166).
    Only comparing two live runs showed it: that change could only raise values, and one had fallen. So first say which way the numbers may move, then look for any that
    moved the other way.
+
+This is why Renovate never merges the KRR image by itself: a bump can change the numbers without failing anything. KRR is pinned twice, as the image tag in
+`rightsizer/app/helmrelease.yaml` and as the devcontainer tool in `mise.devcontainer.toml`, and each gets its own PR. Move both to the same tag, so that a hand run
+of `krr` in the devcontainer and the job use one version.
 
 The live run reads the cluster and Thanos through your own access, and prints the Telegram message instead of sending it. It writes nothing: the proxy refuses anything
 but reads, and report mode never writes to GitHub. It takes about four minutes. Run it from the repository root, with `KUBECONFIG` set and Docker Desktop running (for
