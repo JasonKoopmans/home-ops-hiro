@@ -121,6 +121,20 @@ spec:
           - name: envoy-external
             namespace: network
             sectionName: https
+        rules:
+          # Metrics are for Prometheus, which scrapes the Service inside the cluster, so
+          # the gateway answers 404. The match ignores case because n8n's router does too.
+          - matches:
+              - path:
+                  type: RegularExpression
+                  value: (?i)/metrics(/.*)?
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: n8n-hide-metrics
+          - backendRefs: [{}]
       webhooks:
         hostnames:
           - workflow-hook.${SECRET_DOMAIN}

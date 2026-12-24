@@ -72,6 +72,17 @@ spec:
             namespace: network
             sectionName: https
         rules:
+          # Metrics are for Prometheus, which scrapes the Service inside the cluster.
+          - matches:
+              - path:
+                  type: RegularExpression
+                  value: (?i)/metrics(/.*)?
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: echo-hide-metrics
           - backendRefs:
               - identifier: app
                 port: *port
