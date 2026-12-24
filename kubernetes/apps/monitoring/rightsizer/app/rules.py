@@ -1,4 +1,5 @@
 """When is a request worth changing? Pure functions, no I/O. The rules are explained in docs/plan-rightsizing.md."""
+import dataclasses
 import json
 import math
 
@@ -26,16 +27,38 @@ MAX_BURST = {"critical": 2}  # peak / percentile above which a cut is refused; 4
 LIMIT_FLOOR, LIMIT_TARGET = 3, 4  # repair path: below 3x the peak, raise the limit to 4x
 
 
+@dataclasses.dataclass(frozen=True)
+class Steps:
+    """Smallest memory change worth proposing, in MiB. Set in the HelmRelease; turn up if the proposals are noisy."""
+
+    memory_raise: int = 64
+    memory_cut: int = 128
+
+    @classmethod
+    def from_env(cls, env):
+        steps = cls(
+            memory_raise=int(env.get("RIGHTSIZER_MEMORY_RAISE_MIB") or cls.memory_raise),
+            memory_cut=int(env.get("RIGHTSIZER_MEMORY_CUT_MIB") or cls.memory_cut),
+        )
+        if min(steps.memory_raise, steps.memory_cut) < 1:
+            raise ValueError(f"steps must be at least 1 MiB: {steps}")
+        return steps
+
+
+DEFAULT_STEPS = Steps()
+
+
 def number(value):
     return value if isinstance(value, (int, float)) else None
 
 
-def matters(resource, current, new):
+def matters(resource, current, new, steps=DEFAULT_STEPS):
     """Is the step large enough to be worth a restart and a review?"""
     ratio = max(current, new) / min(current, new)
     if resource == "cpu":
         return abs(current - new) >= 0.1 - 1e-9 and ratio >= 2
-    return ratio >= 1.25 and (new - current >= 64 * MIB if new > current else current - new >= 128 * MIB)
+    step = steps.memory_raise if new > current else steps.memory_cut
+    return ratio >= 1.25 and abs(new - current) >= step * MIB
 
 
 def round_up(resource, value):
@@ -44,20 +67,20 @@ def round_up(resource, value):
     return math.ceil(value / MIB / 16 - 1e-6) * 16 * MIB
 
 
-def decide(resource, tier, workload, current, windows, history, limit):
+def decide(resource, tier, workload, current, windows, history, limit, steps=DEFAULT_STEPS):
     """Return (new value or None, reason). Reason is "" when the request fits."""
     own = windows[OWN_WINDOW[tier]]
-    wanted = matters(resource, current, own)
+    wanted = matters(resource, current, own, steps)
     if own > current:
         if RECENT not in windows:
             return None, "raise: no recent data" if wanted else ""
         new = min(own, windows[RECENT])
-        if new <= current or not matters(resource, current, new):
+        if new <= current or not matters(resource, current, new, steps):
             return None, "raise: last 15 days disagree" if wanted else ""
         reason = "raise"
     else:
         new = max(windows.values())
-        if new >= current or not matters(resource, current, new):
+        if new >= current or not matters(resource, current, new, steps):
             return None, "cut: another window disagrees" if wanted else ""
         if history["hours"] < MIN_HOURS:
             return None, "cut: hardly ran"
@@ -79,7 +102,7 @@ def limit_raise(workload, limit, peak):
     return round_up("memory", LIMIT_TARGET * peak)
 
 
-def evaluate(scans_by_tier, classes, history):
+def evaluate(scans_by_tier, classes, history, steps=DEFAULT_STEPS):
     """One row per running container. classes: {"namespace/pod": priority class}."""
     rows = []
     for tier, scans in scans_by_tier.items():
@@ -101,7 +124,8 @@ def evaluate(scans_by_tier, classes, history):
                 if current is None or OWN_WINDOW[tier] not in windows:
                     row[resource] = {"current": current, "new": None, "reason": "no request" if current is None else "no data"}
                     continue
-                new, reason = decide(resource, tier, o["name"], current, windows, seen, limit)
+                new, reason = decide(resource, tier, o["name"], current, windows, seen, limit, steps)
+                # Always the default steps, so that turning a step up cannot make the fit number look better.
                 fits = not matters(resource, current, windows[OWN_WINDOW[tier]])
                 row[resource] = {"current": current, "new": new, "reason": reason, "fits": fits, "windows": windows}
             rows.append(row)

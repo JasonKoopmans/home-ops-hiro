@@ -28,7 +28,9 @@ merging, delete the job.
 | 4 | No limit is ever lowered. Limits on the repair path are kept very high | owner; the figures 3x and 4x are starting values |
 | 5 | A PR closed without merging silences that workload for 90 days | owner |
 | 6 | Tiers are the existing [priority classes](priority-classes.md). No new labels | design |
-| 7 | KRR's grade is not used; two numbers of our own replace it (see *Two numbers to watch*) | design |
+| 7 | KRR's grade is not used; two numbers of our own replace it (see *Two numbers to watch*) | owner, 2026-12-24 |
+| 8 | It starts report-only. The owner sees real results before it may open a PR | owner, 2026-12-24 |
+| 9 | Memory cuts start at 128 MiB, and the step is a setting | owner, 2026-12-24 |
 
 ## Tiers
 
@@ -57,7 +59,7 @@ tier's percentile over its own look-back, over 15 days and over 90 days.
 | Smallest step, CPU | 100m and 2x | 100m and 2x |
 | Also | Never above the memory limit | It ran at least 336 hours in 90 days. Its 90-day peak is at most 4x the percentile (2x for critical). On the repair path, the cut is at least half |
 
-New values round up to 16 MiB and 10m.
+New values round up to 16 MiB and 10m. The two memory steps are settings, see *Settings*; the rest are constants in `rules.py`.
 
 - **Raise on recent data, cut only when everything agrees.** `n8n` shows why: 30 days say 1185 MiB because of an automation that is gone, the last 15 say
   769, and the request is 768.
@@ -81,7 +83,7 @@ Other large services, such as Prometheus, are left out on purpose: a leak there 
 
 | Number | Means | 2026-12-24 |
 |---|---|---|
-| **Fit** | Containers whose memory request is within the smallest step of its recommendation | 95 of 102 (93%) |
+| **Fit** | Containers whose memory request is within 64 MiB below or 128 MiB above its recommendation, or within 25%. Fixed, so changing a setting cannot flatter it | 95 of 102 (93%) |
 | **Tight limits** | Containers whose 90-day peak is over two thirds of their limit | 5 of 97: `cert-manager-cainjector`, `n8n`, `loki-chunks-cache`, `longhorn-manager`, `recording-annotator-minio` |
 
 `n8n` and `longhorn-manager` peaked above today's limits earlier in the window, so those two are history until shown otherwise.
@@ -117,7 +119,43 @@ ConfigMap).
 | Pod | `priorityClassName: homelab-standard`, non-root, read-only root filesystem, `/tmp` emptyDir | |
 | ConfigMap | annotation `kustomize.toolkit.fluxcd.io/substitute: disabled` | Flux would otherwise replace any `${...}` in the scripts |
 
-**One run:**
+### Settings
+
+Environment variables in the HelmRelease, so a change is a one-line PR:
+
+| Variable | Start | Meaning |
+|---|---|---|
+| `RIGHTSIZER_MODE` | `report` | `report` never writes to GitHub. `propose` opens PRs. Any other value counts as `report` |
+| `RIGHTSIZER_MEMORY_CUT_MIB` | `"128"` | Smallest memory cut worth proposing. **Too many cuts: turn it up** |
+| `RIGHTSIZER_MEMORY_RAISE_MIB` | `"64"` | Smallest memory raise worth proposing |
+
+On the 2026-12-24 data, a cut step of 128 gives no memory cuts, 64 gives 9 and 32 gives 11. A raise step of 128 instead of 64 drops all three raises, so turn that
+one up with more care.
+
+### Report mode
+
+The job does everything except write to GitHub, and shows what it would have done:
+
+- **Telegram, after every weekly run:** the two numbers, the changes it would propose, and how many it held back. This is the only mode that sends a message when
+  there is nothing to propose.
+- **The log** ends with the same list as a table, plus every held change with its reason.
+- **To see results without waiting for Wednesday:**
+
+  ```bash
+  kubectl -n monitoring create job rightsizer-now --from=cronjob/rightsizer
+  ```
+
+Example message, from the recorded data:
+
+```text
+Rightsizer, report only. Fit 95 of 102, tight limits 5.
+Would raise memory: kustomize-controller 128 to 256Mi, thanos-compactor 48 to 176Mi, longhorn-manager 192 to 272Mi
+Would cut CPU: minecraft 200m to 50m
+Would raise limits: longhorn-manager, cilium-agent, cilium-operator, spegel
+Held back: 4 (reasons in the log)
+```
+
+### One run
 
 1. **Read Git.** Download `main` as a tarball from GitHub and find the markers.
 2. **Measure.** Four KRR passes, one after another, each over the namespaces that hold that tier's pods:
@@ -130,9 +168,9 @@ ConfigMap).
 
 3. **Ask Thanos for the 90-day peak and hours** of every container, matching pods by workload name. Two queries each, two at a time, 39 seconds for 161
    containers. The query is in *Traps*.
-4. **Decide**, with `rules.evaluate`.
+4. **Decide**, with `rules.evaluate` and `rules.Steps.from_env`.
 5. **Report.** One JSON line per container to stdout (Alloy ships it to Loki), and the two numbers to Prometheus.
-6. **Propose**, only when `RIGHTSIZER_PROPOSE` is `"true"` and the day of the month is 1 to 7.
+6. **Report mode:** send the Telegram summary. **Propose mode:** open PRs, only when the day of the month is 1 to 7.
 
 **Fail loudly.** Exit non-zero if a pass fails, if under 80% of a tier's running containers have data, or if GitHub or Thanos refuses. `KubeJobFailed` then alerts.
 A failed run proposes nothing.
@@ -169,7 +207,7 @@ resources:
 - **Skip a workload that is not healthy**: any pod not Ready, or its HelmRelease not Ready.
 - **Title:** `fix(<app>): raise memory request to 176Mi`. **Body:** old and new value; percentile per window, peak and hours; tier; what restarts, and that
   merging is a restart; "close to silence for 90 days, remove the marker to stop for good".
-- **Telegram:** one message listing newly opened PRs. No new PR, no message.
+- **Telegram, in propose mode:** one message listing newly opened PRs. No new PR, no message.
 - **There is no merge code.** A test asserts it.
 
 ### Access
@@ -216,12 +254,12 @@ Each of these cost time on 2026-12-24.
 |---|---|---|---|
 | 0 | Thanos reads 5-minute data in long queries | done | [JasonKoopmans/home-ops-hiro#1376](https://github.com/JasonKoopmans/home-ops-hiro/pull/1376) merged, flag live |
 | 1 | Finish the scripts, offline | builder (Ralph loop) | Tasks 1 to 8 ticked, `check.sh` passes, owner has read the diff |
-| 2 | Deploy, report-only | builder writes, owner merges | Task 9 merged. Two weekly runs succeed, and 5 containers match a query by hand |
+| 2 | Deploy, report-only | builder writes, owner merges | Task 9 merged. **The owner has read the results** of a first manual run and two weekly ones, tuned the settings if they were noisy, and said go. 5 containers match a query by hand |
 | 3 | Turn on PRs | owner, then builder | Task 10. The first PR changes one number, passes Flux Local, and the owner decides on it |
 | 4 | Dashboard, Postgres | builder | Tasks 11 and 12 |
 | 5 | Review after three months | owner | Keep, tune or delete |
 
-**Off switch:** set `RIGHTSIZER_PROPOSE` to `"false"`, or `suspend: true` on the CronJob. **Undo a bad change:** revert its PR.
+**Off switch:** set `RIGHTSIZER_MODE` to `report`, or `suspend: true` on the CronJob. **Undo a bad change:** revert its PR.
 
 **By hand, any time:** the four limit raises in *What the job would do today*. 2Gi is enough for `longhorn-manager`, whose high peak is over 45 days old. Cilium and
 Longhorn restart on every node, so give each its own PR.
@@ -230,7 +268,7 @@ Longhorn restart on every node, so give each its own PR.
 
 1. Create a GitHub App with contents and pull requests write, and install it on this repository only. `docs/agent-pipeline.md` describes a script that does this.
 2. Fill in and encrypt `app/secret.sops.yaml` with `app-id`, `installation-id` and `private-key`. The builder commits it with placeholders.
-3. Merge the change that sets `RIGHTSIZER_PROPOSE` to `"true"`.
+3. Merge the change that sets `RIGHTSIZER_MODE` to `propose`.
 
 ### Phase 4, what KRR cannot see
 
@@ -299,15 +337,16 @@ Do not edit check.sh, tests/fixtures/, tests/golden.json or tests/test_rules.py.
 - [ ] 3. `history.py`: the two Thanos queries per container, with the suffix for each kind. Test the query text and the parsing against a fake server.
 - [ ] 4. `markers.py`: find markers and rewrite numbers. Test on copies of the `thanos`, `longhorn-system`, `flux-instance` and `n8n` HelmReleases: the diff is only the
       changed numbers, and every case under *Which YAML to edit* is refused or accepted as written.
-- [ ] 5. `report.py`: the JSON lines and the OTLP payload. The fixtures give 95 of 102 and 5 tight limits.
+- [ ] 5. `report.py`: the JSON lines, the OTLP payload, the log table and the Telegram text. The fixtures give the example message in *Report mode*.
 - [ ] 6. `github.py`: App token, tarball download, branch, commit, PR, and the 90-day, 30-day and 3-open rules, against a fake API. A test asserts that no source file
       contains a merge call.
-- [ ] 7. `propose`: group rows by workload, order them, apply the Git-equals-live and health checks, write title and body, send one Telegram message.
-- [ ] 8. `rightsizer.py`: ties it together. Without `RIGHTSIZER_PROPOSE=true` it makes no write call at all, and a test proves it.
+- [ ] 7. `propose`: group rows by workload, order them, apply the Git-equals-live and health checks, write title and body, send one Telegram message for new PRs.
+- [ ] 8. `rightsizer.py`: ties it together. Unless `RIGHTSIZER_MODE` is `propose` it sends GitHub nothing but reads, and a test proves it. Report mode must
+      work without the GitHub App secret, because phase 2 runs before it exists.
 
 **After the loop**, in ordinary supervised sessions:
 
-- [ ] 9. Manifests per [runbook-add-app](runbook-add-app.md) and the table in *How it runs*, with `enableOTLPReceiver` in the same PR (it restarts Prometheus). Markers on
+- [ ] 9. Manifests per [runbook-add-app](runbook-add-app.md) and the tables in *How it runs*, in report mode, with `enableOTLPReceiver` in the same PR (it restarts Prometheus). Markers on
       `thanos-compactor`, `thanos-query`, `longhorn-manager`, `kustomize-controller`, `minecraft`, `n8n`, `loki` and `grafana-image-renderer`.
 - [ ] 10. The secret with placeholders, and the App's bot name beside `renovate[bot]` in `claude-code-review.yml`, so a number change does not trigger an AI review.
 - [ ] 11. Grafana panels for the two numbers, in a `grafana-dashboard-*.yaml`.

@@ -30,9 +30,9 @@ def summary(rows):
     return out
 
 
-def rows():
+def rows(steps=rules.DEFAULT_STEPS):
     scans = {t: load(f"fixtures/krr-{t}.json")["scans"] for t in rules.OWN_WINDOW}
-    return rules.evaluate(scans, load("fixtures/classes.json"), load("fixtures/history.json"))
+    return rules.evaluate(scans, load("fixtures/classes.json"), load("fixtures/history.json"), steps)
 
 
 class Golden(unittest.TestCase):
@@ -44,6 +44,22 @@ class Golden(unittest.TestCase):
     def test_never_lowers_a_limit(self):
         for r in rows():
             self.assertTrue(r["new_limit"] is None or r["new_limit"] > r["limit"], r["name"])
+
+    def test_steps_come_from_the_environment(self):
+        self.assertEqual(rules.Steps.from_env({}), rules.Steps(64, 128))
+        env = {"RIGHTSIZER_MEMORY_RAISE_MIB": "96", "RIGHTSIZER_MEMORY_CUT_MIB": "256"}
+        self.assertEqual(rules.Steps.from_env(env), rules.Steps(96, 256))
+        for bad in ("0", "-5", "lots"):
+            with self.assertRaises(ValueError):
+                rules.Steps.from_env({"RIGHTSIZER_MEMORY_CUT_MIB": bad})
+
+    def test_a_larger_step_means_fewer_proposals_and_the_same_fit(self):
+        def memory(steps, word):
+            return {k for k, v in summary(rows(steps))["proposals"].items() if k.endswith(" memory") and v[2] == word}
+
+        self.assertLess(memory(rules.Steps(memory_raise=100), "raise"), memory(rules.DEFAULT_STEPS, "raise"))
+        self.assertGreater(memory(rules.Steps(memory_cut=64), "cut"), memory(rules.DEFAULT_STEPS, "cut"))
+        self.assertEqual(summary(rows(rules.Steps(500, 500)))["fit"], load("golden.json")["fit"])
 
 
 if __name__ == "__main__":
