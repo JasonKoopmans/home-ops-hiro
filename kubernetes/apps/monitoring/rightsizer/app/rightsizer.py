@@ -76,7 +76,6 @@ def run(
     scans_by_tier, classes = measure.measure(pods, runner, thanos)
     rows = rules.evaluate(scans_by_tier, classes, fetch(scans_by_tier, thanos), steps)
     print(report.json_lines(rows), flush=True)
-    push_metrics(report.otlp(rows, int(now.timestamp()) * 10**9), prometheus)
 
     if proposing and now.day <= 7:
         token = github.app_token(
@@ -92,6 +91,8 @@ def run(
 
     if not proposing:
         notify(report.telegram(rows))
+    # Last, so that Prometheus being down fails the Job but does not cost the owner the report.
+    push_metrics(report.otlp(rows, int(now.timestamp()) * 10**9), prometheus)
 
 
 if __name__ == "__main__":

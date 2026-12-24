@@ -5,6 +5,7 @@ import json
 import pathlib
 import sys
 import unittest
+import urllib.error
 
 import rsa
 
@@ -135,6 +136,18 @@ class Run(unittest.TestCase):
     def test_the_memory_steps_come_from_the_environment(self):
         _, _, messages, _ = self.run_once({"RIGHTSIZER_MEMORY_RAISE_MIB": "512"})
         self.assertIn("Nothing to propose.", messages[0])
+
+    def test_prometheus_down_fails_the_run_after_the_report(self):
+        def down(method, path, query, body):
+            return (503, {}) if path.startswith("/api/v1/otlp") else respond(method, path, query, body)
+
+        with server(down) as (url, requests), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(urllib.error.HTTPError):
+                rightsizer.run(
+                    {"TELEGRAM_BOT_TOKEN": "bot", "TELEGRAM_CHAT_ID": "5"}, FIRST_WEEK, cluster, runner=krr,
+                    fetch=history, prometheus=url, github_api=url, telegram_api=url,
+                )  # fmt: skip
+        self.assertEqual(len([r for r in requests if r[1] == "/botbot/sendMessage"]), 1)
 
     def test_a_failed_pass_fails_the_run_and_says_nothing(self):
         with server(respond) as (url, requests):
