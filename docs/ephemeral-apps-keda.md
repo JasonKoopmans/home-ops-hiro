@@ -149,6 +149,10 @@ To pin an app awake — a long session, a batch job, debugging:
 kubectl annotate httpscaledobject/<app> -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
 ```
 
+**metube is different:** annotate `scaledobject/metube` instead. For the other apps the add-on copies the annotation from the
+`HTTPScaledObject` to the `ScaledObject` it creates; metube's `ScaledObject` is its own, so nothing copies it (read in the add-on 0.15.0
+source on 2026-12-24, not run). The same goes for any app with `skip-scaledobject-creation`.
+
 To release it back to autoscaling:
 
 ```bash
@@ -184,7 +188,9 @@ true zero-scale.
 `pnpm install`, `pnpm build`) on every pod start, so a cold request would have paid
 that build. It was replaced by `default/kdenlive`, which is deliberately not wired to
 KEDA: a render keeps running with the browser tab closed, and KEDA would see no
-connections and stop it. Kdenlive is scaled by hand; see its HelmRelease.
+connections and stop it. Kdenlive is scaled by hand; see its HelmRelease. Since 2026-12-24 that is no longer a blocker in
+principle: a second trigger keeps `metube` up through a download (*Next candidates*). Kdenlive would need something KEDA can ask
+whether a render is running; nobody has looked for one.
 
 ### One-time migration note
 
@@ -361,6 +367,24 @@ up while **any** trigger is active (proven on `metube`, below).
 - **Callers inside the cluster** that use the app's own Service do not wake it. Give them an `ExternalName`
   Service (`<app>-wake`) that points at the interceptor, list every spelling of its name in the `HTTPScaledObject` `hosts`, and call it on
   port 8080. Example: `kubernetes/apps/default/gotenberg/app/service-wake.yaml`.
+
+### Proving an app live, without writing to the cluster
+
+Only `flux reconcile`, reads and requests. Test through the hostname with `curl --resolve <host>:443:<envoy-internal IP>`, and
+in-cluster with `kubectl -n default exec -i <n8n pod> -- node - < script.js` (Node has `fetch`).
+
+1. **Wake:** wait for `spec.replicas` 0, send one request, note status and time. The interceptor adds `x-keda-http-cold-start: true`.
+2. **Long job, longer than the idle limit.** A request: send the body slowly (`Content-Length` up front, a line every 5s). A websocket:
+   hold it open. Background work: start something endless (for metube, a live HLS stream), close every request, and watch
+   `status.lastActiveTime` on the `ScaledObject` keep advancing. Compare the pod name before and after.
+3. **Idle:** time from the end of the last request to `spec.replicas` 0.
+4. **Helm upgrade at 0:** `flux -n default reconcile helmrelease <app> --force`; `spec.replicas` stays 0 and no pod appears.
+
+- **Read the response, not only the pod.** A slow upload to tika-ner "held" its pod for 17 minutes, but Tika had answered `408` after
+  300s. The pod was up only because its idle limit had not passed, so the test proved nothing. Look up the app's own limits first.
+- **If the KEDA operator is down, the idle clock does not see activity.** `lastActiveTime` stops, and the idle time later counts from
+  that old value, so an app can sleep sooner than expected after an outage (seen 2026-12-24). Check the operator's restarts before
+  blaming the app.
 
 **kroki, measured live 2026-12-24:** first request from 0 answered in 7.3s, a later one in 5.1s; one request held open for 420s kept the
 pod up past `scaledownPeriod: 300`; back to 0 about 312s after it ended; a forced Helm upgrade at 0 left it at 0, with no pod started.
