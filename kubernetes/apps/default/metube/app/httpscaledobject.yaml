@@ -1,0 +1,49 @@
+---
+# These two only tell the interceptor where each hostname goes, one Service each. The add-on
+# would create a ScaledObject per HTTPScaledObject, and two of them cannot share one
+# Deployment, so the scaling is in ./scaledobject.yaml. The idle time is set there too.
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: metube-main
+  annotations:
+    httpscaledobject.keda.sh/skip-scaledobject-creation: "true"
+spec:
+  hosts:
+    - metube.${SECRET_DOMAIN}
+  scaleTargetRef:
+    name: metube
+    service: metube-main
+    port: 8081
+  replicas:
+    min: 0
+    max: 1
+  scalingMetric:
+    concurrency:
+      targetValue: 100
+  timeouts:
+    # Boot took 43s, from pod created to Ready (2026-12-24).
+    conditionWait: 3m
+---
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: metube-browser
+  annotations:
+    httpscaledobject.keda.sh/skip-scaledobject-creation: "true"
+spec:
+  hosts:
+    - metube-files.${SECRET_DOMAIN}
+  scaleTargetRef:
+    name: metube
+    service: metube-browser
+    port: 8082
+  replicas:
+    min: 0
+    max: 1
+  scalingMetric:
+    concurrency:
+      targetValue: 100
+  timeouts:
+    # Boot took 43s, from pod created to Ready (2026-12-24).
+    conditionWait: 3m

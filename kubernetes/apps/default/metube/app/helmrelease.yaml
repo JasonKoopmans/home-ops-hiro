@@ -18,9 +18,9 @@ spec:
   values:
     controllers:
       main:
-        # 1 only until phase 2 of the KEDA wiring, so that the new probes and the queue
-        # check can be seen working. It has no route meanwhile.
-        replicas: 1
+        # KEDA owns the replica count (./scaledobject.yaml). null leaves the field out of
+        # the Deployment; the chart's default of 1 would start it at every Helm upgrade.
+        replicas: null
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -170,8 +170,8 @@ spec:
           http:
             port: *browserPort
 
-    # No `route:` block on purpose: the HTTPRoutes move to ./httproute.yaml so that they can
-    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
+    # No `route:` block on purpose: the HTTPRoutes in ./httproute.yaml point at the KEDA
+    # interceptor in the `keda` namespace. See docs/ephemeral-apps-keda.md.
 
     persistence:
       downloads:
