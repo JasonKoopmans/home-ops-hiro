@@ -492,9 +492,9 @@ spec:
       resources:
         requests:
           cpu: 50m
-          # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 12Mi without
-          # file cache); it replaces any earlier memory request reasoning here.
-          memory: 16Mi
+          # Not sized from the 45-day P90 (12Mi, an idle pod): one render peaks ~306Mi,
+          # so the request stays near that (checked 2026-12-24).
+          memory: 256Mi
         limits:
           # No CPU limit, per repo convention.
           memory: 1536Mi

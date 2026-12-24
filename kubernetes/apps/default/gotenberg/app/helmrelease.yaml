@@ -87,9 +87,9 @@ spec:
                 # the 2Gi limit below is what bounds a big document. Was 512Mi,
                 # which booked ~480Mi that the pod never touched. Revisit when
                 # 14 days of real conversions exist.
-                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 8Mi without
-                # file cache); it replaces any earlier memory request reasoning here.
-                memory: 16Mi
+                # Not sized from the 45-day P90 (8Mi, an idle pod): a conversion was seen at
+                # ~215Mi, so the request stays between the two (checked 2026-12-24).
+                memory: 128Mi
               limits:
                 # DELIBERATE EXCEPTION to the repo's "no CPU limits" convention.
                 # That convention exists because CFS throttling hurts latency-

@@ -119,9 +119,9 @@ spec:
             resources:
               requests:
                 cpu: 500m
-                # Request set 2026-12-24 to P90 plus 10% over 45 days (P90 251Mi without
-                # file cache); it replaces any earlier memory request reasoning here.
-                memory: 288Mi
+                # Not sized from the 45-day P90 (251Mi, mostly idle): a measured session used
+                # 0.94Gi to 1.8Gi, so the request stays at 1Gi (checked 2026-12-24).
+                memory: 1Gi
               limits:
                 memory: 6Gi
 
