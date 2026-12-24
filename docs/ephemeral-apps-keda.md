@@ -329,23 +329,24 @@ blobs. Those two answers can differ, which is the whole trap.
 
 ## Next candidates
 
-`tika-ner`, `gotenberg`, `kroki`, `metube`, `rsvp-reader`: used now and then, and scaled to 0 by hand. Two PRs per app
-that has a route, because Flux applies only the tip of `main`: the first adds the probe and drops the chart's `route:`, the second adds
+`tika-ner`, `gotenberg`, `kroki`, `metube`, `rsvp-reader`: used now and then, once scaled to 0 by hand, all on KEDA since 2026-12-24.
+For the next app, copy `kroki` (hostname only), `gotenberg` (in-cluster callers) or `metube` (background work). Two PRs per app that
+has a route, because Flux applies only the tip of `main`: the first adds the probe and drops the chart's `route:`, the second adds
 the KEDA wiring once the probe has passed live and the old HTTPRoute is gone.
 
 **What keeps an app awake:** requests in flight through the interceptor (an open websocket counts), not an open browser tab. Work
 that outlives the request needs a second signal: our own `ScaledObject` (annotate the `HTTPScaledObject` with
 `httpscaledobject.keda.sh/skip-scaledobject-creation: "true"`) with an `external-push` trigger
-(`scalerAddress: keda-add-ons-http-external-scaler.keda:9090`) plus a `metrics-api` or `prometheus` trigger. That a workload stays
-active while **any** trigger is active is general KEDA behaviour, not yet confirmed for this pairing: `metube` proves it.
+(`scalerAddress: keda-add-ons-http-external-scaler.keda:9090`) plus a `metrics-api` or `prometheus` trigger. The workload stays
+up while **any** trigger is active (proven on `metube`, below).
 
 | Order | App | Readiness probe (checked 2026-12-24) | Stay-awake signal | Watch for |
 |---|---|---|---|---|
 | 1 | `kroki` | **done 2026-12-24** | none needed | results below |
 | 2 | `rsvp-reader` | **done 2026-12-24** | none needed | was public with no login: moved to `envoy-internal`; results below |
 | 3 | `gotenberg` | **done 2026-12-24** | none needed | no route; callers use `gotenberg-wake`; results below |
-| 4 | `tika-ner` | yes | none needed | image pulls have taken 20 minutes; each wake downloads its models; `responseHeader: 15m` |
-| 5 | `metube` | yes, on both containers | `metrics-api`, through blackbox-exporter (below) | two hostnames on one Deployment: one `ScaledObject` with a trigger per `HTTPScaledObject` |
+| 4 | `tika-ner` | **done 2026-12-24** | none needed | callers use `tika-ner-wake`; results below; image pulls have taken 20 minutes; each wake downloads its models; `responseHeader: 15m` |
+| 5 | `metube` | **done 2026-12-24** | `metrics-api`, through blackbox-exporter (below) | two hostnames on one Deployment: one `ScaledObject` with a trigger per `HTTPScaledObject`; results below |
 
 - **Do not point `metrics-api` at the app itself.** At 0 it cannot answer, and KEDA 2.20.2 treats a failed request as a broken trigger:
   the `ScaledObject` goes not ready, and with no other trigger active it blocks scaling down. Ask through a blackbox-exporter module that
@@ -372,6 +373,21 @@ is that it had reached that dying pod, so a client should reconnect.
 **gotenberg, measured live 2026-12-24:** woken from the n8n pod through `gotenberg-wake`, a small document came back as a PDF in 6.1s from
 0 and 0.2s warm; back to 0 after 305s; stayed at 0 after a forced Helm upgrade. Egress still timed out, and a pod other than n8n still
 could not reach port 3000 directly.
+
+**tika-ner, measured live 2026-12-24:** woken from the n8n pod through `tika-ner-wake`, named entities came back in 88.5s from 0.
+Back to 0 about 912s after the last activity KEDA recorded (idle limit 900s); stayed at 0 after a forced Helm upgrade.
+**Tika's own limits come first:** it refuses an upload that takes over 300s (`408`), and stops a parse after 120s without
+progress, which a 400 KB plain text hit. Named-entity recognition reports no progress, so such a job never nears the 900s idle limit.
+Send large texts in pieces. A longer job that does make progress, such as OCR, is not tested here.
+
+**metube, measured live 2026-12-24:** woke in 23s through either hostname. **A download kept it up on its own:** an endless test stream, with
+no request open, held the same pod for 483s (idle limit 300s), and `lastActiveTime` kept advancing; back to 0 about 312s after the
+download was cancelled; stayed at 0 after a forced Helm upgrade. The KEDA operator was down for about 2 of those minutes, and the pod
+stayed up through that too. MeTube's subscriptions are not checked while it sleeps (none existed).
+
+**Load-testing on `hiro-cmp-05`:** the 400 KB tika-ner job ran there while Knative upgrade jobs started. Disk stalls reached 25%, up to 18 pods
+went unready for about 3 minutes, and the KEDA operator restarted; all recovered. Which load weighed more is not known. Check where a
+pod landed before sending it a heavy test.
 
 ## Explicitly not covered
 
