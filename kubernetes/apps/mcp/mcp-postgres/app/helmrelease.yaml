@@ -93,6 +93,7 @@ spec:
     # adding a mount back if a future version needs scratch space.
 
     defaultPodOptions:
+      priorityClassName: homelab-low
       automountServiceAccountToken: false
       securityContext:
         # The image runs as root by default (no USER in its Dockerfile —

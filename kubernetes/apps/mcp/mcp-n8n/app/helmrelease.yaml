@@ -118,6 +118,7 @@ spec:
                 memory: 384Mi
 
     defaultPodOptions:
+      priorityClassName: homelab-low
       # Talks to the n8n API over HTTP; never to the Kubernetes API.
       automountServiceAccountToken: false
       securityContext:

@@ -135,7 +135,8 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
 
 ## Calling local Ollama from n8n
 
-`default/ollama` ([ollama-oom-rca](ollama-oom-rca.md), [spike-local-llm-hosting](spike-local-llm-hosting.md)) is reachable in-cluster
+`default/ollama` ([ollama-oom-rca](ollama-oom-rca.md), [spike-local-llm-hosting](spike-local-llm-hosting.md)) is parked at 0
+replicas (2026-12-23, [local-llm](local-llm.md)). When running it is reachable in-cluster
 at `http://ollama.default.svc.cluster.local:11434` from the n8n pod only (NetworkPolicy; a blocked caller sees a hang, then a timeout).
 
 - **Use the native route, not HTTP Request.** The Text Classifier node takes any chat model sub-node, so replace the Anthropic Chat

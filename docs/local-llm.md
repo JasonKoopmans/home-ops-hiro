@@ -64,6 +64,9 @@ Measured 2026-12-19 with prompts of about 360 tokens, one run on Ollama and two 
 
 Ollama also took 29 s to load its model on that first request, and its context is capped at 4,096 tokens.
 
+**Parked 2026-12-23:** `default/ollama` is at 0 replicas and keeps its model on its PVC. To bring it back set `replicas: 1` in its
+HelmRelease; until then `ollama.default.svc.cluster.local` has no endpoints.
+
 ## Decisions and open choices
 
 Researched 2026-12-19. Nothing in this section is built unless it says so.

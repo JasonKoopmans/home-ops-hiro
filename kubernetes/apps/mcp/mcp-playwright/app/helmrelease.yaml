@@ -157,6 +157,7 @@ spec:
                 memory: 2Gi
 
     defaultPodOptions:
+      priorityClassName: homelab-low
       # Never calls the Kubernetes API — no ServiceAccount token needed.
       automountServiceAccountToken: false
       securityContext:

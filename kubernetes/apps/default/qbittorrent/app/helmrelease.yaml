@@ -121,6 +121,7 @@ spec:
 
 
     defaultPodOptions:
+      priorityClassName: homelab-low
       securityContext:
         fsGroup: 1001
         fsGroupChangePolicy: OnRootMismatch

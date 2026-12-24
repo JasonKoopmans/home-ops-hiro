@@ -14,8 +14,14 @@ spec:
     kind: OCIRepository
     name: ollama
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-low
     controllers:
       main:
+        # Parked 2026-12-23: nothing has called it since a manual test on
+        # 12-22, and n8n uses the Mac Pro (docs/local-llm.md). The model stays
+        # on the PVC; set 1 to bring it back.
+        replicas: 0
         # Single replica on an RWO volume: app-template defaults to Recreate,
         # so a roll cannot deadlock on a Multi-Attach.
         pod:
@@ -101,12 +107,9 @@ spec:
                 drop: ["ALL"]
             resources:
               requests:
-                # 1000m, not the ~2.3 CPUs it burned: cmp-01 has 2.95 allocatable
-                # and ~1.2 requested by others, and 1500m would have put cmp-01
-                # at 91% requested and not fit on cmp-02 at all.
-                # The limit below, not the request, bounds usage. Revisit with
-                # docs/revisit-register.md #20.
-                cpu: 1000m
+                # For when it is brought back. The limit below, not the
+                # request, bounds usage (it burned ~2.3 CPUs uncapped).
+                cpu: 100m
                 memory: 4Gi
               limits:
                 # DELIBERATE CPU LIMIT (exception to the repo convention): CPU

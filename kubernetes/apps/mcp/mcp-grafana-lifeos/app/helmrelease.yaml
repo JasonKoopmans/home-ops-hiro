@@ -166,6 +166,7 @@ spec:
                 memory: 256Mi
 
     defaultPodOptions:
+      priorityClassName: homelab-low
       automountServiceAccountToken: false
       securityContext:
         # UID read from the image's own Dockerfile (debian:bookworm-slim

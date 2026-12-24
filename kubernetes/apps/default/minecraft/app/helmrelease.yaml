@@ -10,18 +10,23 @@ spec:
     name: minecraft
   interval: 30m
   values:
+    extraPodSpec:
+      priorityClassName: homelab-low
+    # Time to save the world when the pod is evicted or rolled.
+    terminationGracePeriodSeconds: 90
     image:
       repository: ghcr.io/itzg/minecraft-server
       tag: 2026.12.0-java25
-    # Memory/CPU are informed guesses for ~10 players (Paper + Geyser + ViaVersion),
-    # not measured: revisit with max_over_time(container_memory_working_set_bytes) after a
-    # week of real play. Heap is explicit (MEMORY) so it cannot drift with the limit.
+    # Heap is explicit (MEMORY) so it cannot drift with the limit. Memory request is
+    # P90 plus 10% and the limit is 1.5x the peak of about 3.3Gi, from only 2 days of
+    # data (checked 2026-12-23): re-measure after two weeks of real play. CPU p99 was
+    # about 500m; the request is the share under contention, not a cap.
     resources:
       limits:
         memory: 5Gi
       requests:
-        cpu: 500m
-        memory: 4Gi
+        cpu: 200m
+        memory: 3632Mi
     securityContext:
       runAsUser: &APP_UID 568
       fsGroup: &APP_GID 568

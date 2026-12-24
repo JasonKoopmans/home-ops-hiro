@@ -49,6 +49,7 @@ spec:
                 # Bumped to ~1.5x that peak.
                 memory: 192Mi
     defaultPodOptions:
+      priorityClassName: homelab-low
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
