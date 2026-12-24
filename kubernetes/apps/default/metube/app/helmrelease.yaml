@@ -92,7 +92,7 @@ spec:
                 custom: true
                 spec:
                   httpGet: &browserHealth
-                    path: /
+                    path: /healthz
                     port: &browserPort 8082
                   periodSeconds: 30
                   timeoutSeconds: 5
@@ -148,6 +148,8 @@ spec:
 
             :8082 {
               root * /downloads
+              # For the probes: answers without listing the directory.
+              respond /healthz 200
               # MeTube keeps its queue/history state (and, if ever configured,
               # cookies) under STATE_DIR, which defaults to /downloads/.metube —
               # hide it so this listing only ever exposes downloaded media.
