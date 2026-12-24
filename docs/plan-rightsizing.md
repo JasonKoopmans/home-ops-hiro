@@ -318,7 +318,8 @@ root=$(git rev-parse --show-toplevel)
 stuck=0
 for i in $(seq 1 25); do
   before=$(grep -c '^- \[x\]' TASKS.md || true)
-  claude -p "$(cat PROMPT.md)" --restricted --strict-mcp-config --add-dir "$root" --permission-mode acceptEdits --max-budget-usd 3 \
+  claude -p "$(cat PROMPT.md)" --model claude-sonnet-5-6 --effort medium \
+    --restricted --strict-mcp-config --add-dir "$root" --permission-mode acceptEdits --max-budget-usd 3 \
     --tools "Read,Edit,Write,Grep,Glob,Bash" --allowedTools "Bash(./check.sh)" "Bash(git add:*)" "Bash(git commit:*)"
   after=$(grep -c '^- \[x\]' TASKS.md || true)
   grep -q '^- \[ \]' TASKS.md || { echo "all tasks done"; break; }
