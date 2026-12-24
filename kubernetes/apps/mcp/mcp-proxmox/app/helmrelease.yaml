@@ -27,7 +27,9 @@
 #     below) is not bound by the allowlist and can call the Proxmox API
 #     directly. Treat the Secret as the real credential.
 #   * Any client that can reach this endpoint can call the 53 served tools.
-#     That includes n8n workflows and Hermes, which routinely read untrusted
+#     networkpolicy.yaml admits only the envoy-internal gateway, but a pod can
+#     still use the gateway's hostname if it holds the bearer token. That
+#     matters for n8n workflows and Hermes, which routinely read untrusted
 #     input — the ordinary prompt-injection path from "summarise this log" to
 #     a tool call. The high-risk gate does not help: COMMAND_POLICY_HIGH_RISK_MODE
 #     defaults to audit_only (log and allow), and nothing here enforces it.
