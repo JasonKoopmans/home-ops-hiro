@@ -1,0 +1,49 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/networking.k8s.io/networkpolicy_v1.json
+#
+# Egress only: CoreDNS and the CNPG `postgres` cluster, the backend in
+# DATABASE_URI.
+#
+# A wrong rule here is a restart loop, not a slow tool: the server does not
+# open its port until the database answers, and the probes check that port.
+#
+# Ingress is left open (absent from policyTypes), like every sibling.
+# Shape and traps: docs/mcp-onboarding.md, "Egress restriction".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-postgres
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-postgres
+  policyTypes:
+    - Egress
+  egress:
+    # CoreDNS, to resolve the backend's Service name.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Every instance of the cluster, not only the primary, so a failover needs
+    # no policy change. podRole keeps out other pods CNPG labels with the
+    # cluster name, such as its Jobs and poolers.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: database
+          podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres
+              cnpg.io/podRole: instance
+      ports:
+        - port: 5432
+          protocol: TCP
