@@ -22,6 +22,10 @@ This table is for Longhorn, where the refusal to start on an older binary is pro
 by default: a downgrade between two Silo releases has not been tested here, and rollback may be what restores S3. Judge each
 bump from its release notes ([silo-operations](silo-operations.md)).
 
+**Not yet proven live** (2026-12-23): no upgrade has failed on the cluster under `RetryOnFailure`; no-rollback rests on
+the kind reproduction below. If one does, check the release history shows no rollback, then delete this note.
+`flux suspend` stops the retries but also silences `FluxResourceNotReady`, so resume when done.
+
 `kubernetes/flux/cluster/ks.yaml` patches `upgrade.strategy: RemediateOnFailure` with `retries: 2` onto every
 HelmRelease, so Flux rolls a failed upgrade back (Longhorn is patched out, below). For an app that persists its own version and refuses to run on an older binary, a slow upgrade then turns into
 an outage that repairs nothing and repeats.
