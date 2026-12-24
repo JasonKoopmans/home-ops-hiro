@@ -345,8 +345,11 @@ active while **any** trigger is active is general KEDA behaviour, not yet confir
 | 2 | `rsvp-reader` | **done 2026-12-24** | none needed | was public with no login: moved to `envoy-internal`; results below |
 | 3 | `gotenberg` | **done 2026-12-24** | none needed | no route; callers use `gotenberg-wake`; results below |
 | 4 | `tika-ner` | yes | none needed | image pulls have taken 20 minutes; each wake downloads its models; `responseHeader: 15m` |
-| 5 | `metube` | none, add first | `metrics-api` on `GET /history`, `valueLocation: queue.#`; verify the endpoint live | `replicas: 0` in Git today; fallback: `prometheus` on received bytes |
+| 5 | `metube` | yes, on both containers | `metrics-api`, through blackbox-exporter (below) | two hostnames on one Deployment: one `ScaledObject` with a trigger per `HTTPScaledObject` |
 
+- **Do not point `metrics-api` at the app itself.** At 0 it cannot answer, and KEDA 2.20.2 treats a failed request as a broken trigger:
+  the `ScaledObject` goes not ready, and with no other trigger active it blocks scaling down. Ask through a blackbox-exporter module that
+  matches the body (`http_metube_downloading`): `probe_success` is 0, not an error, for a sleeping app.
 - Set `controllers.<name>.replicas: null`, replacing any parked `0`. Otherwise each Helm upgrade fights KEDA.
 - Move each `route:` to an `httproute.yaml` in two commits (*One-time migration note*), and `dependsOn` the add-on.
 - Nothing polls these apps (no Homepage `siteMonitor`, no blackbox probe), and the volume alert ignores detached volumes (checked
