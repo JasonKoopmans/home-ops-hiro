@@ -1,0 +1,42 @@
+---
+# Every hostname this repo publishes to the internet. Flux Local Test fails a PR
+# that publishes one missing from this list, or leaves an entry nothing uses.
+# Read docs/public-exposure.md before adding a line.
+#
+# route:      <namespace>/<name> of the HTTPRoute, or of the Knative Service
+# protection: what stops a stranger, one of
+#   cloudflare-access  sign-in at Cloudflare before the app is reachable
+#   signed-webhook     machine caller; the receiver verifies a secret or signature
+#   app-login          only the app's own login page
+#   none               anyone can use it; `why` must say why that is fine
+# The check cannot see Cloudflare, so cloudflare-access here is a statement to
+# keep true, not something CI proves.
+hostnames:
+  - host: echo.${SECRET_DOMAIN}
+    route: default/echo
+    protection: none
+    why: Smoke-test target for the public path; holds no data. The blackbox DNS probe also resolves it.
+  - host: flux-webhook.${SECRET_DOMAIN}
+    route: flux-system/github-webhook
+    protection: signed-webhook
+    why: GitHub push notifications to the Flux Receiver.
+  - host: knative-smoke.default.${SECRET_DOMAIN}
+    route: default/knative-smoke
+    protection: none
+    why: Knative smoke test; holds no data.
+  - host: rsvp-reader.${SECRET_DOMAIN}
+    route: default/rsvp-reader
+    protection: none
+    why: Scaled to zero (checked 2026-12-24). Decide its protection before scaling it up.
+  - host: workflow.${SECRET_DOMAIN}
+    route: default/n8n-app
+    protection: app-login
+    why: n8n editor, used from devices that cannot run Tailscale. Cloudflare Access is planned.
+  - host: workflow-hook.${SECRET_DOMAIN}
+    route: default/n8n-webhooks
+    protection: signed-webhook
+    why: n8n webhooks, path /webhook only. Each workflow must authenticate its own callers (not audited, 2026-12-24).
+  - host: workspaces.${SECRET_DOMAIN}
+    route: default/guacamole
+    protection: cloudflare-access
+    why: Remote desktop. Scaled to zero (checked 2026-12-24).

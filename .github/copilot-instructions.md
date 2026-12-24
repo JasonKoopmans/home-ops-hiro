@@ -158,6 +158,10 @@ Do **not** add `metadata.namespace`, `commonMetadata`, `retryInterval`, `timeout
   - `envoy-internal` — for services accessible only on the private home network
 - **Cloudflared** handles secure tunneling for public-facing services; **external-dns** manages Cloudflare DNS records; **k8s_gateway** provides split-horizon DNS internally. k8s_gateway's upstream moved to Codeberg (charts and images on `codeberg.org`, ghcr frozen) and its 4.x chart renders old values without error while serving the wrong zone: read `docs/k8s-gateway.md` before touching it.
 
+**`envoy-external` means public to the whole internet.** The tunnel sends every hostname to it, so attaching a route is all it takes.
+Default to `envoy-internal`. A public hostname needs an entry in `.github/public-hostnames.yaml` naming what protects it, or Flux Local
+fails the PR. **Never add that entry just to turn CI green: ask the owner first**, and read `docs/public-exposure.md`.
+
 **Two ways to expose a service — pick by chart type:**
 
 1. **app-template apps:** use the chart's built-in `route:` block in the HelmRelease values (no separate file):
@@ -355,6 +359,7 @@ Machine config lives in `talos/`, rendered by [topf](https://github.com/postfina
 ## What NOT to Do
 
 - **Do not create `Ingress` resources.** This cluster uses Gateway API `HTTPRoute` (or app-template `route:` blocks).
+- **Do not attach a route to `envoy-external`, or add to `.github/public-hostnames.yaml`,** unless the owner asked for that app to be public.
 - **Do not reference storage classes** other than the Longhorn classes listed above.
 - **Do not commit plaintext secrets.** Use `*.sops.yaml` files.
 - **Do not modify `kubernetes/flux/`** unless explicitly asked — this is the Flux entry point, and app/namespace additions never require it.
