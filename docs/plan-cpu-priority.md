@@ -129,8 +129,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 | 4 | System-tier gaps | merged, #1361 (2026-12-23) |
 | 5 | `homelab-low`, park Ollama | merged, #1366 (2026-12-23) |
 | 6 | `homelab-apps` | merged, #1369 (2026-12-23) |
-| 7 | Monitoring | in review (2026-12-23); Prometheus request still to set from 14 days of data, from 2027-01-06 |
-| 8 | Network, certificates, Flux | not started |
+| 7 | Monitoring | merged, #1371 (2026-12-24); Prometheus request still to set from 14 days of data, from 2027-01-06 |
+| 8 | Network, certificates, Flux | in review (2026-12-24) |
 | 9 | Data | not started |
 | 10 | `agent-eshop` requests | not started |
 | 11 | Everything else, and the unclassified alert | not started |
@@ -515,7 +515,7 @@ Class: `homelab-critical` on the ingress and DNS rows; `system-cluster-critical`
 | `cloudflare-tunnel` | 21 | 25 | 64 to 32 | 256 to 128 |
 | `cloudflare-dns` | 25 | 32 | 64 to 32 | keep |
 | `k8s-gateway` | 23 | 25 | 64 to 32 | keep |
-| `cert-manager` | 30 | 36 | 128 to 48 | 256 to 128 |
+| `cert-manager` | 30 | 36 | 128 to 48 | 256 to 192 (the binary is 91Mi) |
 | `cainjector` | 73 | 76 | 64 to 80 | keep |
 | cert-manager `webhook` | 16 | 18 | 64 to 32 | keep |
 | `flux-operator` | 182 | 201 | 64 to 208 | keep |
