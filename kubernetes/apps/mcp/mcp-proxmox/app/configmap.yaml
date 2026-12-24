@@ -50,3 +50,49 @@ data:
     Z84Zrjz4OR3bofCHwqRY2NJV9ccj/iAY/89j44YuC7gb/Db5oVCGs1S0fSn/V8W5
     tQ==
     -----END CERTIFICATE-----
+---
+# Failover for the Proxmox API. HAProxy runs beside the server in the same pod
+# and passes TLS through to the first host that is up, so losing vm01 no longer
+# takes the MCP server down. It never decrypts: the server still verifies the
+# host's certificate, which works because every PVE host's own certificate
+# lists 127.0.0.1 (checked 2026-12-24 on all of them).
+#
+# Every host here must also be in networkpolicy.yaml. The addresses come from
+# the encrypted ../../proxmox-hosts.sops.yaml: keep them out of this public repo.
+# Left out on purpose: vm04 (retired) and vm07 (being repurposed). It cannot help
+# when the Proxmox cluster has no quorum: hosts then refuse changes, whichever
+# one answers.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcp-proxmox-haproxy
+data:
+  haproxy.cfg: |
+    global
+      maxconn 200
+      log stdout format raw local0 notice
+
+    defaults
+      mode tcp
+      log global
+      timeout connect 3s
+      timeout client 5m
+      timeout server 5m
+      retries 2
+      option redispatch
+
+    frontend local
+      bind 127.0.0.1:8006
+      default_backend pve
+
+    backend pve
+      # First host that is up, in this order, rather than spreading calls.
+      balance first
+      option httpchk GET /
+      default-server check check-ssl verify required ca-file /certs/pve-root-ca.pem inter 5s fall 2 rise 2 on-marked-down shutdown-sessions
+      server vm01 ${PVE_VM01}:8006
+      server vm02 ${PVE_VM02}:8006
+      server vm03 ${PVE_VM03}:8006
+      server vm05 ${PVE_VM05}:8006
+      server vm06 ${PVE_VM06}:8006
+      server vm08 ${PVE_VM08}:8006

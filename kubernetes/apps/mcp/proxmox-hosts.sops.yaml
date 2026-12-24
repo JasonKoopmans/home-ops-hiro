@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: proxmox-hosts
+stringData:
+  PVE_VM01: ENC[AES256_GCM,data:oSU16Ng6OcW1q9tI,iv:aZTJ2qekZGg8uq8lysGVV/qtR5cuQuZb0yWWOQL7p5c=,tag:cJT+FvHykhH8KagGz3rwwA==,type:str]
+  PVE_VM02: ENC[AES256_GCM,data:+/yXgVsGtVwSFTKl,iv:nkOhdLnCGqO5ysyj4Yy+Q69H6qSsMc3k0/j2qZ5fopo=,tag:RumdxXyFVA3OWEIWm6d0zQ==,type:str]
+  PVE_VM03: ENC[AES256_GCM,data:W4X+TM9R6lH4Yf3r,iv:iG5bE/QT1bmwAvAXshyf9YvddedEzpqiBlh0T5IFJ0A=,tag:TLxT0+F4C1mLyx7u82iAcw==,type:str]
+  PVE_VM05: ENC[AES256_GCM,data:CVxTat5Tqv3uPNvM,iv:EPZXYqIlMjOLXSSnZUhYN2ppB7BvklCEhYjmQlgZNco=,tag:pTZkBPGg6xD5CsKivobK/w==,type:str]
+  PVE_VM06: ENC[AES256_GCM,data:DLGKWitZrN1HrWif,iv:7yf1ouqKM/rmTeNv7/puO3U7IOoySH/RrRMRvIYDu+8=,tag:UgF8yAhDetBTXUbdN3EcvQ==,type:str]
+  PVE_VM08: ENC[AES256_GCM,data:PPEF9Oc1xo32bh8W,iv:67H2C89R8qX2TcY2NCGdmNfnY8RV4d4AyCFLPY5B3qY=,tag:zbQd0s4tkm/FAhB6/fLx3Q==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBSTEMxNFF1aFdDNVNBVjhP
+        MFFGN0dKZXkrdWVaR1VSYkcvNDltRmFrdTBrCnA2eVd4MlJXNm1uN1ZVeG8vVjJD
+        ckhnVmpSbjJ3Q0VMbFpEV2tiVzhnSmMKLS0tIGVjZVAxR01OUDIrZXdmRFlzRGVC
+        VEdmYW42bDJvRUZza1FiMU9ES0prR0UKKnb9ZxWkc3tGMiABdZt7tAbcXHD1jyyc
+        y5g2zEY+usWH8LXcZclleGIdTGYcDUQBuKvzvfqmfbW4RtVX1TUtjQ==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age1gekuxnpd95l5j8gsvmpsn2mewnevd0c5y5v66p4trzcqhmpn0svqkmnyy7
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-24T19:46:36Z"
+  mac: ENC[AES256_GCM,data:0BlzvIVNVKueQTg6einbtm8JLblxf0wWKbBxr2/Cl0ME7kKf+a311Pzg4ceE45ALYP+0ycnS9s9qTPO89ED2bVAxV5iX0M+nkywws0lICuIIFe752kYF2icuaQVZDDj5U89iCa2HheAVD2fRy6tARf7sP8vQ+JPRAvqMTGh3CUc=,iv:MVY80bweG8OkPjBOMNefWE6mDOOhhM/1RshzU7b6/PI=,tag:fYxiKs4zJtSn9wFOh3ClLA==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.2
