@@ -9,11 +9,14 @@ Last run: 2026-12-20, release.2026-11-12 to release.2026-12-16, both instances, 
 
 ## What is true of every Silo bump
 
-- **One-way.** Silo writes persistent metadata; the old binary reading it logs `Unknown xl meta version 3` (rehearsed 2026-10-30).
-  Rolling downgrade is unsupported. The undo is a Longhorn snapshot revert, not a Git revert.
-- **Never let Flux roll it back.** `cluster-apps` sets `upgrade.remediation.retries: 2`, so a failed upgrade would roll
-  back onto the old binary against a volume the new one touched. `remediateLastFailure: false` would not prevent that
-  ([gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback)). Hence: suspend first.
+- **Do not count on going back.** The old 2024 MinIO binary reading Silo-written metadata logs `Unknown xl meta version 3`
+  (rehearsed 2026-10-30). A downgrade from one Silo release to the previous one has **not** been tested here. Silo keeps the
+  `.minio.sys` format, but some releases add records that older ones may not read, and their notes say rolling downgrade is
+  unsupported (2026-09-16, 2026-10-18) or warn against it (2026-11-09). Read the notes for each bump.
+- **Flux will roll a failed upgrade back.** `cluster-apps` sets `upgrade.remediation.retries: 2`. Suspending first only
+  chooses *when* the upgrade starts; after `flux resume` the rollback still applies. If a release's notes rule out going
+  back, add a temporary `strategy: RetryOnFailure` patch for both releases before merging
+  ([gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback)).
 - **No Longhorn backups exist for either volume** (class `longhorn-2-no-backup`; `recordings` has its own offsite copy through the hourly
   S3 mirror). The snapshot is the only local undo, and it lives on the same replicas as the data.
 - **No probes** on the Silo Deployments, so Flux calls the rollout healthy as soon as the container starts. Read the pod log and

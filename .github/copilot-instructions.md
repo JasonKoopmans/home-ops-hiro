@@ -57,8 +57,7 @@ The `cluster-apps` Kustomization also patches defaults onto everything it applie
 - Every child **Kustomization** gets `decryption: sops` and `deletionPolicy: WaitForTermination`.
 - Every **HelmRelease** gets install/upgrade/rollback defaults (e.g., `crds: CreateReplace`, upgrade remediation, rollback cleanup).
   That remediation **rolls a failed upgrade back**. An app that records its own version and refuses an older binary
-  (Longhorn, Silo/MinIO) must only roll forward: read `docs/gotchas-flux-helm.md` (*Rollback is unsafe*) before adding or
-  upgrading one.
+  (Longhorn) must only roll forward: read `docs/gotchas-flux-helm.md` (*Rollback is unsafe*) before adding or upgrading one.
 
 **Do not repeat blocks that are already provided by these patches** — new `ks.yaml` files don't need a `decryption` section. Only add HelmRelease remediation overrides when you need behavior different from the cluster defaults.
 
