@@ -35,6 +35,9 @@ Copy a similar existing app rather than writing one from scratch: `default/echo`
      # - ./secret.sops.yaml
    ```
 
+   **Routes go on `envoy-internal`.** `envoy-external` publishes the app to the internet and needs the owner's decision and an
+   allowlist entry: [public-exposure](public-exposure.md).
+
 6. **Register the app** in the parent group's `kustomization.yaml`:
    ```yaml
    resources:

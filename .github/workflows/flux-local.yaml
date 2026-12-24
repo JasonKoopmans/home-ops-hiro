@@ -29,6 +29,8 @@ jobs:
             kubernetes/**
             .mise.toml
             .github/workflows/flux-local.yaml
+            .github/public-hostnames.yaml
+            scripts/check-public-hostnames*.py
 
   test:
     name: Flux Local Test
@@ -78,6 +80,15 @@ jobs:
           fi
           flux_local "${image}" \
             test --enable-helm --all-namespaces --path /workspace/kubernetes/flux/cluster -v
+
+          # Attaching a route to envoy-external publishes it to the internet, and
+          # nothing else in CI says so. See docs/public-exposure.md.
+          echo "::group::Public hostname allowlist"
+          flux_local "${image}" \
+            build all --enable-helm --output-file /workspace/rendered.yaml kubernetes/flux/cluster
+          flux_local --entrypoint python3 "${image}" scripts/check-public-hostnames.test.py
+          echo "::endgroup::"
+          flux_local --entrypoint python3 "${image}" scripts/check-public-hostnames.py rendered.yaml
 
   diff:
     name: Flux Local Diff
