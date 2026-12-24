@@ -18,6 +18,16 @@ spec:
     kind: OCIRepository
     name: agent-eshop
   interval: 1h
+  # The chart has no priority class value (0.1.3).
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: CronJob
+            patch: |
+              - op: add
+                path: /spec/jobTemplate/spec/template/spec/priorityClassName
+                value: homelab-standard
   values:
     image:
       repository: ghcr.io/jasonkoopmans/agent-runner

@@ -13,11 +13,12 @@ spec:
     reloader:
       readOnlyRootFileSystem: true
       deployment:
+        priorityClassName: homelab-standard
         # 14d peak 125Mi (checked 2026-12-12); limit ~2x.
         resources:
           requests:
             cpu: 10m
-            memory: 64Mi
+            memory: 96Mi
           limits:
             memory: 256Mi
       podMonitor:

@@ -34,7 +34,7 @@ spec:
             # Bumped to match steady state (2026-08-08).
             resources:
               requests:
-                memory: 128Mi
+                memory: 160Mi
                 cpu: 10m
               limits:
                 memory: 384Mi
@@ -43,6 +43,7 @@ spec:
       homepage: {}
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       automountServiceAccountToken: true
 
     service:

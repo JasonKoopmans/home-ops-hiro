@@ -425,6 +425,7 @@ spec:
     # the whole org, not just one panel, so it's left for a deliberate
     # follow-up decision rather than bundled in here.
     imageRenderer:
+      priorityClassName: homelab-standard
       enabled: true
       image:
         # The hint must be the line directly above `tag:`: the regex manager in
@@ -491,7 +492,7 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 256Mi
+          memory: 16Mi
         limits:
           # No CPU limit, per repo convention.
           memory: 1536Mi

@@ -129,7 +129,7 @@ spec:
                 # p95 191Mi, average 193Mi, max 838Mi (a burst). Request is ~2x
                 # the steady state; the burst runs against the 4Gi limit, not the
                 # booking. Was 1Gi.
-                memory: 384Mi
+                memory: 224Mi
               limits:
                 cpu: 2000m
                 memory: 4Gi
@@ -144,6 +144,7 @@ spec:
               runAsUser: 35002
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       securityContext:
         fsGroup: 35002
         fsGroupChangePolicy: OnRootMismatch

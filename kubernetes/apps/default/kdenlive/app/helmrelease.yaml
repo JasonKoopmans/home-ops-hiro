@@ -30,6 +30,7 @@ spec:
       retries: 3
   values:
     defaultPodOptions:
+      priorityClassName: homelab-standard
       automountServiceAccountToken: false
       securityContext:
         # The image chowns /config itself but not /media.
@@ -118,7 +119,7 @@ spec:
             resources:
               requests:
                 cpu: 500m
-                memory: 1Gi
+                memory: 288Mi
               limits:
                 memory: 6Gi
 

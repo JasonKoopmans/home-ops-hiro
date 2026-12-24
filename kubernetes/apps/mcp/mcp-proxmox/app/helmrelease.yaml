@@ -154,11 +154,12 @@ spec:
               requests:
                 cpu: 10m
                 # Measured at ~62Mi serving requests.
-                memory: 96Mi
+                memory: 80Mi
               limits:
                 memory: 384Mi
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       # Talks to the Proxmox API over HTTPS, never to the Kubernetes API.
       automountServiceAccountToken: false
       securityContext:

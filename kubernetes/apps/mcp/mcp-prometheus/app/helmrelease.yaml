@@ -85,11 +85,12 @@ spec:
                 # steady-state usage from the first second. The limit is
                 # deliberately loose because a wide execute_range_query against
                 # Thanos can pull a large result set into memory.
-                memory: 128Mi
+                memory: 80Mi
               limits:
                 memory: 512Mi
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       # This server talks to Thanos over HTTP and never calls the Kubernetes
       # API, so it gets no ServiceAccount token — hence no rbac.yaml either.
       automountServiceAccountToken: false

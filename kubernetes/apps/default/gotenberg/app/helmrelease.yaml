@@ -10,6 +10,8 @@ spec:
     kind: OCIRepository
     name: gotenberg
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-standard
     controllers:
       main:
         annotations:
@@ -85,7 +87,7 @@ spec:
                 # the 2Gi limit below is what bounds a big document. Was 512Mi,
                 # which booked ~480Mi that the pod never touched. Revisit when
                 # 14 days of real conversions exist.
-                memory: 128Mi
+                memory: 16Mi
               limits:
                 # DELIBERATE EXCEPTION to the repo's "no CPU limits" convention.
                 # That convention exists because CFS throttling hurts latency-

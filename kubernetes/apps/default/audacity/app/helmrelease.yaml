@@ -81,11 +81,12 @@ spec:
             resources:
               requests:
                 cpu: 25m
-                memory: 256Mi
+                memory: 240Mi
               limits:
                 memory: 2Gi
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       securityContext:
         fsGroup: 1001
         fsGroupChangePolicy: OnRootMismatch

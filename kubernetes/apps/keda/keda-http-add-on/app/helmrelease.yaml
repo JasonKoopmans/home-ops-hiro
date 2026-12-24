@@ -32,6 +32,7 @@ spec:
     # UNMEASURED — informed starting guesses. No Thanos history exists for these pods.
     # Revisit against a 14d working-set peak; see docs/ephemeral-apps-keda.md.
     operator:
+      priorityClassName: homelab-standard
       replicas: 1
       # Empty string = watch all namespaces (pilot apps live in `default`).
       watchNamespace: ""
@@ -44,6 +45,7 @@ spec:
           memory: 32Mi
 
     scaler:
+      priorityClassName: homelab-standard
       # 1, not the chart's 3: this is a homelab with a handful of HTTPScaledObjects.
       replicas: 1
       resources:
@@ -55,6 +57,7 @@ spec:
           memory: 32Mi
 
     interceptor:
+      priorityClassName: homelab-standard
       replicas:
         # min 2, not 1: the interceptor is the shared data path for every ephemeral
         # app, so a single replica makes any eviction or node drain a full outage for
@@ -72,4 +75,4 @@ spec:
           memory: 128Mi
         requests:
           cpu: 25m
-          memory: 32Mi
+          memory: 16Mi

@@ -17,6 +17,8 @@ spec:
     remediation:
       retries: 3
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-standard
     controllers:
       main:
         annotations:
@@ -34,7 +36,7 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                memory: 128Mi
+                memory: 32Mi
               limits:
                 memory: 512Mi
 

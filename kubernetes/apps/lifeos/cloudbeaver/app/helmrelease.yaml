@@ -22,6 +22,7 @@ spec:
     # making to save one minute of typing on first login. Add the connection
     # once through the UI instead.
     defaultPodOptions:
+      priorityClassName: homelab-standard
       securityContext:
         # Confirmed against the actual image (a debug pod running `id
         # dbeaver` / echoing $DBEAVER_UID): the dbeaver user is uid/gid 8978.
@@ -74,7 +75,7 @@ spec:
             resources:
               requests:
                 cpu: 100m
-                memory: 256Mi
+                memory: 336Mi
               limits:
                 # No CPU limit, per repo convention.
                 memory: 1Gi

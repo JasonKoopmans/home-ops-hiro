@@ -22,6 +22,8 @@ spec:
     name: pocket-bridge
   interval: 1h
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-standard
     fullnameOverride: *app
     controllers:
       app:

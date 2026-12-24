@@ -114,7 +114,7 @@ spec:
             resources:
               requests:
                 cpu: 10m
-                memory: 64Mi
+                memory: 128Mi
               limits:
                 memory: 336Mi
 
@@ -126,6 +126,7 @@ spec:
       mcp-kubernetes: {}
 
     defaultPodOptions:
+      priorityClassName: homelab-standard
       automountServiceAccountToken: true
       securityContext:
         # UID/GID read off the running pod rather than guessed —
