@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/cilium.io/ciliumnetworkpolicy_v2.json
+#
+# Egress only: the Kubernetes API server and nothing else.
+#
+# A CiliumNetworkPolicy, unlike the siblings' NetworkPolicy, because the API
+# server is the control-plane nodes on 6443 and an ipBlock does not match node
+# IPs. The kube-apiserver entity covered all four control-plane nodes and not
+# the worker (`cilium-dbg bpf ipcache list`, checked 2026-12-24).
+#
+# No DNS rule: in-cluster kubectl uses the address in KUBERNETES_SERVICE_HOST.
+# The port is 6443, not the Service's 443, because policy is checked after
+# Service translation.
+#
+# Ingress is left open (no ingress section), like every sibling.
+# Shape and traps: docs/mcp-onboarding.md, "Egress restriction".
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mcp-kubernetes
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-kubernetes
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

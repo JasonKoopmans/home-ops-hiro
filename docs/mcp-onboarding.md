@@ -426,14 +426,13 @@ Gmail — those should ship at step 2 or later of the ladder below.
 
 The ladder answers "who can call this server". An egress `NetworkPolicy`
 answers "where can this pod send its credential, if the image or a caller
-turns hostile". Give every server one. `mcp-freshrss`, `mcp-n8n`,
-`mcp-playwright` and `mcp-proxmox` have one; the rest do not yet
-(checked 2026-12-24;
-[issue 1382](https://github.com/JasonKoopmans/home-ops-hiro/issues/1382) tracks them).
+turns hostile". Give every server one. Every server except `mcp-postgres` has
+one ([issue 1382](https://github.com/JasonKoopmans/home-ops-hiro/issues/1382)
+tracks it, checked 2026-12-24).
 
 | The server's target is | Shape | Copy |
 |---|---|---|
-| a fixed backend (the usual case) | allow-list: that backend and nothing else | `mcp-n8n` (in-cluster), `mcp-proxmox` (LAN address) |
+| a fixed backend (the usual case) | allow-list: that backend and nothing else | `mcp-n8n` (in-cluster), `mcp-proxmox` (LAN address), `mcp-kubernetes` (the API server) |
 | chosen by the caller (browser, shell) | everything except the ranges it must not reach | `mcp-playwright`; list every private range that should be unreachable, not only the node subnet |
 
 Traps, each of which looks like a working policy until a tool is called:
@@ -737,6 +736,7 @@ Packaging is the [init-copy pattern](#the-init-copy-supergateway-pattern).
 - `hub.docker.com/r/mcp/grafana` (Docker's MCP-catalog mirror, the one a user will naturally link) publishes **only `latest`**, no versioned tags, while `docker.io/grafana/mcp-grafana` has real semver tags. Same content; only the latter is Renovate-trackable. Check a catalog mirror's tag list before assuming it versions like every other image here.
 - Both Deployments carry `reloader.stakater.com/auto: "true"` (on `controllers.main.annotations`) because they read credentials from a `secretKeyRef`; the Viewer-role service account tokens cannot be created from the repo (Administration, Service accounts, in each Grafana's own UI), so a new instance ships a placeholder `ENC[...]` value and a comment saying who fills it.
 - The server needs a full `initialize` handshake: a bare `tools/list` 404s on a healthy pod (see *Verifying*).
+- Three tools call grafana.com directly instead of the configured Grafana: `search_docs`, `get_doc` and `search_plugin_information` (2.8.0 source). The egress policies block it, so `--disable-docs` removes the first two; the third stays listed and times out, because `--disable-plugin` would also drop `get_plugin`, which works.
 
 **mcp-postgres** (`crystaldba/postgres-mcp` 0.3.0, onboarded 2026-08-29). The one server on SSE instead of the Streamable-HTTP contract, a deliberate owner decision.
 

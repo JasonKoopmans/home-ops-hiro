@@ -1,0 +1,49 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/networking.k8s.io/networkpolicy_v1.json
+#
+# Egress only: CoreDNS and the monitoring Grafana named by GRAFANA_URL. Datasource
+# queries go through Grafana's proxy, so no datasource needs a rule.
+#
+# grafana.com is not reachable. The docs tools need it, so helmrelease.yaml
+# turns them off (--disable-docs); search_plugin_information needs it too and
+# times out. get_plugin asks Grafana itself and works.
+#
+# Ingress is left open (absent from policyTypes), like every sibling.
+# Shape and traps: docs/mcp-onboarding.md, "Egress restriction".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-grafana-monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-grafana-monitoring
+  policyTypes:
+    - Egress
+  egress:
+    # CoreDNS, to resolve the backend's Service name.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The Service listens on 80; policy matches the pod port, 3000. Labels are
+    # the live Service's own selector.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+              app.kubernetes.io/instance: kube-prometheus-stack
+      ports:
+        - port: 3000
+          protocol: TCP
