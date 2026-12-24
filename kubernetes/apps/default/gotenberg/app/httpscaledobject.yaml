@@ -1,0 +1,31 @@
+---
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: gotenberg
+spec:
+  # Every spelling of ./service-wake.yaml: the interceptor matches the whole Host header
+  # (without the port).
+  hosts:
+    - gotenberg-wake.default.svc.cluster.local
+    - gotenberg-wake.default.svc
+    - gotenberg-wake.default
+    - gotenberg-wake
+  scaleTargetRef:
+    name: gotenberg
+    service: gotenberg
+    port: 3000
+  replicas:
+    min: 0
+    max: 1
+  # Seconds without a request in flight before scaling to zero. A guess: one n8n batch
+  # downloads and saves a file between conversions, and should not cold-start each time.
+  scaledownPeriod: 300
+  scalingMetric:
+    # In-flight requests: a conversion is one request, open until the PDF is returned.
+    concurrency:
+      targetValue: 100
+  timeouts:
+    # Boot plus scheduling. A cold ~380MB image pull can take longer; that first request
+    # then fails and a retry works once the pull is done.
+    conditionWait: 3m

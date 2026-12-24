@@ -14,6 +14,9 @@ spec:
       priorityClassName: homelab-standard
     controllers:
       main:
+        # KEDA owns the replica count (./httpscaledobject.yaml). null leaves the field out
+        # of the Deployment; the chart's default of 1 would start it at every Helm upgrade.
+        replicas: null
         annotations:
           reloader.stakater.com/auto: "true"
         pod:
@@ -59,18 +62,35 @@ spec:
               # bursty, idle-most-of-the-day workload.
               - --libreoffice-idle-shutdown-timeout=30m
             probes:
-              liveness: &probes
+              liveness:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
+                  httpGet: &health
                     path: /health
                     port: 3000
-                  initialDelaySeconds: 10
                   periodSeconds: 30
                   timeoutSeconds: 5
                   failureThreshold: 3
-              readiness: *probes
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              # Checked often because a sleeping app's first caller waits for it. Before
+              # this, a 30s readiness period made boot look like 32s (2026-12-24).
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  periodSeconds: 2
+                  timeoutSeconds: 5
+                  # 90 x 2s = 3m of boot allowance.
+                  failureThreshold: 90
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
@@ -117,10 +137,10 @@ spec:
     # NO route block, deliberately. Gotenberg's whole job is to parse untrusted
     # documents with LibreOffice — one of the densest parser attack surfaces in
     # open source — so it is not published on the internal gateway. The only
-    # caller (n8n) is in-cluster and reaches it at
-    #   http://gotenberg.default.svc.cluster.local:3000
-    # For ad-hoc testing from a workstation:
-    #   kubectl -n default port-forward svc/gotenberg 3000:3000
+    # caller (n8n) is in-cluster and must use the address that wakes it:
+    #   http://gotenberg-wake.default.svc.cluster.local:8080   (./service-wake.yaml)
+    # http://gotenberg.default.svc.cluster.local:3000 still works, but only while a pod
+    # is already running: it does not go through the KEDA interceptor.
     # If it is ever exposed, Gotenberg does support auth natively
     # (--api-enable-basic-auth / --api-enable-oidc-auth) — use it, and note that
     # basic auth alone would not stop a cross-site form POST from a browser on
