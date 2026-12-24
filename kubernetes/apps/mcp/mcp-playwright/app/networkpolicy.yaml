@@ -21,12 +21,11 @@ spec:
   policyTypes:
     - Egress
   egress:
-    # Carved out explicitly: this is a call to CoreDNS's ClusterIP
-    # (10.43.0.10, k8sAppLabelOverride: kube-dns per
-    # kubernetes/apps/kube-system/coredns/app/helmrelease.yaml), which lives
-    # inside the service CIDR the ipBlock rule below excludes. Without this,
-    # the pod can't resolve any hostname at all, including the sites it's
-    # meant to browse.
+    # CoreDNS, so the browser can resolve the sites it visits. The rule selects
+    # the CoreDNS pods, not the kube-dns ClusterIP: Cilium translates the
+    # Service address before it checks policy, and a CIDR rule never matches a
+    # pod, so the ipBlock rule below would not allow DNS whatever its `except`
+    # list says.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -39,18 +38,24 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # Everything else on the public internet is fair game — that's the
-    # tool's actual purpose — except the ranges that would let it pivot into
-    # the LAN or other in-cluster services. All three confirmed live against
-    # the running cluster rather than assumed from Talos/Kubernetes
-    # defaults, which this cluster does not use:
-    #   192.168.25.0/24  home LAN (node subnet)
-    #   10.42.0.0/16      pod CIDR   (kubectl get nodes -o jsonpath='{.spec.podCIDR}')
-    #   10.43.0.0/16      service CIDR (kube-apiserver --service-cluster-ip-range)
+    # The public internet is the tool's purpose, so everything is allowed except
+    # the non-public ranges. They are excluded whole rather than by the subnets
+    # in use today, so a new VLAN is blocked without an edit here:
+    #   10/8, 172.16/12, 192.168/16  private (RFC 1918): every LAN and VLAN, and
+    #                                the pod and service CIDRs
+    #   100.64/10                    shared address space (RFC 6598), which VPN
+    #                                overlays such as Tailscale use
+    #   169.254/16                   link-local
+    # IPv4 only: Cilium runs with enable-ipv6=false (checked 2026-12-24). If
+    # IPv6 is turned on, no IPv6 is allowed until a rule is added.
+    # To let the browser reach one private address, add a separate rule for that
+    # address and port; do not shorten this list.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
-              - 192.168.25.0/24
-              - 10.42.0.0/16
-              - 10.43.0.0/16
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
