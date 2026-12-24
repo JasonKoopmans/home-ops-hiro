@@ -59,7 +59,7 @@ All in `kubernetes/apps/monitoring/thanos/app/helmrelease.yaml` (the manifest co
 | `--query.max-concurrent=4` (default 20) | Excess queries queue (queue time counts against the 2m `--query.timeout`) | 4 x ~66Mi leaves headroom; measured |
 | `--store.limits.request-samples=30000000` | One store request over the cap fails that query instead of killing the pod | Guess, set above the computed 7d floor of ~14M |
 | `--store.limits.request-series=500000` | Stops a match-everything selector | Guess; Prometheus head ~316k series (checked 2026-11-29) |
-| `GOMEMLIMIT=850MiB` | The GC works harder well before the cgroup limit | 85% of the 1Gi limit of the time; not changed when the limit rose |
+| `GOMEMLIMIT=850MiB` | The GC works harder well before the cgroup limit | 85% of the 1Gi limit at the time; not changed when the limit rose to 1792Mi |
 | `--log.level=debug` + `--request.logging-config` | Slow-query log (below); the matchers also feed the metrics report ([runbook-prometheus-cardinality](runbook-prometheus-cardinality.md)) | Thanos logs 2xx requests at debug only |
 
 Limits apply per store request, not per whole query, and memory is bounded mainly by concurrency and `GOMEMLIMIT`, not by the sample
