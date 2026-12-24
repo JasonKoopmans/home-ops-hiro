@@ -74,6 +74,7 @@ spec:
     # the shared storage/minio instance (Thanos/Loki), which is already capacity-constrained and unrelated
     # in purpose to this app's recordings.
     mode: standalone
+    priorityClassName: homelab-critical
 
     existingSecret: recording-annotator-minio-root-credentials
 
@@ -126,12 +127,14 @@ spec:
     deploymentUpdate:
       type: Recreate
 
+    # 45d without file cache (checked 2026-12-24): P90 126Mi, peak 158Mi;
+    # working set peak 215Mi.
     resources:
       requests:
         cpu: 25m
-        memory: 128Mi
+        memory: 144Mi
       limits:
-        memory: 512Mi
+        memory: 384Mi
 
     metrics:
       serviceMonitor:

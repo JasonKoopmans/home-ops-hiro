@@ -12,18 +12,17 @@ spec:
   # Bounds the barman-cloud sidecar injected into the Postgres pod. Without
   # this it runs unbounded, and two of the four nodes only have 2 CPU total.
   #
-  # MEASURED (checked 2026-12-21, 14d): p99 108Mi or less, peak 159Mi on the
-  # instance taking base backups. 128Mi covers steady state; the 512Mi limit is
-  # ~3x the peak and stays, since upload buffers grow with the database. No CPU
-  # limit by repo convention — throttling a backup mid-upload is worse than
-  # letting it burst. See docs/plan-cloudnative-pg.md §3.
+  # Memory without file cache (checked 2026-12-24, 45d): P90 24Mi, peak 144Mi on
+  # the instance taking base backups. Upload buffers grow with the database, so
+  # revisit the 320Mi limit when it does. No CPU limit by repo convention:
+  # throttling a backup mid-upload is worse than letting it burst.
   instanceSidecarConfiguration:
     resources:
       requests:
         cpu: 50m
-        memory: 128Mi
+        memory: 32Mi
       limits:
-        memory: 512Mi
+        memory: 320Mi
   configuration:
     destinationPath: "s3://hiro-postgres-backups/postgres"
     s3Credentials:

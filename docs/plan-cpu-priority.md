@@ -130,8 +130,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 | 5 | `homelab-low`, park Ollama | merged, #1366 (2026-12-23) |
 | 6 | `homelab-apps` | merged, #1369 (2026-12-23) |
 | 7 | Monitoring | merged, #1371 (2026-12-24); Prometheus request still to set from 14 days of data, from 2027-01-06 |
-| 8 | Network, certificates, Flux | in review (2026-12-24) |
-| 9 | Data | not started |
+| 8 | Network, certificates, Flux | merged, #1372 (2026-12-24) |
+| 9 | Data | in review (2026-12-24) |
 | 10 | `agent-eshop` requests | not started |
 | 11 | Everything else, and the unclassified alert | not started |
 
@@ -539,7 +539,7 @@ Class on `postgres`, `cloudnative-pg`, `barman-cloud`, `minio`, `recording-annot
 | `postgres` | 104 | 496 | 768 to 200 | 2048 to 1024 |
 | barman sidecar (`ObjectStore`) | 24 | 144 | 128 to 32 | 512 to 320 |
 | `cloudnative-pg` | 55 | 64 | 128 to 64 | 512 to 192 |
-| `barman-cloud` | 16 | 20 | 64 to 32 | 256 to 128 |
+| `barman-cloud` | 16 | 20 | 64 to 32 | 256 to 192 (the binary is 79Mi) |
 | `minio` | 528 | 677 | 256 to 592 | keep |
 | `recording-annotator-minio` | 126 | 158 | 128 to 144 | 512 to 384 |
 

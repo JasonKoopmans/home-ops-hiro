@@ -35,6 +35,7 @@ spec:
   values:
     # Single-node deployment suitable for homelab; no distributed mode overhead
     mode: standalone
+    priorityClassName: homelab-critical
 
     # Silo (github.com/pgsty/silo, AGPL-3), the maintained community fork of MinIO.
     # Upstream minio/minio is archived: chart 5.4.0 (the last ever published) pins
@@ -144,10 +145,11 @@ spec:
     # Measured 2026-11-07, first 7d on Silo (pod minio-647954db97-btktl): peak 892Mi
     # (24h in it was 445Mi, so the peak came later, likely a compaction/scanner cycle).
     # 2Gi is ~2.2x that, i.e. the repo's ~2x rule: kept, no resize.
+    # Request: 45d P90 without file cache is 527Mi (checked 2026-12-24).
     resources:
       requests:
         cpu: 50m
-        memory: 256Mi
+        memory: 592Mi
       limits:
         memory: 2Gi
 
