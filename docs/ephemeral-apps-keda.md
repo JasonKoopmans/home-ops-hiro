@@ -320,6 +320,8 @@ blobs. Those two answers can differ, which is the whole trap.
   cold-start hold. **The chart's own default leaves this unset, which disables the wait
   entirely and fails every cold request.** Set to 10m here.
 - `HTTPScaledObject.spec.timeouts.conditionWait` — per-app override of the above.
+- `KEDA_HTTP_RESPONSE_HEADER_TIMEOUT`, the interceptor's default of **300s** (unset here, checked 2026-12-24): a request the app has not
+  begun to answer by then fails with a 504. An app that computes for longer needs `spec.timeouts.responseHeader`.
 - Envoy is **not** a constraint. Every route in this cluster runs `timeout: 0s` /
   `idle_timeout: 0s` with websocket upgrade enabled, so never set
   `HTTPRoute.rules[].timeouts` — it can only introduce a cap that is not there today, which
@@ -340,8 +342,8 @@ active while **any** trigger is active is general KEDA behaviour, not yet confir
 | Order | App | Readiness probe (checked 2026-12-24) | Stay-awake signal | Watch for |
 |---|---|---|---|---|
 | 1 | `kroki` | **done 2026-12-24** | none needed | results below |
-| 2 | `rsvp-reader` | none, add first | none needed | was public with no login: moved to `envoy-internal`; scale on concurrency |
-| 3 | `gotenberg` | yes | none needed | NetworkPolicy must admit the interceptor |
+| 2 | `rsvp-reader` | **done 2026-12-24** | none needed | was public with no login: moved to `envoy-internal`; results below |
+| 3 | `gotenberg` | yes | none needed | no route; callers use `gotenberg-wake`; NetworkPolicy admits the interceptor |
 | 4 | `tika-ner` | yes | none needed | image pulls have taken 20 minutes |
 | 5 | `metube` | none, add first | `metrics-api` on `GET /history`, `valueLocation: queue.#`; verify the endpoint live | `replicas: 0` in Git today; fallback: `prometheus` on received bytes |
 
@@ -352,11 +354,17 @@ active while **any** trigger is active is general KEDA behaviour, not yet confir
 - **Done** when the app scales to 0 when idle, wakes on a request, stays up through a long job, and returns to 0 after a Helm upgrade.
 - **Homepage** lists apps from HTTPRoute annotations, so carry them over to `httproute.yaml`. A sleeping app shows as "not found". Never
   use an icon served by the app itself: opening Homepage would wake it.
-- **Callers inside the cluster** that use the app's own Service do not wake it. Give them an alias Service that points at the interceptor
-  and list its name in the `HTTPScaledObject` `hosts` (owner's decision for `gotenberg` and `tika-ner`; not yet tried live).
+- **Callers inside the cluster** that use the app's own Service do not wake it. Give them an `ExternalName`
+  Service (`<app>-wake`) that points at the interceptor, list every spelling of its name in the `HTTPScaledObject` `hosts`, and call it on
+  port 8080. Example: `kubernetes/apps/default/gotenberg/app/service-wake.yaml`.
 
 **kroki, measured live 2026-12-24:** first request from 0 answered in 7.3s, a later one in 5.1s; one request held open for 420s kept the
 pod up past `scaledownPeriod: 300`; back to 0 about 312s after it ended; a forced Helm upgrade at 0 left it at 0, with no pod started.
+
+**rsvp-reader, measured live 2026-12-24:** woke in 5.3s and 5.5s; **an open websocket held it up for 377s** (idle limit 300s; the server
+pings every 30s) and still answered at the end; back to 0 about 290s after it closed; stayed at 0 after a forced Helm upgrade. One earlier
+websocket, opened seconds after a scale-down, dropped after 18s, when the old pod's 30s grace period ended. The likely cause (not proven)
+is that it had reached that dying pod, so a client should reconnect.
 
 ## Explicitly not covered
 

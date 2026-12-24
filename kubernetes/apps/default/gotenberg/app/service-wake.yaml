@@ -1,0 +1,13 @@
+---
+# The in-cluster address that wakes Gotenberg:
+#   http://gotenberg-wake.default.svc.cluster.local:8080
+# A DNS alias for the KEDA interceptor, which picks the app by the Host header, so every name
+# used here must be in `hosts` in ./httpscaledobject.yaml. An alias cannot change the port:
+# callers use the interceptor's 8080.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gotenberg-wake
+spec:
+  type: ExternalName
+  externalName: keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local

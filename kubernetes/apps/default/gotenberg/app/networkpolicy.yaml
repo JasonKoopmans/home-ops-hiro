@@ -50,13 +50,26 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # Only n8n drives conversions. Scoped to the pod, not the namespace: this is
-    # an unauthenticated API that will parse anything it is handed, so "any pod
-    # in default" would be a meaningful widening.
+    # n8n directly, which works only while a pod is already running.
     - from:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: n8n
+      ports:
+        - protocol: TCP
+          port: 3000
+    # The KEDA interceptor, which wakes Gotenberg and proxies to it. This gives up the
+    # n8n-only rule: the interceptor does not check who calls it, so any pod that can reach
+    # it can send Gotenberg a document. Accepted by the owner on 2026-12-24. The LAN still
+    # cannot: no HTTPRoute carries a Gotenberg hostname.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: interceptor
+              app.kubernetes.io/name: http-add-on
       ports:
         - protocol: TCP
           port: 3000

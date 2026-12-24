@@ -4,6 +4,11 @@ kind: Kustomization
 metadata:
   name: gotenberg
 spec:
+  # ./app/httpscaledobject.yaml needs the add-on's CRDs. `task validate` does not catch a
+  # missing dependency here.
+  dependsOn:
+    - name: keda-http-add-on
+      namespace: keda
   interval: 1h
   path: ./kubernetes/apps/default/gotenberg/app
   postBuild:

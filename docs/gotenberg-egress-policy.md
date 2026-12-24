@@ -26,12 +26,16 @@ an outbound request, which can:
 | Application | `--api-body-limit=50MB` — bounds memory-scaling DoS | `app/helmrelease.yaml` |
 | Application | `--libreoffice-max-queue-size=10` — burst fails fast instead of accumulating to OOM | `app/helmrelease.yaml` |
 | Scheduling | CPU limit `1500m` — a spin-looping LibreOffice cannot starve a 2-core node | `app/helmrelease.yaml` |
-| Network | deny-all egress; ingress only from the n8n pod on :3000 | `app/networkpolicy.yaml` |
+| Network | deny-all egress; ingress on :3000 only from the n8n pod and the KEDA interceptor | `app/networkpolicy.yaml` |
 | Exposure | no HTTPRoute — not published on the internal gateway at all | `app/helmrelease.yaml` |
 
 Deny-all egress is **free** here: Gotenberg has no legitimate outbound traffic.
 Documents arrive as multipart uploads, URL fetching is disabled at the binary
 level, and it resolves nothing, so it does not even need DNS.
+
+**Any pod in the cluster can send it a document** (accepted by the owner, 2026-12-24). Gotenberg sleeps at 0 and is woken through the KEDA
+interceptor, which does not check who calls it ([ephemeral-apps-keda](ephemeral-apps-keda.md)). Until then only n8n could. Egress is still
+denied, so a hostile document still cannot call out.
 
 ## What would break it
 
