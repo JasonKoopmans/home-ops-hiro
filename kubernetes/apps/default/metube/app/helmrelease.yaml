@@ -18,9 +18,9 @@ spec:
   values:
     controllers:
       main:
-        # Parked: scaled by hand until now, and each Helm upgrade started it again.
-        # Set 1 to use it.
-        replicas: 0
+        # 1 only until phase 2 of the KEDA wiring, so that the new probes and the queue
+        # check can be seen working. It has no route meanwhile.
+        replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -37,6 +37,35 @@ spec:
               PUID: "1001"
               PGID: "1001"
               UMASK: "022"
+            # The KEDA interceptor sends a cold request as soon as the pod is Ready, so both
+            # containers need a real readiness probe. Not /history: it logs every call.
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &webHealth
+                    path: /version
+                    port: &webPort 8081
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *webHealth
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *webHealth
+                  periodSeconds: 2
+                  timeoutSeconds: 5
+                  failureThreshold: 90
             resources:
               requests:
                 # CPU measured 2026-10-04 over 7d: p99 ~0m, max 11m. Cut from a 100m
@@ -56,6 +85,34 @@ spec:
             image:
               repository: docker.io/library/caddy
               tag: 2.11.9-alpine
+
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &browserHealth
+                    path: /
+                    port: &browserPort 8082
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *browserHealth
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *browserHealth
+                  periodSeconds: 2
+                  timeoutSeconds: 5
+                  failureThreshold: 90
 
             securityContext:
               allowPrivilegeEscalation: false
@@ -104,49 +161,15 @@ spec:
         controller: main
         ports:
           http:
-            port: &webPort 8081
+            port: *webPort
       browser:
         controller: main
         ports:
           http:
-            port: &browserPort 8082
+            port: *browserPort
 
-    route:
-      main:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://metube.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: MeTube
-          gethomepage.dev/description: "Video downloader (YouTube, Facebook, and other yt-dlp sites)"
-          gethomepage.dev/group: "Downloads"
-          gethomepage.dev/pod-selector: "app.kubernetes.io/name=metube"
-        hostnames: ["metube.${SECRET_DOMAIN}"]
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: *webPort
-
-      browser:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://metube-files.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: MeTube Files
-          gethomepage.dev/description: "Downloaded video listing (JSON on Accept: application/json, for n8n)"
-          gethomepage.dev/group: "Downloads"
-          gethomepage.dev/pod-selector: "app.kubernetes.io/name=metube"
-        hostnames: ["metube-files.${SECRET_DOMAIN}"]
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: browser
-                port: *browserPort
+    # No `route:` block on purpose: the HTTPRoutes move to ./httproute.yaml so that they can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
 
     persistence:
       downloads:

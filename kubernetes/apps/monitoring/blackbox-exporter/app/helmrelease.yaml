@@ -100,6 +100,16 @@ spec:
               credentials_file: /etc/blackbox/llm/key
             valid_status_codes: [400]
             fail_if_body_not_matches_regexp: ['prompt required']
+        # Not monitoring: KEDA asks this to keep MeTube running while a download is queued or
+        # in progress (kubernetes/apps/default/metube/). probe_success is 1 only when `queue`
+        # has an entry, and 0, not an error, while MeTube is scaled to zero.
+        http_metube_downloading:
+          prober: http
+          timeout: 5s
+          http:
+            preferred_ip_protocol: ip4
+            valid_status_codes: [200]
+            fail_if_body_not_matches_regexp: ['"queue": \[\{']
         dns_k8s_gateway_internal:
           prober: dns
           timeout: 5s
