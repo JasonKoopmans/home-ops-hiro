@@ -27,6 +27,9 @@ spec:
   values:
     controllers:
       main:
+        # KEDA owns the replica count (./httpscaledobject.yaml). null leaves the field out
+        # of the Deployment; the chart's default of 1 would start it at every Helm upgrade.
+        replicas: null
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
@@ -157,8 +160,9 @@ spec:
           http:
             port: *port
 
-    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
-    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
+    # No `route:` block on purpose: ./httproute.yaml points at the KEDA interceptor in the
+    # `keda` namespace. In-cluster callers use ./service-wake.yaml. See
+    # docs/ephemeral-apps-keda.md.
 
     persistence:
       tika-config:
