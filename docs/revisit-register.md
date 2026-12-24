@@ -75,6 +75,7 @@ checkable, not aspirational — "once 14d of data exists" rather than "later".
 | 51 | The rightsizer job only reports; whether it may open pull requests is the owner's call | **2027-01-06**: the weekly runs of 2026-12-30 and 2027-01-06 have been read. Say go, or tune the steps | [plan-rightsizing.md](plan-rightsizing.md) § Phases (phases 2 and 3) |
 | 52 | The rightsizer job is a trial | **2027-03-24**, three months in: has one of its pull requests been merged? Keep, tune or delete it, and retire the plan | [plan-rightsizing.md](plan-rightsizing.md) § Goal (*Success*), § Phases (phase 5) |
 | 53 | Five repair-path memory limits are under 3x their 90-day peak: `longhorn-manager`, `cilium-agent`, `cilium-operator`, `spegel`, `kube-multus` (checked 2026-12-24). The job can propose only `longhorn-manager`, the one with a marker | A quiet weekday: raise them by hand, one PR each for Cilium and Longhorn | [plan-rightsizing.md](plan-rightsizing.md) § What the job would do today, § Phases (*By hand*) |
+| 54 | `thanos-storegateway` keeps the memory each 90-day batch makes it use: about 160 to 1,244 MiB over a day of rightsizer runs and replays, limit 1,792 (2026-12-24). It has no `GOMEMLIMIT` (`thanos-query` has one) and runs with Thanos's default cache and chunk pool sizes. Whether one run a week adds up is not known | **2027-01-06**, after two weekly runs, or a memory alert on it: if it has not levelled off, set `GOMEMLIMIT` first | `kubernetes/apps/monitoring/thanos/app/helmrelease.yaml` (`storegateway`) |
 
 ## Closed
 

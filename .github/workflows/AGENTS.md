@@ -26,11 +26,13 @@ Files Changed shows the text you edited. The comments show what the cluster woul
   `helm.sh/chart`, `checksum/config`, `app.kubernetes.io/version` and `chart`, so version-label-only churn is hidden and a very large
   diff is cut off. The full text is also in the job's step summary.
 - A comment can be absent: no comment is posted when the diff is empty, and the step is `continue-on-error`.
-- **A change you did not make usually means the branch is behind `main`.** The diff compares the two trees, so anything merged to `main`
-  after you branched appears reversed. #1412 edited one Grafana setting and its comment showed the CRD chart going from 34.0.0 to 33.0.2,
-  because #1262 had just merged; merging such a PR does not revert #1262. Before "fixing" it, run `git fetch origin main`, then
-  `git diff origin/main...HEAD` (three dots: only the PR's own changes) and `git merge-tree --write-tree HEAD origin/main` (prints the
-  merged tree's id; `git diff origin/main <id>` is what the merge would change). To clean up the comment, merge `main` into the branch.
+- **A comment can be out of date.** When a later push makes the diff empty, the old comment stays as it was. Compare its time with the last
+  run, and trust that run's step summary.
+- **It can show another PR's change, reversed.** The PR side is GitHub's merge with `main` from when the run was triggered; the other side is
+  `main` when the job starts. A PR that merges in between looks undone: #1413 "removed" `tika-ner`'s KEDA setup, which #1410 had merged 13 seconds
+  after #1413 was opened (2026-12-24). Merging #1413 would not have undone anything. If `git diff --name-only origin/main...HEAD` does not list the
+  app, it is this. To see exactly what merging would change, run
+  `git merge-tree --write-tree HEAD origin/main` and pass the tree id it prints to `git diff origin/main <id>`. A new run clears it (then see the point above). Being behind `main` is not the cause.
 
 ## Statically linting manifests (gotcha)
 

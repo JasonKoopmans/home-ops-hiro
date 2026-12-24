@@ -132,5 +132,11 @@ about 10 minutes. Detail and numbers: [runbook-node-disk-slow](runbook-node-disk
 not a failed update: read *Helm releases that failed on the way* against `kubectl -n <ns> get hr` before calling it bad.
 Alerts afterwards were all older ones (`KubeJobFailed` for last night's backup, `LonghornVolumeUsageHigh`, `MinioBucketQuotaApproaching`).
 
+**Asked to watch after the merge already happened?** `watch` compares against a snapshot taken before the merge, so it cannot be
+used. Instead: run `scripts/flux-rollout-check.sh ready`; confirm the app's Kustomization has applied the merge commit and the
+HelmRelease history shows the new version; compare alerts with what fired 24 hours earlier. Then look again at what the update
+changed **after any later merge to the same app**: on 2026-12-24 a CRD upgrade passed its checks and was overwritten minutes later
+by the next merge ([runbook-renovate-prs](runbook-renovate-prs.md), *Prometheus stack*).
+
 If something is stuck: [runbook-flux-not-ready](runbook-flux-not-ready.md). Record a lesson that outlives this update in the
 matching gotchas doc.

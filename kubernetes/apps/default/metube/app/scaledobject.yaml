@@ -1,0 +1,35 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/keda.sh/scaledobject_v1alpha1.json
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: metube
+spec:
+  scaleTargetRef:
+    name: metube
+  minReplicaCount: 0
+  maxReplicaCount: 1
+  pollingInterval: 15
+  # Seconds after the last active trigger before scaling to zero.
+  cooldownPeriod: 300
+  # MeTube stays up while any one of these is active.
+  triggers:
+    # A request in flight on either hostname (./httpscaledobject.yaml).
+    - type: external-push
+      metadata:
+        scalerAddress: keda-add-ons-http-external-scaler.keda:9090
+        httpScaledObject: metube-main
+    - type: external-push
+      metadata:
+        scalerAddress: keda-add-ons-http-external-scaler.keda:9090
+        httpScaledObject: metube-browser
+    # A download queued or running. It outlives the request that started it. Asked through
+    # blackbox-exporter because MeTube cannot answer while it is at zero, and KEDA reads a
+    # failed request as a broken trigger; blackbox answers 0 instead. If blackbox itself is
+    # down, KEDA leaves the replica count alone, so a download is not cut off.
+    - type: metrics-api
+      metadata:
+        url: http://blackbox-exporter.monitoring.svc.cluster.local:9115/probe?module=http_metube_downloading&target=http://metube-main.default.svc.cluster.local:8081/history
+        format: prometheus
+        valueLocation: probe_success
+        targetValue: "1"

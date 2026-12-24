@@ -20,17 +20,24 @@ spec:
         name: prometheus-community
         namespace: monitoring
   install:
-    # CRDs are managed by the kube-prometheus-stack-crds HelmRelease
+    # Overridden to CreateReplace by cluster-apps; crds.enabled below is what
+    # keeps this release off the CRDs.
     crds: Skip
     remediation:
       retries: -1
   upgrade:
     cleanupOnFail: true
-    # CRDs are managed by the kube-prometheus-stack-crds HelmRelease
+    # Overridden to CreateReplace by cluster-apps; crds.enabled below is what
+    # keeps this release off the CRDs.
     crds: Skip
     remediation:
       retries: 3
   values:
+    # CRDs belong to the kube-prometheus-stack-crds release alone. With the
+    # bundled copies on, every upgrade of this release (any values change)
+    # re-applied them over the newer ones (seen 2026-12-24: 0.96.0 back to 0.95.2).
+    crds:
+      enabled: false
     prometheusOperator:
       priorityClassName: homelab-critical
       # The reloader next to Prometheus and Alertmanager. P90 15Mi (checked

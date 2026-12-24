@@ -1,0 +1,53 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: metube-main
+  annotations:
+    gethomepage.dev/enabled: "true"
+    # Not an icon served by MeTube itself: opening Homepage would wake it.
+    gethomepage.dev/icon: metube.png
+    gethomepage.dev/title: MeTube
+    gethomepage.dev/description: "Video downloader (YouTube, Facebook, and other yt-dlp sites)"
+    gethomepage.dev/group: "Downloads"
+    gethomepage.dev/pod-selector: "app.kubernetes.io/name=metube"
+spec:
+  hostnames: ["metube.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    # The KEDA interceptor, not MeTube's own Service: it holds the request while the
+    # Deployment scales 0 -> 1, then proxies on (./httpscaledobject.yaml).
+    # The ReferenceGrant is in kubernetes/apps/keda/keda-http-add-on/app/.
+    # Set no `timeouts:` here; see docs/ephemeral-apps-keda.md, "Timeout knobs".
+    - backendRefs:
+        - name: keda-add-ons-http-interceptor-proxy
+          namespace: keda
+          port: 8080
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: metube-browser
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/icon: mdi-folder-play
+    gethomepage.dev/title: MeTube Files
+    gethomepage.dev/description: "Downloaded video listing (JSON on Accept: application/json, for n8n)"
+    gethomepage.dev/group: "Downloads"
+    gethomepage.dev/pod-selector: "app.kubernetes.io/name=metube"
+spec:
+  hostnames: ["metube-files.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    - backendRefs:
+        - name: keda-add-ons-http-interceptor-proxy
+          namespace: keda
+          port: 8080
