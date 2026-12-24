@@ -1,13 +1,14 @@
 {
  "fit": [
-  95,
+  85,
   102
  ],
  "held": {
   "default/n8n/app memory": "raise: last 15 days disagree",
   "kube-system/cilium/cilium-agent memory": "cut: repair path needs 2x",
   "lifeos/grafana-image-renderer/grafana-image-renderer memory": "cut: bursty",
-  "monitoring/loki-chunks-cache/memcached memory": "cut: another window disagrees"
+  "monitoring/loki-chunks-cache/memcached memory": "cut: another window disagrees",
+  "network/kube-multus-ds/kube-multus memory": "cut: bursty"
  },
  "limit_raises": {
   "kube-system/cilium-operator/cilium-operator": [
@@ -28,9 +29,19 @@
   ]
  },
  "proposals": {
+  "default/gotenberg/app memory": [
+   128,
+   16,
+   "cut"
+  ],
   "default/minecraft/minecraft cpu": [
    200,
    50,
+   "cut"
+  ],
+  "default/minecraft/minecraft-mc-backup memory": [
+   128,
+   16,
    "cut"
   ],
   "flux-system/kustomize-controller/manager memory": [
@@ -38,10 +49,45 @@
    256,
    "raise"
   ],
+  "knative-serving/autoscaler/autoscaler memory": [
+   100,
+   32,
+   "cut"
+  ],
+  "knative-serving/controller/controller memory": [
+   100,
+   32,
+   "cut"
+  ],
+  "knative-serving/knative-operator/knative-operator memory": [
+   100,
+   32,
+   "cut"
+  ],
+  "knative-serving/net-gateway-api-controller/controller memory": [
+   100,
+   32,
+   "cut"
+  ],
+  "knative-serving/webhook/webhook memory": [
+   100,
+   32,
+   "cut"
+  ],
+  "kube-system/spegel/registry memory": [
+   128,
+   48,
+   "cut"
+  ],
   "monitoring/thanos-compactor/app memory": [
    48,
    176,
    "raise"
+  ],
+  "storage/longhorn-global-manager/longhorn-global-manager memory": [
+   128,
+   48,
+   "cut"
   ],
   "storage/longhorn-manager/longhorn-manager memory": [
    192,

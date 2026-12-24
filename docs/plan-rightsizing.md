@@ -30,7 +30,7 @@ merging, delete the job.
 | 6 | Tiers are the existing [priority classes](priority-classes.md). No new labels | design |
 | 7 | KRR's grade is not used; two numbers of our own replace it (see *Two numbers to watch*) | owner, 2026-12-24 |
 | 8 | It starts report-only. The owner sees real results before it may open a PR | owner, 2026-12-24 |
-| 9 | Memory cuts start at 128 MiB, and the step is a setting | owner, 2026-12-24 |
+| 9 | Memory cuts start at 64 MiB, and the step is a setting | owner, 2026-12-24 |
 
 ## Tiers
 
@@ -55,7 +55,7 @@ tier's percentile over its own look-back, over 15 days and over 90 days.
 |---|---|---|
 | Which windows must agree | The tier's own and the last 15 days | All of them |
 | Value used | The smaller of the two | The largest of them |
-| Smallest step, memory | 64 MiB and 25% | 128 MiB and 25% |
+| Smallest step, memory | 64 MiB and 25% | 64 MiB and 25% |
 | Smallest step, CPU | 100m and 2x | 100m and 2x |
 | Also | Never above the memory limit | It ran at least 336 hours in 90 days. Its 90-day peak is at most 4x the percentile (2x for critical). On the repair path, the cut is at least half |
 
@@ -63,13 +63,13 @@ New values round up to 16 MiB and 10m. The two memory steps are settings, see *S
 
 - **Raise on recent data, cut only when everything agrees.** `n8n` shows why: 30 days say 1185 MiB because of an automation that is gone, the last 15 say
   769, and the request is 768.
-- **Cuts need a larger step than raises** because a cut frees memory nobody is short of (no node has over 60% of its memory requested), and each one costs
-  a restart and a review.
+- **Cuts can be made rarer.** A cut costs a restart and a review, and no node has over 60% of its memory requested. If the cuts are more trouble than they are
+  worth, turn that step up first (see *Settings*).
 - **The peak test** catches workloads that wait and then spike. `grafana-image-renderer` sits at 16 MiB and peaked at 564. Across 120 containers the median
   peak was 1.3x the P90 and three quarters were under 2x, so 4x separates the unusual ones. It is a setting, not a standard.
 - **The hours test** covers apps that KEDA scales to zero. `audacity` ran 2 hours in 90 days.
-- **Not detected:** an app that runs all the time but is never used looks small and steady. The 128 MiB step hides most of these. Before merging a cut, ask
-  whether the app was in use.
+- **Not detected:** an app that runs all the time but is never used looks small and steady. `gotenberg` may be one: it never passed 9 MiB in 90 days.
+  Before merging a cut, ask whether the app was in use.
 
 ### Limits, on the repair path only
 
@@ -83,7 +83,7 @@ Other large services, such as Prometheus, are left out on purpose: a leak there 
 
 | Number | Means | 2026-12-24 |
 |---|---|---|
-| **Fit** | Containers whose memory request is within 64 MiB below or 128 MiB above its recommendation, or within 25%. Fixed, so changing a setting cannot flatter it | 95 of 102 (93%) |
+| **Fit** | Containers whose memory request is within 64 MiB or 25% of its recommendation. Fixed, so changing a setting cannot flatter it | 85 of 102 (83%) |
 | **Tight limits** | Containers whose 90-day peak is over two thirds of their limit | 5 of 97: `cert-manager-cainjector`, `n8n`, `loki-chunks-cache`, `longhorn-manager`, `recording-annotator-minio` |
 
 `n8n` and `longhorn-manager` peaked above today's limits earlier in the window, so those two are history until shown otherwise.
@@ -98,8 +98,9 @@ From the recorded data. The golden test asserts exactly this.
 | Result | Workload |
 |---|---|
 | Raise memory | `kustomize-controller` 128 to 256 MiB, `thanos-compactor` 48 to 176, `longhorn-manager` 192 to 272 |
+| Cut memory | `gotenberg` and `minecraft-mc-backup` 128 to 16 MiB, `spegel` and `longhorn-global-manager` 128 to 48, five Knative controllers 100 to 32 |
 | Cut CPU | `minecraft` 200m to 50m |
-| Hold | `loki-chunks-cache`, `n8n` (windows disagree), `cilium-agent` (repair path, under 2x), `grafana-image-renderer` (bursty) |
+| Hold | `loki-chunks-cache`, `n8n` (windows disagree), `cilium-agent` (repair path, under 2x), `grafana-image-renderer` and `kube-multus` (bursty) |
 | Raise limit | `longhorn-manager` 512 to 2608 MiB, `cilium-agent` 1024 to 1456, `cilium-operator` 512 to 992, `spegel` 128 to 192 |
 
 ## How it runs
@@ -126,10 +127,10 @@ Environment variables in the HelmRelease, so a change is a one-line PR:
 | Variable | Start | Meaning |
 |---|---|---|
 | `RIGHTSIZER_MODE` | `report` | `report` never writes to GitHub. `propose` opens PRs. Any other value counts as `report` |
-| `RIGHTSIZER_MEMORY_CUT_MIB` | `"128"` | Smallest memory cut worth proposing. **Too many cuts: turn it up** |
+| `RIGHTSIZER_MEMORY_CUT_MIB` | `"64"` | Smallest memory cut worth proposing. **Too many cuts: turn it up** |
 | `RIGHTSIZER_MEMORY_RAISE_MIB` | `"64"` | Smallest memory raise worth proposing |
 
-On the 2026-12-24 data, a cut step of 128 gives no memory cuts, 64 gives 9 and 32 gives 11. A raise step of 128 instead of 64 drops all three raises, so turn that
+On the 2026-12-24 data, a cut step of 32 gives 11 memory cuts, 64 gives 9 and 128 gives none. A raise step of 128 instead of 64 drops all three raises, so turn that
 one up with more care.
 
 ### Report mode
@@ -148,11 +149,12 @@ The job does everything except write to GitHub, and shows what it would have don
 Example message, from the recorded data:
 
 ```text
-Rightsizer, report only. Fit 95 of 102, tight limits 5.
+Rightsizer, report only. Fit 85 of 102, tight limits 5.
 Would raise memory: kustomize-controller 128 to 256Mi, thanos-compactor 48 to 176Mi, longhorn-manager 192 to 272Mi
+Would cut memory: gotenberg 128 to 16Mi, spegel 128 to 48Mi, and 7 more in the log
 Would cut CPU: minecraft 200m to 50m
 Would raise limits: longhorn-manager, cilium-agent, cilium-operator, spegel
-Held back: 4 (reasons in the log)
+Held back: 5 (reasons in the log)
 ```
 
 ### One run

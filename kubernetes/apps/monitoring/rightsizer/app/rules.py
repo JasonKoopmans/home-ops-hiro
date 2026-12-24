@@ -32,7 +32,7 @@ class Steps:
     """Smallest memory change worth proposing, in MiB. Set in the HelmRelease; turn up if the proposals are noisy."""
 
     memory_raise: int = 64
-    memory_cut: int = 128
+    memory_cut: int = 64
 
     @classmethod
     def from_env(cls, env):

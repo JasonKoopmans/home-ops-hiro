@@ -46,7 +46,7 @@ class Golden(unittest.TestCase):
             self.assertTrue(r["new_limit"] is None or r["new_limit"] > r["limit"], r["name"])
 
     def test_steps_come_from_the_environment(self):
-        self.assertEqual(rules.Steps.from_env({}), rules.Steps(64, 128))
+        self.assertEqual(rules.Steps.from_env({}), rules.Steps(64, 64))
         env = {"RIGHTSIZER_MEMORY_RAISE_MIB": "96", "RIGHTSIZER_MEMORY_CUT_MIB": "256"}
         self.assertEqual(rules.Steps.from_env(env), rules.Steps(96, 256))
         for bad in ("0", "-5", "lots"):
@@ -58,7 +58,7 @@ class Golden(unittest.TestCase):
             return {k for k, v in summary(rows(steps))["proposals"].items() if k.endswith(" memory") and v[2] == word}
 
         self.assertLess(memory(rules.Steps(memory_raise=100), "raise"), memory(rules.DEFAULT_STEPS, "raise"))
-        self.assertGreater(memory(rules.Steps(memory_cut=64), "cut"), memory(rules.DEFAULT_STEPS, "cut"))
+        self.assertLess(memory(rules.Steps(memory_cut=128), "cut"), memory(rules.DEFAULT_STEPS, "cut"))
         self.assertEqual(summary(rows(rules.Steps(500, 500)))["fit"], load("golden.json")["fit"])
 
 
