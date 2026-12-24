@@ -22,6 +22,7 @@ REPAIR_PATH = {
     "longhorn-manager", "spegel",
 }  # fmt: skip
 
+FLOOR = {"cpu": 0.01, "memory": 16 * MIB}  # smallest request ever proposed; also keeps ratios defined when a value is 0
 MIN_HOURS = 336  # a cut needs the workload to have run this long in 90 days
 MAX_BURST = {"critical": 2}  # peak / percentile above which a cut is refused; 4 for the other tiers
 LIMIT_FLOOR, LIMIT_TARGET = 3, 4  # repair path: below 3x the peak, raise the limit to 4x
@@ -54,7 +55,7 @@ def number(value):
 
 def matters(resource, current, new, steps=DEFAULT_STEPS):
     """Is the step large enough to be worth a restart and a review?"""
-    ratio = max(current, new) / min(current, new)
+    ratio = max(current, new, FLOOR[resource]) / max(min(current, new), FLOOR[resource])
     if resource == "cpu":
         return abs(current - new) >= 0.1 - 1e-9 and ratio >= 2
     step = steps.memory_raise if new > current else steps.memory_cut
@@ -62,6 +63,7 @@ def matters(resource, current, new, steps=DEFAULT_STEPS):
 
 
 def round_up(resource, value):
+    value = max(value, FLOOR[resource])
     if resource == "cpu":
         return math.ceil(value * 100 - 1e-6) / 100
     return math.ceil(value / MIB / 16 - 1e-6) * 16 * MIB
@@ -86,7 +88,7 @@ def decide(resource, tier, workload, current, windows, history, limit, steps=DEF
             return None, "cut: hardly ran"
         if resource == "memory" and (history["peak"] is None or history["peak"] > MAX_BURST.get(tier, 4) * own):
             return None, "cut: bursty"
-        if workload in REPAIR_PATH and current / new < 2:
+        if workload in REPAIR_PATH and current < 2 * new:
             return None, "cut: repair path needs 2x"
         reason = "cut"
     new = round_up(resource, new)

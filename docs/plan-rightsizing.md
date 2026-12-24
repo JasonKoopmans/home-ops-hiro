@@ -59,7 +59,7 @@ tier's percentile over its own look-back, over 15 days and over 90 days.
 | Smallest step, CPU | 100m and 2x | 100m and 2x |
 | Also | Never above the memory limit | It ran at least 336 hours in 90 days. Its 90-day peak is at most 4x the percentile (2x for critical). On the repair path, the cut is at least half |
 
-New values round up to 16 MiB and 10m. The two memory steps are settings, see *Settings*; the rest are constants in `rules.py`.
+New values round up to 16 MiB and 10m, which are also the smallest it proposes. The two memory steps are settings, see *Settings*; the rest are constants in `rules.py`.
 
 - **Raise on recent data, cut only when everything agrees.** `n8n` shows why: 30 days say 1185 MiB because of an automation that is gone, the last 15 say
   769, and the request is 768.

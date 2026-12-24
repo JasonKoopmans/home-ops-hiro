@@ -45,6 +45,20 @@ class Golden(unittest.TestCase):
         for r in rows():
             self.assertTrue(r["new_limit"] is None or r["new_limit"] > r["limit"], r["name"])
 
+    def test_zero_usage_and_zero_requests(self):
+        def decide(resource, current, value, workload="x", peak=10 * rules.MIB):
+            windows, history = {"360": value, "2160": value}, {"peak": peak, "hours": 2160}
+            return rules.decide(resource, "standard", workload, current, windows, history, None)
+
+        self.assertEqual(decide("cpu", 0.0, 0.0), (None, ""))
+        self.assertEqual(decide("cpu", 0.05, 0.0), (None, ""))
+        self.assertEqual(decide("cpu", 0.5, 0.0), (0.01, "cut"))
+        self.assertEqual(decide("cpu", 0.5, 0.0, workload="coredns"), (0.01, "cut"))
+        self.assertEqual(decide("cpu", 0.0, 0.5), (0.5, "raise"))
+        self.assertEqual(decide("memory", 0, 200 * rules.MIB), (208 * rules.MIB, "raise"))
+        self.assertEqual(decide("memory", 512 * rules.MIB, 0), (None, "cut: bursty"))
+        self.assertEqual(decide("memory", 512 * rules.MIB, 0, peak=0), (16 * rules.MIB, "cut"))
+
     def test_steps_come_from_the_environment(self):
         self.assertEqual(rules.Steps.from_env({}), rules.Steps(64, 64))
         env = {"RIGHTSIZER_MEMORY_RAISE_MIB": "96", "RIGHTSIZER_MEMORY_CUT_MIB": "256"}
