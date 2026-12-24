@@ -34,6 +34,10 @@ spec:
   values:
     deploymentMode: SingleBinary
 
+    # Loki and the gateway; the two caches set their own below.
+    global:
+      priorityClassName: homelab-critical
+
     loki:
       auth_enabled: false
       commonConfig:
@@ -173,7 +177,7 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 256Mi
+          memory: 192Mi
         limits:
           memory: 1Gi
 
@@ -188,13 +192,14 @@ spec:
     # Keep chunks cache lightweight but avoid OOM/restarts on small clusters.
     chunksCache:
       enabled: true
+      priorityClassName: homelab-critical
       replicas: 1
       allocatedMemory: 768
       maxItemMemory: 5
       resources:
         requests:
           cpu: 50m
-          memory: 512Mi
+          memory: 368Mi
         limits:
           cpu: 500m
           memory: 1Gi
@@ -203,6 +208,7 @@ spec:
     # which is high for this cluster's observed usage.
     resultsCache:
       enabled: true
+      priorityClassName: homelab-critical
       replicas: 1
       allocatedCPU: 100m
       # 14d peak 12Mi (checked 2026-12-12). The chart's default allocatedMemory is
@@ -212,7 +218,7 @@ spec:
       resources:
         requests:
           cpu: 100m
-          memory: 64Mi
+          memory: 16Mi
         limits:
           cpu: 500m
           memory: 512Mi
@@ -223,7 +229,7 @@ spec:
       resources:
         requests:
           cpu: 10m
-          memory: 64Mi
+          memory: 80Mi
         limits:
           memory: 192Mi
     memcachedExporter:

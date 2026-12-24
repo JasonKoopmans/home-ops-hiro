@@ -11,12 +11,12 @@ spec:
   interval: 1h
   values:
     fullnameOverride: blackbox-exporter
-    # Unmeasured guess for a new workload (blackbox idles at ~15Mi); revisit
-    # against the 14d peak once it has run (docs/k8s-gateway.md).
+    priorityClassName: homelab-critical
+    # P90 14Mi, peak 18Mi (checked 2026-12-23).
     resources:
       requests:
         cpu: 10m
-        memory: 32Mi
+        memory: 16Mi
       limits:
         memory: 64Mi
     # One module per expected answer. Each requires every A record to be
