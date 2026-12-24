@@ -266,6 +266,14 @@ compare (recipe in [agent-pipeline](agent-pipeline.md)). Then either allow the h
 `policy-deny-response` agent option can make denied egress fail fast with ICMP instead; it is not set here and nobody has
 weighed it.
 
+Hubble is off, so both looking before and looking after happen inside the `cilium-agent` pod on the workload's node
+(`kubectl -n kube-system exec <agent-pod> -c cilium-agent -- ...`):
+
+- **What a pod connects to now**, to write a policy or check one before it applies:
+  `cilium-dbg bpf ct list global | grep "OUT <pod-ip>:"`. Entries expire, so use the app while looking; a short UDP exchange
+  such as a startup DNS lookup may already be gone. Worked on `mcp-proxmox`, 2026-12-24.
+- **What is being dropped:** `cilium-dbg monitor --type drop`.
+
 ## `RuntimeDefault` seccomp blocks user namespaces in pods
 
 Rootless sandboxes that create a user namespace (bubblewrap, which Claude Code's Bash sandbox uses, `unshare --user`) fail
