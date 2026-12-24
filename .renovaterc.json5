@@ -46,11 +46,11 @@
   // automerge fires as soon as the one required check ("Flux Local Success") passes,
   // and `renovate/stability-days` is not required: on 2026-12-06 #1205 and #1207
   // (3- and 5-day rules) were created with that check PENDING and merged 19 and 22
-  // seconds later. A dry run cannot show branch creation, so whether `strict` closes
-  // that is unverified until a Saturday run: a PR that merges with a pending
-  // `renovate/stability-days` means it did not. A held update is then listed under
-  // "Pending Status Checks" on the Dependency Dashboard, with a checkbox that
-  // creates it now.
+  // seconds later. `strict` closes that (checked 2026-12-24): a held update is only
+  // listed under "Pending Status Checks" on the Dependency Dashboard. Its checkbox
+  // forces the PR with the check still pending, and automerge then takes it, so a
+  // merged PR with a pending check means a forced one. See
+  // docs/runbook-renovate-prs.md, *Cooldown*.
   internalChecksFilter: "strict",
   // Security fixes skip the cooldown (and the Dependency Dashboard approval of the
   // rules below) by design: Renovate applies this block after every packageRule.

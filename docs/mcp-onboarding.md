@@ -43,6 +43,7 @@ whole point — one template and one client-config shape cover all of them.
 | Gateway | `envoy-internal` | Public exposure requires auth first |
 | Namespace | `mcp` | One group for all of them |
 | Egress | a `NetworkPolicy` naming only the backend | The pod holds a credential; see [Egress restriction](#egress-restriction--a-second-axis-orthogonal-to-the-ladder) |
+| Image | `tag: <version>@sha256:<index digest>`; updates are merged by hand | Flux Local never runs the image; see [MCP images](runbook-renovate-prs.md#mcp-images-no-automerge-digest-pins) |
 
 Directory name, app name, Service name, `chartRef` and hostname are all the same
 string (`mcp-proxmox`), so there is nothing to keep in sync.
@@ -426,9 +427,7 @@ Gmail — those should ship at step 2 or later of the ladder below.
 
 The ladder answers "who can call this server". An egress `NetworkPolicy`
 answers "where can this pod send its credential, if the image or a caller
-turns hostile". Give every server one. Every server except `mcp-postgres` has
-one ([issue 1382](https://github.com/JasonKoopmans/home-ops-hiro/issues/1382)
-tracks it, checked 2026-12-24).
+turns hostile". Give every server one. All nine have one (checked 2026-12-24).
 
 | The server's target is | Shape | Copy |
 |---|---|---|
@@ -698,7 +697,7 @@ Facts that belong to one image, verified when the server was onboarded. Re-check
 - `MCP_ALLOWED_HOSTS` takes a comma list of **bare hostnames**; a `host:*` form answers 421 to everything.
 - `PROXMOX_TOKEN_NAME` is the bare token id (`mcp`), never `root@pam!mcp`: proxmoxer builds `PVEAPIToken={user}!{token_name}={value}` itself, so the full form doubles the user and 401s. Create the token with `pveum user token add root@pam mcp --privsep 0`; the UI checkbox defaults the other way and yields a token with no permissions. `GET /api2/json/access/permissions` shows the scope (roles on `/` means privsep is off).
 - **n8n and Hermes are deliberately not wired to this server** (as of 2026-09-05; Claude Code and Claude Desktop are). Both run autonomously with no human approving each call, and this server can delete VMs. Wiring either needs an explicit owner decision, not a routine client-wiring PR. Only the bearer token enforces this; no network rule stops them reaching the Service.
-- Egress is limited to `PROXMOX_HOST:PROXMOX_PORT`, with no DNS (`networkpolicy.yaml`). It does not limit what a compromised image does *through* the PVE API, which can fetch URLs for it; token scope is what limits that. A new hostname in the config needs a DNS rule. Tested in a scratch namespace on 2026-12-24: only `192.168.1.11:8006` answered, so a `/32` `ipBlock` does select a LAN host here. One Proxmox address is enough: the PVE API proxies calls for the other hosts, and read tools for other hosts opened connections only to `192.168.1.11`.
+- Egress is limited to `PROXMOX_HOST:PROXMOX_PORT`, with no DNS (`networkpolicy.yaml`). It does not limit what a compromised image does *through* the PVE API, which can fetch URLs for it; token scope is what limits that. A new hostname in the config needs a DNS rule. Tested in a scratch namespace on 2026-12-24: only `192.168.1.11:8006` answered, so a `/32` `ipBlock` does select a LAN host here. One Proxmox address is enough: the PVE API proxies calls for the other hosts, and read tools for other hosts opened connections only to `192.168.1.11`. The live pod has also started under the policy, and `get_nodes` answers (2026-12-24).
 - It refuses `verify_ssl=false` outside dev mode, so mount Proxmox's cluster CA and point `REQUESTS_CA_BUNDLE` at it. The CA is fetchable through the API, no SSH: `GET /api2/json/nodes/<node>/certificates/info` returns `pve-root-ca.pem`; check it with `openssl verify -CAfile`.
 - The SQLite job store needs a writable path (`PROXMOX_JOBS_SQLITE_PATH`) or it dies under `readOnlyRootFilesystem`. `COMMAND_POLICY_MODE` defaults to `deny_all`.
 - Proxmox is its own cluster (vm01-vm08 on 2026-12-23, `vm04` being retired) hosting this cluster's five VMs; do not conflate the two. `vm01` (192.168.1.11) is NXDOMAIN from public resolvers and in-cluster CoreDNS forwards to public resolvers, so pods address it by IP. The certificate SAN includes the IP, so TLS still verifies. Run `dig @1.1.1.1` on any LAN hostname before it goes into a manifest.
