@@ -246,7 +246,9 @@ selected nothing and the connection was dropped. #851 worked around it with `ndo
   container port. Seen on 2026-12-06: `mcp-n8n` reached `n8n` through its ClusterIP under a policy that names only pods.
 - **`ipBlock` and `toCIDR` do not select cluster node IPs**, which Cilium treats as the `host` and `remote-node` identities
   (`policy-cidr-match-mode` is unset, checked 2026-12-24). The API server is the control-plane nodes on 6443, so allowing it
-  takes `toEntities: [kube-apiserver]`. This is Cilium's documented behaviour; neither half has been tried here.
+  takes `toEntities: [kube-apiserver]`. Tested 2026-12-24 with the `mcp-kubernetes` policy: all four control-plane nodes answered on
+  6443, the pod's own node included, and so did the ClusterIP. That `ipBlock` misses node IPs is Cilium's documented behaviour; it
+  has not been tried here.
 
 ## Cilium drops blocked egress, so the client hangs
 
