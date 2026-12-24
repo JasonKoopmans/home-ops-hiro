@@ -21,7 +21,7 @@ Copy a similar existing app rather than writing one from scratch: `default/echo`
 
 3. **Create `ks.yaml`** using the canonical template in `.github/copilot-instructions.md`.
 
-4. **Create the chart source + HelmRelease** (OCIRepository named after the app + `chartRef`, or HelmRepository + `spec.chart`). Include Renovate hints where applicable (see the Renovate section of `.github/copilot-instructions.md`). Give the workload a priority class ([priority-classes](priority-classes.md)).
+4. **Create the chart source + HelmRelease** (OCIRepository named after the app + `chartRef`, or HelmRepository + `spec.chart`). Include Renovate hints where applicable (see the Renovate section of `.github/copilot-instructions.md`). Give the workload a priority class ([priority-classes](priority-classes.md)). The weekly rightsizer job measures the new app without any setup; a `# rightsize:` comment, which lets it propose changes to this file, can wait until the app has real data ([plan-rightsizing](plan-rightsizing.md), *Which YAML to edit*).
 
 5. **Create `app/kustomization.yaml`** — list every file with a `./` prefix (tooling depends on the exact `./helmrelease.yaml` string):
    ```yaml

@@ -65,6 +65,11 @@ Established with #414 (2026-08-08), after #410 restored Telegram delivery and ex
   work", fetch the chart, grep `values.yaml` for the key, and `helm template` both forms. The same trap applies to any toggle
   copied from an older chart version.
 
+- **A job can push its own numbers to Prometheus**, with no Pushgateway (`enableOTLPReceiver`, since 2026-12-24): POST OTLP as JSON to
+  `/api/v1/otlp/v1/metrics` on `kube-prometheus-stack-prometheus:9090`. `service.name` becomes the `job` label. Working example:
+  `otlp()` in `kubernetes/apps/monitoring/rightsizer/app/report.py`. **A pushed value disappears from plain queries after 5 minutes**, so use
+  `last_over_time(metric[8d])` for a weekly job, in panels and alerts alike. There is no `up` series: a job that stops pushing raises nothing.
+
 ## Node request alerts
 
 `NodeCpuRequestsCritical` and `NodeMemoryRequests*` read the recording rules `node:pod_requests_cpu_cores:sum` and

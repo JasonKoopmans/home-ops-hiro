@@ -1,7 +1,7 @@
 # Resource right-sizing with KRR
 
-> **Status:** built, phase 2: runs weekly in report-only mode (2026-12-24). Code and tests are in `kubernetes/apps/monitoring/rightsizer/`; run `check.sh`
-> there after changing a script or bumping KRR. Measurements are from 2026-12-24, read-only, KRR v1.31.3.
+> **Status:** built, phase 2: runs weekly in report-only mode (2026-12-24). Code and tests are in `kubernetes/apps/monitoring/rightsizer/`; before merging a
+> script change or a KRR bump, follow *Changing a script or bumping KRR*. Measurements are from 2026-12-24, read-only, KRR v1.31.3.
 
 ## Goal
 
@@ -112,13 +112,13 @@ The recording predates the closer peak query. Live, that query adds a limit rais
 
 | Setting | Value | Why |
 |---|---|---|
-| Image | `docker.io/robustadev/krr`, tag `v1.31.3` | amd64 image exists; Renovate bumps it |
+| Image | `docker.io/robustadev/krr`, tag `v1.31.3` | amd64 image exists. Renovate bumps it, and minor and patch bumps merge by themselves (checked 2026-12-24) |
 | Command | `python /scripts/rightsizer.py` | |
 | `PYTHONPATH` | `/app` | KRR is not installed as a package; it is a folder in `/app` |
 | Scripts mounted at | `/scripts`, read-only | Mounting over `/app` would hide KRR |
 | Schedule | `0 5 * * 3`, `timeZone: ${TIMEZONE}` | Wednesday, away from the Saturday Renovate wave |
-| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | A full run took 167 seconds |
-| Resources | request 100m and 192Mi, limit 512Mi | KRR peaked at 177 MiB, measured outside the cluster. A guess: check the first runs in the cluster |
+| Job | `Forbid`, `backoffLimit: 1`, `restartPolicy: Never`, `activeDeadlineSeconds: 1800` | The first run in the cluster took 3 minutes 51 seconds (2026-12-24) |
+| Resources | request 100m and 192Mi, limit 512Mi | Peak 188 MiB in the first run in the cluster (2026-12-24). One run, so still a guess |
 | Pod | `priorityClassName: homelab-standard`, non-root, read-only root filesystem, `/tmp` emptyDir | |
 | ConfigMap | annotation `kustomize.toolkit.fluxcd.io/substitute: disabled` | Flux would otherwise replace any `${...}` in the scripts |
 
@@ -223,6 +223,53 @@ resources:
   it, so the owner's token could push to `main`. The App cannot, though it could merge a PR whose check passed, since no approval is required.
 - **Telegram:** the existing `alertmanager-telegram-secret`, key `bot-token`; the chat id is in `alertmanagerconfig.yaml`.
 
+## Changing a script or bumping KRR
+
+CI only renders the manifests. It runs neither the tests nor KRR, so do both by hand:
+
+1. **`kubernetes/apps/monitoring/rightsizer/check.sh`** runs the unit tests in the KRR image the CronJob uses. Needs Docker, no cluster.
+2. **A live run, before and after the change.** All 100 tests passed on a version that gave `thanos-compactor` another tier's percentile (113 MiB instead of 166).
+   Only comparing two live runs showed it: that change could only raise values, and one had fallen. So first say which way the numbers may move, then look for any that
+   moved the other way.
+
+The live run reads the cluster and Thanos through your own access, and prints the Telegram message instead of sending it. It writes nothing: the proxy refuses anything
+but reads, and report mode never writes to GitHub. It takes about four minutes. Run it from the repository root, with `KUBECONFIG` set and Docker Desktop running (for
+`host.docker.internal`):
+
+```bash
+out=$(mktemp -d)
+cat > "$out/kubeconfig" <<'EOT'
+apiVersion: v1
+kind: Config
+current-context: proxy
+clusters: [{name: proxy, cluster: {server: "http://host.docker.internal:18001"}}]
+contexts: [{name: proxy, context: {cluster: proxy, user: proxy}}]
+users: [{name: proxy, user: {}}]
+EOT
+cat > "$out/live.py" <<'EOT'
+import datetime, sys
+sys.path.insert(0, "/scripts")
+import propose, rightsizer
+propose.send_telegram = lambda text, *_: print(text)
+rightsizer.push_metrics = lambda *_: None
+host = "http://host.docker.internal"
+env = {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": ""}
+now = datetime.datetime.now().astimezone()
+rightsizer.run(env, now, rightsizer.Cluster(f"{host}:18001", "none"), thanos=f"{host}:19902")
+EOT
+kubectl proxy --port=18001 --accept-hosts='^host\.docker\.internal$' --reject-methods='POST,PUT,PATCH,DELETE' & proxy=$!
+kubectl -n monitoring port-forward svc/thanos-query 19902:10902 & forward=$!
+sleep 3
+tag=$(awk '$1 == "tag:" {print $2}' kubernetes/apps/monitoring/rightsizer/app/helmrelease.yaml)
+docker run --rm --memory 512m -e PYTHONPATH=/app -e PYTHONDONTWRITEBYTECODE=1 -e KUBECONFIG=/live/kubeconfig \
+  -v "$out:/live:ro" -v "$PWD/kubernetes/apps/monitoring/rightsizer/app:/scripts:ro" \
+  "docker.io/robustadev/krr:$tag" python /live/live.py > "$out/run.log"
+kill $proxy $forward; echo "$out/run.log"
+```
+
+Do it once on `main` and once on the branch, and compare the tables at the end of the two logs. Do not commit a log. The run uses your rights, not the job's: after merging a
+change to `rbac.yaml`, check it with `kubectl auth can-i list <resource> --as=system:serviceaccount:monitoring:rightsizer`.
+
 ## Traps
 
 Each of these cost time on 2026-12-24.
@@ -277,13 +324,14 @@ Each of these cost time on 2026-12-24.
 
 **Off switch:** set `RIGHTSIZER_MODE` to `report`, or `suspend: true` on the CronJob. **Undo a bad change:** revert its PR.
 
-**By hand, any time:** the four limit raises in *What the job would do today*. 2Gi is enough for `longhorn-manager`, whose high peak is over 45 days old. Cilium and
+**By hand, any time:** the five limit raises in *What the job would do today* (none done, checked 2026-12-24; [revisit-register](revisit-register.md) #53). 2Gi is enough for `longhorn-manager`, whose high peak is over 45 days old. Cilium and
 Longhorn restart on every node, so give each its own PR.
 
 ### Phase 3, owner's part
 
 1. Create a GitHub App with contents and pull requests write, and install it on this repository only. `docs/agent-pipeline.md` describes a script that does this.
-2. Fill in and encrypt `app/secret.sops.yaml` with `app-id`, `installation-id` and `private-key`. The builder commits it with placeholders.
+2. Fill in and encrypt `app/secret.sops.yaml` with `app-id`, `installation-id` and `private-key`. The builder commits it with placeholders and
+   maps them to the variables the script reads: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY`.
 3. Merge the change that sets `RIGHTSIZER_MODE` to `propose`.
 
 ### Phase 4, what KRR cannot see
@@ -297,11 +345,13 @@ Longhorn restart on every node, so give each its own PR.
 ## Remaining tasks
 
 Tasks 1 to 8, the scripts, were written by a Ralph loop: a fresh agent per task, on the same prompt, in a clone without credentials. Task 9 is the deployment. The
-loop's files are in Git history only as this plan's first version ([JasonKoopmans/home-ops-hiro#1381](https://github.com/JasonKoopmans/home-ops-hiro/pull/1381)).
+loop's files are in Git history only as this plan's first version: `git show d50037a2:docs/plan-rightsizing.md`, section *The build, as a Ralph loop*.
 
 - [ ] 10. The secret with placeholders, and the App's bot name beside `renovate[bot]` in `claude-code-review.yml`, so a number change does not trigger an AI review.
 - [ ] 11. Grafana panels for the two numbers, in a `grafana-dashboard-*.yaml`.
 - [ ] 12. Postgres, the control plane and the instance managers, as in *Phase 4*.
+- [ ] 13. After the three-month review ([revisit-register](revisit-register.md) #52), retire this plan as [docs/README](README.md) (*Retiring a finished plan*) says. If the job
+  stays, its rules, settings, traps and *Changing a script or bumping KRR* move to a reference doc.
 
 ## Checked against the live cluster (2026-12-24)
 

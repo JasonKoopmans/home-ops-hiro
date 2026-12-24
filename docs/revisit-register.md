@@ -72,6 +72,9 @@ checkable, not aspirational — "once 14d of data exists" rather than "later".
 | 48 | Longhorn volumes still run the v1.13.0 engine, so old instance-managers stay and reserve CPU twice (checked 2026-12-23) | The next Longhorn upgrade, or a node short of CPU requests: upgrade the engines as its own task | [gotchas-storage.md](gotchas-storage.md) (engine upgrades) |
 | 49 | Nothing reserves CPU for etcd, which Talos runs outside the scheduler's view | etcd fsync or leader alerts with a busy node and a healthy disk: measure, then a `talos/` change | [runbook-node-disk-slow.md](runbook-node-disk-slow.md) |
 | 50 | 76 of 151 custom types had no objects, 12 of them the parked MariaDB operator's: about 4.3 MiB of apiserver memory each (measured 2026-12-23) | An apiserver short of memory, or MariaDB is dropped for good: removing types is the owner's call | `kubernetes/apps/database/mariadb-operator/` |
+| 51 | The rightsizer job only reports; whether it may open pull requests is the owner's call | **2027-01-06**: the weekly runs of 2026-12-30 and 2027-01-06 have been read. Say go, or tune the steps | [plan-rightsizing.md](plan-rightsizing.md) § Phases (phases 2 and 3) |
+| 52 | The rightsizer job is a trial | **2027-03-24**, three months in: has one of its pull requests been merged? Keep, tune or delete it, and retire the plan | [plan-rightsizing.md](plan-rightsizing.md) § Goal (*Success*), § Phases (phase 5) |
+| 53 | Five repair-path memory limits are under 3x their 90-day peak: `longhorn-manager`, `cilium-agent`, `cilium-operator`, `spegel`, `kube-multus` (checked 2026-12-24). The job can propose only `longhorn-manager`, the one with a marker | A quiet weekday: raise them by hand, one PR each for Cilium and Longhorn | [plan-rightsizing.md](plan-rightsizing.md) § What the job would do today, § Phases (*By hand*) |
 
 ## Closed
 
