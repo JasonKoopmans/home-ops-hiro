@@ -7,6 +7,21 @@ observed: read the live object before trusting a number. Triage for a stuck rele
 
 ## Rollback is unsafe for charts that record their own version
 
+**Strategy: a one-way app only rolls forward.** Once the new version has written its state, going back cannot work, so
+the job is to make a failed upgrade rare, harmless to retry, and visible:
+
+| Aim | How (Longhorn) |
+|---|---|
+| A slow upgrade is not declared failed | `timeout: 30m` with `waitStrategy: legacy` in its HelmRelease |
+| One bad image does not take every node | manager `maxUnavailable: 1` (#462) |
+| Flux never downgrades | `strategy: RetryOnFailure` in `cluster-apps`, `retries: 0` as fallback (#1365) |
+| A person chooses when to upgrade | no auto-merge (`.renovaterc.json5`) |
+| A stuck upgrade is noticed | `FluxResourceNotReady` alert |
+
+This table is for Longhorn, where the refusal to start on an older binary is proven. Do not copy it to Silo (the MinIO fork)
+by default: a downgrade between two Silo releases has not been tested here, and rollback may be what restores S3. Judge each
+bump from its release notes ([silo-operations](silo-operations.md)).
+
 `kubernetes/flux/cluster/ks.yaml` patches `upgrade.strategy: RemediateOnFailure` with `retries: 2` onto every
 HelmRelease, so Flux rolls a failed upgrade back (Longhorn is patched out, below). For an app that persists its own version and refuses to run on an older binary, a slow upgrade then turns into
 an outage that repairs nothing and repeats.
