@@ -1,0 +1,35 @@
+---
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: tika-ner
+spec:
+  # The hostname (./httproute.yaml) and every spelling of ./service-wake.yaml: the
+  # interceptor matches the whole Host header (without the port).
+  hosts:
+    - tika-ner.${SECRET_DOMAIN}
+    - tika-ner-wake.default.svc.cluster.local
+    - tika-ner-wake.default.svc
+    - tika-ner-wake.default
+    - tika-ner-wake
+  scaleTargetRef:
+    name: tika-ner
+    service: tika-ner
+    port: 9998
+  replicas:
+    min: 0
+    max: 1
+  # Seconds without a request in flight before scaling to zero. Longer than the other
+  # apps' 300 because each wake downloads the NER models again. A guess.
+  scaledownPeriod: 900
+  scalingMetric:
+    # In-flight requests: a parse is one request, open until the result is returned.
+    concurrency:
+      targetValue: 100
+  timeouts:
+    # Boot took 93s with the images cached (2026-12-24) and 525s at worst in a week of
+    # 2026-10. An image pull has taken 20 minutes: that first request fails, and a retry
+    # works once the pull is done. Callers need a timeout longer than this.
+    conditionWait: 10m
+    # The interceptor's default gives up on a parse that has not answered after 300s.
+    responseHeader: 15m

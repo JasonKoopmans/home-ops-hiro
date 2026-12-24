@@ -343,8 +343,8 @@ active while **any** trigger is active is general KEDA behaviour, not yet confir
 |---|---|---|---|---|
 | 1 | `kroki` | **done 2026-12-24** | none needed | results below |
 | 2 | `rsvp-reader` | **done 2026-12-24** | none needed | was public with no login: moved to `envoy-internal`; results below |
-| 3 | `gotenberg` | yes | none needed | no route; callers use `gotenberg-wake`; NetworkPolicy admits the interceptor |
-| 4 | `tika-ner` | yes | none needed | image pulls have taken 20 minutes |
+| 3 | `gotenberg` | **done 2026-12-24** | none needed | no route; callers use `gotenberg-wake`; results below |
+| 4 | `tika-ner` | yes | none needed | image pulls have taken 20 minutes; each wake downloads its models; `responseHeader: 15m` |
 | 5 | `metube` | none, add first | `metrics-api` on `GET /history`, `valueLocation: queue.#`; verify the endpoint live | `replicas: 0` in Git today; fallback: `prometheus` on received bytes |
 
 - Set `controllers.<name>.replicas: null`, replacing any parked `0`. Otherwise each Helm upgrade fights KEDA.
@@ -365,6 +365,10 @@ pod up past `scaledownPeriod: 300`; back to 0 about 312s after it ended; a force
 pings every 30s) and still answered at the end; back to 0 about 290s after it closed; stayed at 0 after a forced Helm upgrade. One earlier
 websocket, opened seconds after a scale-down, dropped after 18s, when the old pod's 30s grace period ended. The likely cause (not proven)
 is that it had reached that dying pod, so a client should reconnect.
+
+**gotenberg, measured live 2026-12-24:** woken from the n8n pod through `gotenberg-wake`, a small document came back as a PDF in 6.1s from
+0 and 0.2s warm; back to 0 after 305s; stayed at 0 after a forced Helm upgrade. Egress still timed out, and a pod other than n8n still
+could not reach port 3000 directly.
 
 ## Explicitly not covered
 
