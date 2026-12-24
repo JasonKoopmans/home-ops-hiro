@@ -127,8 +127,8 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 | 2 | Contention alert | merged, #1359 (2026-12-23) |
 | 3 | Classes, bootstrap, docs | merged, #1360 (2026-12-23) |
 | 4 | System-tier gaps | merged, #1361 (2026-12-23) |
-| 5 | `homelab-low`, park Ollama | in review (2026-12-23) |
-| 6 | `homelab-apps` | not started |
+| 5 | `homelab-low`, park Ollama | merged, #1366 (2026-12-23) |
+| 6 | `homelab-apps` | in review (2026-12-23) |
 | 7 | Monitoring | not started |
 | 8 | Network, certificates, Flux | not started |
 | 9 | Data | not started |
@@ -454,7 +454,7 @@ Class on all four. CPU: `n8n` request 50m to 150m.
 | Container | P90 | Peak | Request | Limit |
 |---|---|---|---|---|
 | `n8n` (last 14 days) | 688 | 807 | 512 to 768 | 2048 to 1472 |
-| `obsidian` | 411 | 536 | 512 to 464 | 4096 to 1344 |
+| `obsidian` | 411 | 536 | 512 to 464 | 4096 to 2048 (1344 by the rule; raised in review) |
 | `lifeos/grafana` | 253 | 293 | 128 to 288 | keep |
 | `lifeos/grafana` sidecar | 81 | 97 | 32 to 96 | 128 to 192 |
 | `recording-annotator-app` | 155 | 320 | 256 to 176 | keep |

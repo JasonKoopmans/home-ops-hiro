@@ -114,7 +114,8 @@ spec:
             resources:
               requests:
                 cpu: 100m
-                memory: 256Mi
+                # P90 plus 10% over 45 days (checked 2026-12-23).
+                memory: 176Mi
                 ephemeral-storage: 1Gi
               limits:
                 memory: 512Mi
@@ -123,6 +124,7 @@ spec:
                 # into a node's ephemeral storage. Sanity-check it against actual node disk before raising.
                 ephemeral-storage: 9Gi
         pod:
+          priorityClassName: homelab-apps
           imagePullSecrets:
             - name: recording-annotator-pullsecret
           securityContext:
@@ -148,6 +150,7 @@ spec:
           # Hourly job — a day is several dozen runs' worth of context.
           ttlSecondsAfterFinished: 86400   # 24h
         pod:
+          priorityClassName: homelab-standard
           securityContext:
             runAsNonRoot: true
             runAsUser: 1654
@@ -190,6 +193,7 @@ spec:
           # run's context around while you look at the failed one.
           ttlSecondsAfterFinished: 172800   # 48h
         pod:
+          priorityClassName: homelab-standard
           securityContext:
             runAsNonRoot: true
             runAsUser: 1654
@@ -233,6 +237,7 @@ spec:
           # the 7d recency bound on RecordingAnnotatorRestoreDrillJobFailed.
           ttlSecondsAfterFinished: 604800   # 7d
         pod:
+          priorityClassName: homelab-standard
           imagePullSecrets:
             - name: recording-annotator-pullsecret
           securityContext:

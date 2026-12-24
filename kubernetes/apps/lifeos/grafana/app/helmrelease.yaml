@@ -310,17 +310,15 @@ spec:
       # unbounded — which the repo's convention explicitly calls out as a thing
       # to get right.
       #
-      # INFORMED GUESS — not measured. It watches a handful of small ConfigMaps
-      # in one namespace and is idle between events. Memory limit is ~4x the
-      # request to absorb a burst of simultaneous dashboard writes. No CPU limit,
-      # per repo convention. Revisit if it ever shows up in the pod-limit
-      # pressure alerts.
+      # It watches a handful of small ConfigMaps and is idle between events.
+      # Memory measured over 45 days (checked 2026-12-23): P90 81Mi, peak 97Mi.
+      # No CPU limit, per repo convention.
       resources:
         requests:
           cpu: 10m
-          memory: 32Mi
+          memory: 96Mi
         limits:
-          memory: 128Mi
+          memory: 192Mi
       dashboards:
         enabled: true
         label: grafana_dashboard
@@ -514,6 +512,8 @@ spec:
           sourceLabels: [__name__]
           regex: grafana_http_response_size_bytes_bucket|grafana_apiserver_request_duration_seconds_bucket|grafana_apiserver_request_sli_duration_seconds_bucket
 
+    priorityClassName: homelab-apps
+
     # Measured 2026-09-28: 7d peak working set was 502Mi against the 512Mi
     # limit (98%, thin OOM headroom on the one instance whose PVC state isn't
     # reproducible from Git). Bumped to ~1.5x that peak (768Mi) — below this
@@ -525,7 +525,8 @@ spec:
         # hiro-cmp-03 (2 CPU) sat at 95% requested; 25m is ~2x p99, and with no CPU
         # limit its bursts are unaffected.
         cpu: 25m
-        memory: 128Mi
+        # P90 plus 10% over 45 days (checked 2026-12-23).
+        memory: 288Mi
       limits:
         # No CPU limit, per repo convention — Grafana is bursty on dashboard
         # load and CFS throttling shows up as UI lag. Memory is the resource

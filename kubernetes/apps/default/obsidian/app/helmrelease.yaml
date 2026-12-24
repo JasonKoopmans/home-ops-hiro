@@ -23,6 +23,8 @@ spec:
     remediation:
       retries: 3
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-apps
     controllers:
       main:
         annotations:
@@ -83,9 +85,14 @@ spec:
                 # rather than idle-sized: this is an interactive desktop, and with no
                 # CPU limit its spikes burst freely.
                 cpu: 50m
-                memory: 512Mi
+                # Measured over 45 days (checked 2026-12-23): working set minus
+                # active file cache P90 412Mi, peak 535Mi; whole working set,
+                # cache included, peak 896Mi.
+                memory: 464Mi
               limits:
-                memory: 4Gi
+                # Above the sizing rule on purpose: an OOM kill in the middle
+                # of a write could truncate a note. Revisit after a few weeks.
+                memory: 2Gi
 
     service:
       app:
