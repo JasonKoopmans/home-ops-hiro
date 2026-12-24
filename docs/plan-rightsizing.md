@@ -103,6 +103,9 @@ From the recorded data. The golden test asserts exactly this.
 | Hold | `loki-chunks-cache`, `n8n` (windows disagree), `cilium-agent` (repair path, under 2x), `grafana-image-renderer` and `kube-multus` (bursty) |
 | Raise limit | `longhorn-manager` 512 to 2608 MiB, `cilium-agent` 1024 to 1456, `cilium-operator` 512 to 992, `spegel` 128 to 192 |
 
+The recording predates the closer peak query. Live, that query adds a limit raise for `kube-multus` (to 352 MiB) and turns two others up: `spegel` to 224 and
+`longhorn-manager` to 2672. No request proposal changed (checked 2026-12-24).
+
 ## How it runs
 
 `monitoring/rightsizer`, an app-template CronJob with its scripts in a ConfigMap.
@@ -167,8 +170,8 @@ Held back: 5 (reasons in the log)
      --own_hours 360 --cpu_percentile 99 --memory_percentile 99 -n monitoring -n storage   # critical; one -n per namespace
    ```
 
-3. **Ask Thanos for the 90-day peak, hours and percentiles** of every container, matching pods by workload name. Four queries each, two at a time. The peak
-   query is in *Traps*.
+3. **Ask Thanos for the 90-day peak, hours and percentiles** of every container, matching pods by workload name. Five queries each, two at a time: the
+   peak takes two, both in *Traps*.
 4. **Decide**, with `rules.evaluate` and `rules.Steps.from_env`.
 5. **Report.** One JSON line per container to stdout (Alloy ships it to Loki), and the two numbers to Prometheus.
 6. **Report mode:** send the Telegram summary. **Propose mode:** open PRs, only when the day of the month is 1 to 7.
@@ -232,17 +235,23 @@ Each of these cost time on 2026-12-24.
   max_over_time(max(
       max by (pod) (container_memory_working_set_bytes{namespace="NS",pod=~"NAME-SUFFIX",container="C"})
     - max by (pod) (container_memory_total_active_file_bytes{namespace="NS",pod=~"NAME-SUFFIX",container="C"})
-  )[90d:10m])
+  )[90d:5m])
   ```
 
-  The hours are `count_over_time` of the same expression, divided by 6. `SUFFIX` by kind: Deployment `[a-z0-9]{6,10}-[a-z0-9]{5}`, DaemonSet and Job `[a-z0-9]{5}`,
-  StatefulSet `[0-9]+`, CronJob `[0-9]+-[a-z0-9]{5}`.
+  The peak is the larger of this and the same query over `[7d:30s]` with `max_source_resolution=0s`, which reads raw data. The hours are
+  `count_over_time` of the same expression over `[90d:10m]`, divided by 6 samples an hour. `SUFFIX` by kind: Deployment
+  `[a-z0-9]{6,10}-[a-z0-9]{5}`, DaemonSet and Job `[a-z0-9]{5}`, StatefulSet `[0-9]+`, CronJob `[0-9]+-[a-z0-9]{5}`.
 - **Never drop short-lived pods from the peak.** The renderer's 564 MiB came from a pod that lived 9 hours. The strategy ignores pods under 24 hours for the
   percentile only.
-- **Peaks are a floor.** A scrape misses the spike that kills a pod, and the peak query reads low on 5-minute data: against raw over 7 days,
-  196 MiB instead of 261 for `thanos-compactor`, 655 instead of 712 for `n8n`, and within 5% for three others. Old data is not averaged, since
-  `max` around the metric reads 5-minute maxima. The causes are the `10m` step and subtracting two separate maxima
+- **Peaks are a floor.** A scrape misses the spike that kills a pod. Old data is not averaged, since `max` around the metric reads 5-minute maxima, but the peak
+  can still read low **when it is more than 7 days old**: on 5-minute data the query subtracts two maxima that need not coincide. `thanos-compactor` read 199 MiB
+  where raw said 261; `n8n`, `loki`, `longhorn-manager` and `grafana` matched raw (7 days, checked 2026-12-24). The raw query closes the gap for the last 7 days,
+  as far back as raw is sure to go. It also sees the newest days in full, where a `5m` step takes one raw sample in ten: `loki` 812 MiB instead of 613
   ([details](runbook-thanos-query-memory.md#long-window-instant-queries)).
+- **Do not "fix" that by subtracting the minimum file cache.** It bounds the peak from above, but far too high: 1,438 MiB for `thanos-compactor`, 650 instead of
+  314 for `grafana` (checked 2026-12-24).
+- **The peak steps by `5m`, everything else by `10m`.** A `10m` step skips every other 5-minute maximum (`n8n` 655 MiB instead of 712). The hours and the
+  24-hour minimum count samples, so they need `SAMPLES_PER_HOUR` to match their own step.
 - **`--timeframe-duration 10` is required.** With a shorter step, Thanos answers CPU queries from raw data, which covers one to two weeks.
 - **`--mem-min 16` is required.** The default floor of 100 MB inflates every small container.
 - **One container appears in several tiers' results**, because KRR scans whole namespaces. Use `rules.live_pods` to keep only its own tier's.

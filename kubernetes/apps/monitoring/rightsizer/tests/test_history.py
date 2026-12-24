@@ -69,15 +69,19 @@ class QueryText(unittest.TestCase):
         selector = '{namespace="monitoring",pod=~"thanos-compactor-[a-z0-9]{6,10}-[a-z0-9]{5}",container="app"}'
         inner = (
             f"max(max by (pod) (container_memory_working_set_bytes{selector})"
-            f" - max by (pod) (container_memory_total_active_file_bytes{selector}))[90d:10m]"
+            f" - max by (pod) (container_memory_total_active_file_bytes{selector}))"
         )
-        peak, hours, _, _ = history.queries("Deployment", "monitoring", "thanos-compactor", "app", 99, 99)
-        self.assertEqual(peak, f"max_over_time({inner})")
-        self.assertEqual(hours, f"count_over_time({inner})")
+        peak, raw_peak, hours, _, _ = history.queries("Deployment", "monitoring", "thanos-compactor", "app", 99, 99)
+        self.assertEqual(peak, f"max_over_time({inner}[90d:5m])")
+        self.assertEqual(raw_peak, f"max_over_time({inner}[7d:30s])")
+        self.assertEqual(hours, f"count_over_time({inner}[90d:10m])")
+
+    def test_samples_per_hour_matches_the_step(self):
+        self.assertEqual(history.STEP, f"{60 // history.SAMPLES_PER_HOUR}m")
 
     def test_percentile_queries(self):
         selector = '{namespace="a",pod=~"web-[0-9]+",container="app"}'
-        _, _, memory, cpu = history.queries("StatefulSet", "a", "web", "app", 80, 90)
+        _, _, _, memory, cpu = history.queries("StatefulSet", "a", "web", "app", 80, 90)
         usage = (
             f"(max by (pod) (container_memory_working_set_bytes{selector})"
             f" - max by (pod) (container_memory_total_active_file_bytes{selector}))[90d:10m]"
@@ -114,7 +118,9 @@ class Fetch(unittest.TestCase):
                 return vector()
             if query.startswith("max(quantile_over_time"):
                 return vector("0.25" if "cpu" in query else "50000000")
-            return vector("97017856" if query.startswith("max_over_time") else "12945")
+            if query.startswith("count_over_time"):
+                return vector("12945" if "[90d:10m]" in query else "25890")
+            return vector("97017856" if "[90d:5m]" in query else "90000000")
 
         with server(respond) as (url, requests):
             found = history.fetch(scans(("Deployment", "a", "web", "app"), ("CronJob", "b", "job", "idle")), Everything(), url)
@@ -125,10 +131,27 @@ class Fetch(unittest.TestCase):
                 "b/job/idle": {"peak": None, "hours": 0.0, "long": {"memory": None, "cpu": None}},
             },
         )
-        self.assertEqual(len(requests), 8)
+        self.assertEqual(len(requests), 10)
         for path, form in requests:
             self.assertEqual(path, "/api/v1/query")
             self.assertEqual(form["partial_response"], ["false"])
+            # Raw is asked for by name: Thanos answers from 5-minute data otherwise.
+            raw = ["0s"] if "[7d:30s]" in form["query"][0] else None
+            self.assertEqual(form.get("max_source_resolution"), raw)
+
+    def test_peak_is_the_larger_of_the_two(self):
+        def respond(query):
+            if query.startswith("max_over_time"):
+                answers = {"higher": ("5", "7"), "lower": ("7", "5"), "new": (None, "7"), "gone": ("7", None)}
+                long, raw = next(v for k, v in answers.items() if f'container="{k}"' in query)
+                value = long if "[90d:5m]" in query else raw
+                return vector(value) if value else vector()
+            return vector("6")
+
+        containers = [("Deployment", "a", "web", c) for c in ("higher", "lower", "new", "gone")]
+        with server(respond) as (url, _):
+            found = history.fetch(scans(*containers), Everything(), url)
+        self.assertEqual([row["peak"] for row in found.values()], [7.0] * 4)
 
     def test_covers_every_tier_and_asks_once_per_container(self):
         one = scans(("Deployment", "a", "web", "app"))["apps"]
@@ -137,7 +160,7 @@ class Fetch(unittest.TestCase):
             classes = {"a/web": "homelab-apps", "a/agent": "homelab-low"}
             found = history.fetch({"apps": one + one, "low": two}, classes, url)
         self.assertEqual(sorted(found), ["a/agent/app", "a/web/app"])
-        self.assertEqual(len(requests), 8)
+        self.assertEqual(len(requests), 10)
         percentiles = {f["query"][0].split("(")[2].split(",")[0] for _, f in requests if "quantile" in f["query"][0]}
         self.assertEqual(percentiles, {"0.95", "0.9", "0.8"})
 
