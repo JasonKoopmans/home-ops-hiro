@@ -29,6 +29,9 @@ Flux Local Test renders the cluster and compares what would be public with
    | `app-login` | Last resort: every flaw in that login page is reachable by anyone |
    | `none` | Smoke tests that hold no data |
 
+   A host that serves both people and machine callers gets the weaker label: `workflow-hook` carries signed webhooks and n8n forms, so
+   it is `app-login`. A form's login is set in n8n, where this repo cannot check it ([n8n](n8n.md#forms)).
+
 3. **For Cloudflare Access, create the Access application before merging the route.** The steps are in
    [runbook-guacamole-cloudflare-access](runbook-guacamole-cloudflare-access.md). In the other order the app is open in between.
 4. **Add the entry** in the same PR as the route, with a `why`.

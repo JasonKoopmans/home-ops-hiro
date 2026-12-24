@@ -147,6 +147,12 @@ spec:
           - matches:
               - path:
                   value: /webhook
+              # Forms for people. n8n builds a form's result address from WEBHOOK_URL,
+              # so both paths must answer on this host.
+              - path:
+                  value: /form
+              - path:
+                  value: /form-waiting
             backendRefs: [{}]
     persistence:
       data:
