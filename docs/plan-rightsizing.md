@@ -287,11 +287,13 @@ The loop restarts a fresh agent on the same prompt. Each pass does one task, pro
 **Boundaries**
 
 - Run it in a **fresh clone without `kubeconfig`, `age.key` or cloud credentials**. The devcontainer mounts all of these, so do not run it there. It needs Docker.
-- Start from `main` after this plan is merged, on branch `feat/rightsizer`. It never pushes; the owner reads the diff.
+- **A clean clone is not enough by itself.** The repository's `.mcp.json` and `.claude/settings.json` switch on the cluster and Proxmox connectors. `loop.sh` passes
+  `--restricted --strict-mcp-config`, which ignores all of that and keeps file access inside the clone.
+- It works on branch `feat/rightsizer` and never pushes (set the clone's push URL to something invalid). The owner reads the diff.
 - `tests/fixtures/`, `tests/golden.json`, `tests/test_rules.py` and `check.sh` are the referee. The loop may not edit them.
 
-**Before the loop**, a person commits `check.sh`, `TASKS.md` and `PROMPT.md` in `kubernetes/apps/monitoring/rightsizer/`, and runs `check.sh` once. The last two are
-deleted before the PR.
+**Before the loop**, commit `check.sh`, `loop.sh`, `TASKS.md` and `PROMPT.md` in `kubernetes/apps/monitoring/rightsizer/`, and run `check.sh` once. All but `check.sh`
+are deleted before the PR.
 
 `check.sh`:
 
@@ -306,15 +308,18 @@ docker run --rm --network none -e PYTHONPATH=/app -v "$PWD:/w:ro" docker.io/robu
   python -B -m unittest discover -s /w/tests
 ```
 
-The loop, run from the repository root:
+`loop.sh`, also in that directory:
 
 ```bash
-cd kubernetes/apps/monitoring/rightsizer
+#!/usr/bin/env bash
+set -uo pipefail
+cd "$(dirname "$0")"
+root=$(git rev-parse --show-toplevel)
 stuck=0
 for i in $(seq 1 25); do
   before=$(grep -c '^- \[x\]' TASKS.md || true)
-  claude -p "$(cat PROMPT.md)" --permission-mode acceptEdits --max-budget-usd 3 \
-    --allowedTools "Bash(./check.sh)" "Bash(git add:*)" "Bash(git commit:*)"
+  claude -p "$(cat PROMPT.md)" --restricted --strict-mcp-config --add-dir "$root" --permission-mode acceptEdits --max-budget-usd 3 \
+    --tools "Read,Edit,Write,Grep,Glob,Bash" --allowedTools "Bash(./check.sh)" "Bash(git add:*)" "Bash(git commit:*)"
   after=$(grep -c '^- \[x\]' TASKS.md || true)
   grep -q '^- \[ \]' TASKS.md || { echo "all tasks done"; break; }
   if [ "$after" -gt "$before" ]; then stuck=0; else stuck=$((stuck + 1)); fi
@@ -356,6 +361,7 @@ Do not edit check.sh, tests/fixtures/, tests/golden.json or tests/test_rules.py.
 
 ## Not tested yet
 
-- The KRR image itself. The strategy ran on a source install of the same version. Task 1 settles this offline, phase 2 in the cluster.
+- A full scan from the KRR image. The image loads the strategy as a non-root user on a read-only filesystem (tested), but the scans ran on a source install of the
+  same version.
 - KRR running with the ClusterRole above, from inside a pod.
 - Opening a PR as a GitHub App on this repository.
