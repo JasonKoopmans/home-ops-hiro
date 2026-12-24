@@ -140,6 +140,8 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
 - **A form is served from the webhook host, not the editor host:** `https://workflow-hook.${SECRET_DOMAIN}/form/<path>`. n8n builds the
   address of the next page and the result page (`/form-waiting/<execution>`) from `WEBHOOK_URL`, so the `webhooks` route publishes
   `/form` and `/form-waiting` beside `/webhook`. The editor host serves forms too.
+- **A result page cannot be opened by guessing its execution number.** n8n puts a token in the address (`signature`) and answers 401
+  without it (checked on 3.4.5, 2026-12-24, against waiting runs).
 - **Every form is public.** Set *Authentication* on the Form Trigger; the default is none.
 - **Edit Image, version 2:** in *Multi Step* the font must be set on each text step. The node-level font option was ignored and the
   text came out in regular Arial (3.4.5, 2026-12-24).
