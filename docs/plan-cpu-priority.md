@@ -133,7 +133,7 @@ would stay down. A PriorityClass's `value` and `preemptionPolicy` cannot be chan
 | 8 | Network, certificates, Flux | merged, #1372 (2026-12-24) |
 | 9 | Data | merged, #1373 (2026-12-24) |
 | 10 | `agent-eshop` requests | merged, #1374 (2026-12-24) |
-| 11 | Everything else, and the unclassified alert | in review (2026-12-24) |
+| 11 | Everything else, and the unclassified alert | merged, #1375 (2026-12-24) |
 
 Order: 1 and 2 first or any time (they edit one file, so one PR is fine); 3 before 4 to 9 and 11; **5 before 6 to 9**, because parking
 Ollama frees memory; 11 last.
