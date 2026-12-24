@@ -9,6 +9,8 @@ spec:
     name: test
   interval: 1h
   values:
+    defaultPodOptions:
+      priorityClassName: homelab-low
     controllers:
       test:
         strategy: Recreate
