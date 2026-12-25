@@ -317,4 +317,4 @@ if [ -n "$FAILED" ]; then
   log "FAILED:$FAILED"
   die "one or more backups did not complete"
 fi
-log "Snapshots stay until pruned. Once you no longer need them: task longhorn:backup-prune (keeps the last 3 days)"
+log "Still to do: these stay until pruned. 3 days after the upgrade, run: task longhorn:backup-prune"

@@ -2,7 +2,7 @@
 
 For a `talosVersion` bump in `talos/topf.yaml` (first written for v1.14.5 ➔ v1.14.7, 2026-11-25), rolled one node at a time with
 `task talos:upgrade-node`. A Kubernetes bump is `task talos:upgrade-k8s` and is not covered here; step 1 of *Before the first node*
-tells you whether you need one.
+tells you whether you need one. **Its backups are the same:** do step 6 before it and [the prune](#prune-the-pre-upgrade-backups) after it.
 
 **What has been exercised.** The read-only commands below (role lookups, `status`, dry runs) were run against the live cluster on
 2026-11-25. The roll itself was run once, v1.14.7 ➔ v1.14.8 on 2026-12-19 UTC, **without `topf` or `task`** (neither was installed on
@@ -142,7 +142,18 @@ kubectl -n storage get replicas.longhorn.io -o custom-columns='NODE:.spec.nodeID
 kubectl -n storage get volumes.longhorn.io -o custom-columns='NODE:.status.currentNodeID' --no-headers | sort | uniq -c
 ```
 
-**6. Fresh backups.** The nightly job runs at 2:45 AM; this makes the S3 copy minutes old.
+**6. Prune the last upgrade's backups, then take fresh ones.** Nothing else removes what `backup-all` leaves, so clear what an earlier
+upgrade left behind first. Read the list, then delete (rules: [Prune the pre-upgrade backups](#prune-the-pre-upgrade-backups)):
+
+```bash
+task longhorn:backup-prune
+```
+
+```bash
+task longhorn:backup-prune yes=true
+```
+
+The nightly job runs at 2:45 AM; this makes the S3 copy minutes old.
 
 ```bash
 task longhorn:backup-all
@@ -370,13 +381,14 @@ task alerts:silence:list
 task alerts:silence:expire id=<silence-id>
 ```
 
-Finally fill in the *Roll log* below and anything this runbook got wrong. **The roll is done here.**
+Then fill in the *Roll log* below and anything this runbook got wrong. The roll itself is finished here, and merges can resume. One
+task is left, for 3 days later: put the prune below in your task list now, and leave its line in the roll log open until it is done.
 
-## Later: prune the pre-upgrade snapshots
+## Prune the pre-upgrade backups
 
-Housekeeping, not a gate. Step 6 leaves a local snapshot and an S3 backup per volume, and no recurring job removes them. The local
-snapshots cost node disk, so they are kept for 3 days; the S3 backups are kept for the newest two full runs. Any time after that,
-list and then delete:
+**Part of every upgrade that ran `task longhorn:backup-all`** (Talos, Kubernetes, Longhorn), done 3 days after it. It does not hold
+anything up. Step 6 leaves a local snapshot and an S3 backup per volume, and no recurring job removes them: they stay until this task runs. It
+keeps local snapshots for 3 days, because they cost node disk, and S3 backups for the newest two full runs. List, then delete:
 
 ```bash
 task longhorn:backup-prune
@@ -431,6 +443,8 @@ VIP last, leadership forfeited first). The VIP moved on each shutdown of its hol
 | 2026-12-19 | v1.14.8 | hiro-cmp-04 | Held the API VIP. |
 | 2026-12-19 | v1.14.8 | hiro-cmp-02 | Primary moved first with `kubectl cnpg promote postgres postgres-2` (about 30 s switchover). |
 | 2026-12-19 | v1.14.8 | hiro-cmp-03 | `--forfeit-etcd` moved leadership to cmp-04. Eight small volumes rebuilt serially, a few minutes. |
+
+Pre-upgrade backups pruned: **not yet** (checked 2026-12-25).
 
 After the roll: all six nodes on v1.14.8, five etcd members on one leader (cmp-04), every attached volume healthy, Postgres 3/3,
 Flux all Ready, maintenance off with `600`, `best-effort` and `5` back.

@@ -76,7 +76,9 @@ tasks:
   # `task longhorn:maintenance mode=on` once before the first node (`mode=off`
   # after the last, or after an abandoned roll) so Longhorn waits for the node
   # instead of rebuilding its replicas elsewhere. Gate each node with
-  # `task node:predrain node=<name>`. Node order and the whole sequence:
+  # `task node:predrain node=<name>`. Run `task longhorn:backup-all` before the
+  # first node and `task longhorn:backup-prune` 3 days after the last: nothing
+  # else removes those backups. Node order and the whole sequence:
   # docs/runbook-talos-rolling-upgrade.md.
   # topf compares the node's running version and schematic with talos/topf.yaml
   # and skips a node that already matches; `DRY_RUN=1` shows what it would do.
@@ -108,6 +110,8 @@ tasks:
   # etcd* alerts. This calls `talosctl upgrade-k8s` directly, as topf's own docs
   # recommend: it checks version skew and component readiness, which applying a
   # new kubernetesVersion through `topf apply` does not. `DRY_RUN=1` previews.
+  # Run `task longhorn:backup-all` first and `task longhorn:backup-prune` 3 days
+  # after: nothing else removes those backups.
   upgrade-k8s:
     desc: Upgrade Kubernetes
     dir: '{{.TALOS_DIR}}'

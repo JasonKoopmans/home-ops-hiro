@@ -231,6 +231,7 @@ Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`
 
 - Declare PVCs in a standalone `pvc.yaml` with an explicit `storageClassName` (don't rely on the default class silently).
 - **A single-replica Deployment on a ReadWriteOnce volume must not roll.** With `RollingUpdate` (the default in some upstream charts, e.g. minio: `maxSurge: 100%`, `maxUnavailable: 0`) the new pod can land on another node, cannot attach the volume the old pod still holds, sits in `ContainerCreating` until Helm times out, and Flux rolls back. Set the chart's strategy to `Recreate` up front (minio: `deploymentUpdate: {type: Recreate}`). app-template Deployments already default to `Recreate`; check a live one with `kubectl get deploy -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STRATEGY:.spec.strategy.type`.
+- **Pre-upgrade backups come in a pair: `task longhorn:backup-all` before a Talos, Kubernetes or Longhorn upgrade, `task longhorn:backup-prune` 3 days after it.** No recurring job removes what the first one leaves. The prune lists by default and deletes with `yes=true` (`docs/gotchas-storage.md`, *Pre-upgrade backups stay until you prune them*).
 - Reclaim policy is `Delete` — removing an app deletes its data. Snapshot first if it matters.
 - Do **not** reference storage classes other than the Longhorn ones above (`local-path`, `nfs`, etc. do not exist).
 
@@ -336,6 +337,7 @@ Machine config lives in `talos/`, rendered by [topf](https://github.com/postfina
   - `task apply path=<group>/<app>` — imperatively apply an app's manifests (testing only)
   - `task app:decommission:phase1|phase2 path=<group>/<app>` — two-phase GitOps removal
   - `task cluster:health` (+ `:watch`, `:strict`, `:relaxed`) — cluster healthcheck gate for risky operations
+  - `task longhorn:backup-all` / `task longhorn:backup-prune` — back up before an upgrade; list (or with `yes=true` delete) those backups afterwards
   - `task envoy:probe|repair|cordon-node|drain-node` — Envoy gateway pod drift diagnostics
   - `task talos:generate-config` / `task talos:apply-node IP=<ip>` — Talos config management
 

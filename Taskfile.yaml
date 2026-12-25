@@ -343,7 +343,7 @@ tasks:
       - { msg: "Missing longhorn evict script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-replica-evict.sh" }
 
   # Pairs with talos:upgrade-node / talos:upgrade-k8s and Longhorn's own chart
-  # bumps: run this first so the S3 backup is minutes old, not up to 24h stale
+  # bumps, and with longhorn:backup-prune 3 days after them: run this first so the S3 backup is minutes old, not up to 24h stale
   # (longhorn-default-backup-job only runs at 2:45 AM), then proceed with the
   # upgrade.
   longhorn:backup-all:
@@ -380,8 +380,8 @@ tasks:
       - { msg: "Missing longhorn-backup-all script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-backup-all.sh" }
 
   # The other half of longhorn:backup-all, whose snapshots and backups no recurring
-  # job removes. Housekeeping, not an upgrade step: the upgrade is finished when its
-  # own checks pass.
+  # job removes. Part of every upgrade that took them, 3 days later; the runbook also
+  # runs it before the next upgrade's backup-all, to catch a forgotten one.
   longhorn:backup-prune:
     desc: List (or with yes=true delete) old snapshots and S3 backups left by longhorn:backup-all
     summary: |
@@ -400,15 +400,15 @@ tasks:
       the volume is gone or has no later Completed backup. Rules in full: header of
       scripts/longhorn-backup-prune.py.
     cmd: >-
-      python3 {{.SCRIPTS_DIR}}/longhorn-backup-prune.py
+      python3 {{.SCRIPTS_DIR | shellQuote}}/longhorn-backup-prune.py
       --max-age-days {{.max_age_days | default "3"}}
       --keep-runs {{.keep_runs | default "2"}}
       {{if eq .unbacked "true"}}--unbacked{{end}}
       {{if eq .detached "true"}}--detached{{end}}
       {{if eq .yes "true"}}--yes{{end}}
     preconditions:
-      - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG}}" }
-      - { msg: "Missing longhorn-backup-prune script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-backup-prune.py" }
+      - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG | shellQuote}}" }
+      - { msg: "Missing longhorn-backup-prune script", sh: "test -f {{.SCRIPTS_DIR | shellQuote}}/longhorn-backup-prune.py" }
 
   # Pairs with talos:upgrade-node (.taskfiles/talos) for a rolling reboot where
   # every node is back within the hour. Run `mode=on` once before the first node
