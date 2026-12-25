@@ -9,4 +9,6 @@ spec:
   storageClassName: longhorn
   resources:
     requests:
-      storage: 1Gi
+      # Files use only about 360MiB; the rest is headroom for Longhorn's snapshot chain,
+      # which LonghornVolumeUsageHigh counts (970MiB actualSize, checked 2026-12-24).
+      storage: 2Gi
