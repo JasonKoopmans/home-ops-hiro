@@ -370,7 +370,28 @@ task alerts:silence:list
 task alerts:silence:expire id=<silence-id>
 ```
 
-Finally fill in the *Roll log* below and anything this runbook got wrong.
+Finally fill in the *Roll log* below and anything this runbook got wrong. **The roll is done here.**
+
+## Later: prune the pre-upgrade snapshots
+
+Housekeeping, not a gate. Step 6 leaves a local snapshot and an S3 backup per volume, and no recurring job removes them. The local
+snapshots cost node disk, so they are kept for 3 days; the S3 backups are kept for the newest two full runs. Any time after that,
+list and then delete:
+
+```bash
+task longhorn:backup-prune
+```
+
+```bash
+task longhorn:backup-prune yes=true
+```
+
+- Short on disk and sure you will not go back? `max_age_days=0` takes them right away. The S3 backups still cover the roll.
+- **Detached volumes are skipped**, and `backup-all` has twice left some of them with a snapshot but no backup (2026-11-25 and 2026-12-19,
+  cause not known). `detached=true unbacked=true` includes them; a volume without a later Completed backup is still left alone. Deleting
+  a snapshot of a detached volume has not been tried with this task: Longhorn may finish it only when the volume next attaches
+  ([runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md)).
+- `pre-silo-*` snapshots are never touched: see [silo-operations](silo-operations.md).
 
 ## If it goes wrong
 
@@ -417,7 +438,9 @@ Flux all Ready, maintenance off with `600`, `best-effort` and `5` back.
 What went wrong, in order of cost:
 
 - **Loki's volume was deleted** by scaling the StatefulSet to 0 (see *Scaling workloads to zero first*). Loki restarted on an empty
-  10 GiB volume; up to about 2 hours of logs before the shutdown may be gone. Not yet confirmed by querying Loki.
+  10 GiB volume; the history in MinIO was not affected. Queried 2026-12-25: logs from
+  2026-12-11 (the 14-day retention) onward are there, except that 22:00 to 00:00 UTC thins out (chunks not yet flushed) and 00:00 to
+  about 02:45 UTC, while Loki was down, is almost empty.
 - **The silence vanished.** `alertmanager-silence.sh --expire` returned HTTP 404 and `--list` was empty about 2.8 hours into a 4-hour
   silence, so it probably did not survive an Alertmanager pod move during a drain (not verified). Do not rely on a silence lasting
   the whole roll; the `for:` windows in step 8 are the real protection.

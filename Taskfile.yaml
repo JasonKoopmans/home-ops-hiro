@@ -379,6 +379,37 @@ tasks:
       - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG}}" }
       - { msg: "Missing longhorn-backup-all script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-backup-all.sh" }
 
+  # The other half of longhorn:backup-all, whose snapshots and backups no recurring
+  # job removes. Housekeeping, not an upgrade step: the upgrade is finished when its
+  # own checks pass.
+  longhorn:backup-prune:
+    desc: List (or with yes=true delete) old snapshots and S3 backups left by longhorn:backup-all
+    summary: |
+      Args:
+        yes:          set to "true" to delete; without it the task only lists (optional)
+        max_age_days: keep snapshots this young (optional, default 3; 0 takes them all,
+                      once you are sure you will not go back)
+        keep_runs:    keep the S3 backups of this many full runs (optional, default 2)
+        unbacked:     set to "true" to include snapshots whose own backup is missing, when
+                      the volume has a later Completed backup (optional)
+        detached:     set to "true" to include snapshots of detached volumes (optional;
+                      Longhorn may hold the deletion until the volume next attaches)
+
+      Touches only objects labelled trigger-source=manual-pre-upgrade-script. Scheduled
+      snapshots and hand-made ones (pre-silo-*) are never candidates. A backup is kept if
+      the volume is gone or has no later Completed backup. Rules in full: header of
+      scripts/longhorn-backup-prune.py.
+    cmd: >-
+      python3 {{.SCRIPTS_DIR}}/longhorn-backup-prune.py
+      --max-age-days {{.max_age_days | default "3"}}
+      --keep-runs {{.keep_runs | default "2"}}
+      {{if eq .unbacked "true"}}--unbacked{{end}}
+      {{if eq .detached "true"}}--detached{{end}}
+      {{if eq .yes "true"}}--yes{{end}}
+    preconditions:
+      - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG}}" }
+      - { msg: "Missing longhorn-backup-prune script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-backup-prune.py" }
+
   # Pairs with talos:upgrade-node (.taskfiles/talos) for a rolling reboot where
   # every node is back within the hour. Run `mode=on` once before the first node
   # and `mode=off` after the last; in between, `task node:predrain` then

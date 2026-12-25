@@ -20,8 +20,9 @@
 # Longhorn's validating webhook builds a label selector from the Snapshot name,
 # so a longer one can be created but never again updated or deleted.
 # Both CRs are left behind afterward, same as the recurring job leaves them:
-# the snapshot becomes a normal rung in the volume's snapshot chain (subject
-# to the usual retain/trim policy), not something this script cleans up.
+# the snapshot becomes a normal rung in the volume's snapshot chain. No recurring
+# job's `retain` counts it, so it stays until `task longhorn:backup-prune`
+# (longhorn-backup-prune.py) removes it, selecting on the trigger-source label.
 #
 # Which volumes count as "all": Longhorn stamps every volume with a
 # recurring-job-group.longhorn.io/<group>=enabled label for whichever group it
@@ -316,3 +317,4 @@ if [ -n "$FAILED" ]; then
   log "FAILED:$FAILED"
   die "one or more backups did not complete"
 fi
+log "Snapshots stay until pruned. Once you no longer need them: task longhorn:backup-prune (keeps the last 3 days)"
