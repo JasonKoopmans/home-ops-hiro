@@ -44,8 +44,6 @@ spec:
       GID: *APP_GID
       # Enforce the allowlist for Java and Floodgate (Bedrock) players alike.
       ENFORCE_WHITELIST: "TRUE"
-      # Limits removeOldMods below to one leftover file; its default would match every jar.
-      REMOVE_OLD_MODS_INCLUDE: "ViaVersion-5.12.2.jar"
     persistence:
       dataDir:
         enabled: true
@@ -83,10 +81,6 @@ spec:
       modrinth:
         projects:
           - viaversion
-      # Spiget left ViaVersion-5.12.2.jar on the volume, and two ViaVersion jars would
-      # clash. Remove this together with REMOVE_OLD_MODS_INCLUDE, never that one alone,
-      # once the server has started without the old jar.
-      removeOldMods: true
       # RCON is for the mc-backup sidecar only (localhost); it is never routed.
       rcon:
         enabled: true

@@ -18,9 +18,17 @@ the chart reads `minecraftServer.extraPorts`, so the Service had no 19132 and th
 
 ## Sizing and later steps
 
-Deliberately small to start: world PVC stays 1Gi, backup PVC 5Gi. Raise `minecraft-pvc` in
-`app/pvc.yaml` (Longhorn expands online) once the first week of play shows growth, and watch
-`LonghornVolumeUsageHigh`. Backup size and retention may need raising with it.
+World PVC 2Gi (raised from 1Gi on 2026-12-25), backup PVC 5Gi. To grow the world, raise `minecraft-pvc` in
+`app/pvc.yaml` (Longhorn expands online). Backup size and retention may need raising with it.
+
+**`LonghornVolumeUsageHigh` on `minecraft-pvc` means snapshots, not files.** Checked 2026-12-24 at 1Gi:
+
+- Files in `/data`: 362 MiB (38% of the filesystem), up about 7 MiB in a month. About 325 MiB is jars, libraries and caches,
+  `FamilyWorld` about 29 MiB, the old `Kubeworld` about 9 MiB, logs 0.4 MiB for ten months. A log or temp cleanup job would gain nothing.
+- Longhorn `actualSize`: 970 MiB (95%). One manual snapshot held 659 MiB and four scheduled ones 266 MiB. An idle server still
+  adds 37-48 MiB per 6-hourly snapshot.
+- Compare `df -h /data` in the pod with `actualSize` before growing it again, and look for manual snapshots: scheduled
+  retention did not remove that one.
 
 Tailscale is the planned next step for remote play: operator in its own `tailscale` namespace, a
 second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132, and
@@ -39,8 +47,7 @@ second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132, and
 - The backup PVC's `storageClass` must sit at `mcbackup.persistence.storageClass`, not under `backupDir`
   (the chart ignores the latter). A PVC's class is immutable, so fixing it needs the claim deleted first.
 
-Still unproven: restore test (below), Longhorn snapshot of `minecraft-pvc` before risky changes, and
-`Kubeworld` size on the 1Gi volume.
+Still unproven: restore test (below).
 
 ## Open items
 
@@ -54,7 +61,6 @@ Still unproven: restore test (below), Longhorn snapshot of `minecraft-pvc` befor
   On a busier node a good upgrade could time out and roll back. Raising `timeout` to 10m needs no `waitStrategy`.
 - **Homepage widget** on `app/tcproute.yaml` uses `udp://minecraft.default:25565`; the Java port is TCP, so the widget is
   probably wrong. Not changed.
-- **World PVC is 1Gi** and also holds the old `Kubeworld`; see Sizing.
 
 ## Allowlist
 
