@@ -37,8 +37,8 @@ Found evaluating the 1.13 ➔ 1.14 bump (#748, 2026-10-05); the method applies t
   carry, with no runtime pinning; Spegel is the dynamic layer. Spegel's hosts path `/etc/cri/conf.d/hosts` is kept in 1.14.
 - **extraMounts.** Kubelet `extraMounts` are gone from the 1.14 multi-document config (upstream #14411); this repo uses
   `UserVolumeConfig`, so it is not exposed.
-- 1.14.2 enables `CONFIG_BLK_WBT`; cmp-05's system disk already shows about 16ms write latency, so watch it after the roll
-  (`docs/runbook-node-disk-slow.md`).
+- 1.14.2 enables `CONFIG_BLK_WBT`; cmp-05's system disk was a spinning disk at about 16ms per write then, and is an SSD
+  since 2026-12-26 (`docs/runbook-node-disk-slow.md`).
 
 ## Never print a rendered config
 

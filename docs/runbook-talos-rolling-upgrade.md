@@ -63,12 +63,9 @@ The three roles cannot all be last, so the leader gets that place and the VIP (a
 with replicas on cmp-02 and cmp-03, so cmp-01, cmp-04, cmp-02, cmp-05, cmp-03. Replicas / attached Longhorn volumes per node that
 day: cmp-01 5/3, cmp-04 16/4, cmp-02 16/5, cmp-05 22/9, cmp-03 14/3.
 
-**cmp-05 is the slow one.** Its system disk (`/var`: image store, kubelet, etcd) is one spinning SAS disk, about 16 ms mean write
-latency and a ~50 ms p99 etcd WAL fsync against 1-2 ms and 4-15 ms elsewhere; it is fine alone and collapses under parallel image
-pulls, which is exactly what a node returning from reboot does. Expect its reboot-to-Ready to be the longest and
-`NodeSystemDiskWriteLatencyHigh` to fire. Its Longhorn data disk is a different, healthy disk. Do not restart containerd or the
-kubelet or delete pods to speed it up. Measurements and what is under it: [runbook-node-disk-slow](runbook-node-disk-slow.md)
-(*What normal looks like*, *Facts that are easy to get wrong*).
+**cmp-05 is no longer the slow one.** Its system disk moved from a spinning SAS disk to an SSD on 2026-12-26, and its etcd fsync now
+matches the other nodes ([runbook-node-disk-slow](runbook-node-disk-slow.md), *Moving cmp-05 to an SSD*). No roll has been done since.
+If any node's disk is slow after a reboot, do not restart containerd or the kubelet or delete pods to speed it up.
 
 ## Before the first node
 
@@ -229,8 +226,7 @@ task node:predrain node=<name> forfeit=true
 ```
 
 `forfeit-leadership` takes no target: raft picks any other member as the successor, so you cannot choose it, and forfeiting again
-only to steer it is a second leader change. If cmp-05 wins, the leader sits on the slowest disk until the next election (see
-*Order*); that works, so take it. Leadership can also move back on its own, so re-read the leader (the first command of step A)
+only to steer it is a second leader change. Leadership can also move back on its own, so re-read the leader (the first command of step A)
 right before step C, and forfeit again only if the node you are about to upgrade has it.
 
 **B2. Only if the node holds the Postgres primary:** move the primary off it first, to an instance on an already-upgraded node,
@@ -286,8 +282,7 @@ Notes for particular nodes:
 - **The Postgres primary's node** (cmp-05 on 2026-11-25): step B2 moves the primary first, so the drain finds only a replica and
   the write gap is the switchover, not the drain. If the drain still waits on `postgres-primary`, the primary is back on this
   node: stop and re-read the roles. Background: [postgres-failure-modes §2](postgres-failure-modes.md).
-- **cmp-05**: the longest reboot, the heaviest drain (22 replicas, 9 attached volumes, thanos-compactor on its only replica) and the
-  node-disk alert; see *Order*. Pods may land on cmp-01, which was near 97% memory in the 2026-10-08 incident (talos/AGENTS.md).
+- **cmp-05**: the heaviest drain (22 replicas, 9 attached volumes on 2026-11-25). Pods may land on cmp-01, which was near 97% memory in the 2026-10-08 incident (talos/AGENTS.md).
 - **The last node**: `forfeit=true` in B, so leadership moves once, onto an upgraded node.
 
 ## Upgrading a node without `topf` or `task`

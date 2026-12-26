@@ -10,14 +10,20 @@ watched. It resolves on its own, about 8 minutes after the load ends (the 10-min
 
 ## What normal looks like
 
-Mean `sda` write latency over 7 days (measured 2026-10-03): cmp-01 0.6 ms, cmp-02 1.5 ms, cmp-03 0.7 ms, cmp-04 0.9 ms, **cmp-05
-15.8 ms**. cmp-05's system disk is a spinning SAS disk (confirmed on the host 2026-11-24, see *Facts* below), so 10-20 ms
-there is its baseline, not a fault ([revisit-register](revisit-register.md) #16). Its etcd member shows the same gap: p99 WAL
-fsync ~50 ms against 4-15 ms on the other four. The alert's line is 100 ms, far above every node's baseline.
+Mean system-disk write latency is 0.6 to 1.6 ms on every control-plane node, and p99 etcd WAL fsync 4 to 15 ms. The alert's line is
+100 ms, far above every baseline.
 
-The disk is fine at low concurrency and collapses under a pile-up: outside the storm cmp-05's handful of pulls (5 in a
-week) averaged ~28 s, and with 13 in parallel on 2026-10-03 they averaged 181 s (p90 ~400 s) at ~500 ms per write. That is
-the usual cause.
+**`hiro-cmp-05` was the exception until 2026-12-26.** Its system disk was a spinning SAS disk (7-day mean write 15.8 ms, p99 WAL fsync
+about 50 ms, and 181 s per image pull with 13 in parallel on 2026-10-03). It moved to an SSD that day, see
+[Moving cmp-05 to an SSD](#moving-cmp-05-to-an-ssd-2026-12-26). Older incidents and examples below describe the spinning disk.
+
+| cmp-05 | Spinning disk, 18:10 UTC (30 min window) | SSD, 21:30 UTC (10 min window) |
+|---|---|---|
+| p99 WAL fsync | 50 ms | 7.8 ms |
+| p99 backend commit | 63 ms | 8.7 ms |
+| Mean `sda` write | 8.9 ms (2-day mean, 2026-11-24) | 0.65 ms |
+
+The SSD column is from a quiet cluster minutes after the move; it has not been through a pull storm yet.
 
 ## 1. Is it a pull storm?
 
@@ -89,7 +95,7 @@ rate(node_disk_written_bytes_total{job="node-exporter", device="sda", instance="
 ```
 
 If nothing in the cluster explains it, the problem is below the VM: the Proxmox datastore behind `scsi0` (`vdisk01` on vm05
-for cmp-05, an LVM-thin pool on one spinning SAS disk, 82.8% full on 2026-11-24) or the host's disks.
+for cmp-05 until 2026-12-26, now `vm05-ssd`) or the host's disks.
 
 ## What is already in place, and what is not
 
@@ -99,12 +105,12 @@ obsidian, recording-annotator and tika-ner so their existing timeouts apply (rev
 allowlist, `EtcdMetricsMissing` for the scrape going blind.
 
 Not in place, deliberately or for now: a cap on parallel pulls for cmp-05 (kubelet `maxParallelImagePulls`, a Talos change),
-a soft taint steering new pods off cmp-05, and a faster disk for it.
+and a soft taint steering new pods off cmp-05. Both were ideas for the spinning disk.
 
 ## Levers still open, and ones not worth pulling
 
-Ranked as of 2026-10-09; check each is still open before acting. The real fix is a faster Proxmox datastore for `scsi0`
-(options a-c below the list).
+Ranked as of 2026-10-09, **before the SSD move on 2026-12-26 that was the real fix**. Levers 1 and 2 worked around the spinning disk:
+do not pull them unless the alert fires on the SSD.
 
 1. **Cap parallel pulls on cmp-05 only:** kubelet `maxParallelImagePulls: 2` (`serializeImagePulls: false` stays; it has been
    deliberate since the initial commit, `talos/all/01-machine-kubelet.yaml`). A Talos node patch, so it needs an explicit ask
@@ -114,27 +120,35 @@ Ranked as of 2026-10-09; check each is still open before acting. The real fix is
 3. **`waitStrategy: legacy` plus the default `timeout` cluster-wide** in `cluster-apps` (`kubernetes/flux/` needs an explicit OK).
    The five HelmReleases on `timeout: 15m/20m` already carry per-app `legacy` (#752).
 
-Getting etcd and `/var` off the spinning disk, options ranked 2026-11-24. **The owner has not chosen**; none is started:
-
-- **a. Add a SATA SSD of at least 240 GB to vm05**, create an lvmthin on it and move `scsi0` online with Proxmox's move-disk. No
-  Talos rebuild, no quorum change, and it also empties the `vdisk01` pool. Costs hardware. Ranked first because it fixes etcd,
-  pulls and the pool in one step.
-- **b. Demote cmp-05** ([runbook-talos-demote-control-plane.md](runbook-talos-demote-control-plane.md)): etcd leaves the slow
-  disk, but the node keeps `/var` and its pulls on it, and 4 members tolerate one failure where 5 tolerate two. A second
-  demotion reaches 3 members.
-- **c. Rebuild cmp-05's system disk on `local-lvm`** (the `pve` thin pool on the Kingston SSD): its 49.7 GiB is too small for the
-  current 140G disk and leaves no headroom for a 50G one without extending the `pve` thin pool (free extents in VG `pve`
-  unknown; `vgs` not run). The host's swap is on the same SSD.
-
-Not an emergency: cmp-05's p99 WAL fsync (51 ms, 2026-10-05) stays under etcd's 100 ms heartbeat, and a slow member matters only
-when quorum needs it or it becomes leader.
-
 Not worth it: `discard_unpacked_layers` (same write volume), Spegel (the writes still land on `sda`), more CPU or RAM (it is
 iowait, not CPU), and GC tuning for cmp-05 (137 GiB `/var` at 60%, while the other nodes sit near the 75% trigger on 47.8 GiB).
 
+## Moving cmp-05 to an SSD (2026-12-26)
+
+`scsi0` and `efidisk0` of VM 104 moved from `vdisk01` to `vm05-ssd`, an LVM-thin pool (231 GiB) on a used SanDisk X400 256 GB
+(`SD8SB8U256G1122`, serial `170247802686`, 10,480 power-on hours, no reallocated or uncorrectable sectors; the wear level was not read).
+`scsi1` (Longhorn) stayed on `data-200`. No Talos change, no etcd membership change. VM down 18:25 to 21:08 UTC, most of it hardware
+surprises; the last Longhorn rebuild (`minio`) finished at 21:29.
+
+Sequence: Longhorn maintenance on (`--interval 14400`), `node:predrain`, `kubectl drain`, `talosctl shutdown`, `qm set 104 --onboot 0`,
+hardware, thin pool, `qm disk move` with the VM **off** (a live copy would compete with etcd), `discard=on,ssd=1`, start, uncordon,
+`qm set 104 --onboot 1`, maintenance off once every volume was healthy. Do not skip `--onboot 1`: without it cmp-05 stays down after the
+next reboot of vm05, and etcd runs on 3 of 4 members with no spare.
+
+- **Never boot the old copy.** `unused0` and `unused2` on VM 104 are the pre-move disks. etcd has moved on, so starting from them would
+  bring back a member with stale state. Delete them (not `unused1`) once the SSD has proved itself.
+- **vm05 has no free onboard SATA port.** The SSD is on the SAS controller, on the connector of the removed `vdisk02` disk (serial `6TB1R2AW`).
+- **A reused SSD may still boot.** This one held vm04's Proxmox and the host came up as `vm04` on `.14`, with two volume groups named
+  `pve`. Fix: `vgrename` the SSD's group by UUID, boot the real disk, then wipe. Wiping it in another machine first avoids all of it.
+- **Trim before creating the pool, never after:** `blkdiscard` erases the LVM labels. The empty pool had to be cleared with `dmsetup remove` and recreated.
+- **Identify disks by serial.** The host's `sdX` letters changed on every boot.
+
 ## Facts that are easy to get wrong
 
-- **Hardware (Proxmox vm05, VM 104):** `scsi0` is `sda` 140G on `vdisk01`; `scsi1` is Longhorn `sdb` 300G on `data-200` (a ZFS SAS
+> The hardware bullets below dated 2026-11-24 describe vm05 **before** the SSD move, and its `sdX` letters are long out of date.
+> On 2026-12-26 the two SATA disks were ZFS pools `media-small` (WDC 1 TB) and `media-big` (ST4000DM004), not `data-050` and `data-020`.
+
+- **Hardware (Proxmox vm05, VM 104):** `scsi0` is `sda` 140G on `vm05-ssd` (on `vdisk01` until 2026-12-26); `scsi1` is Longhorn `sdb` 300G on `data-200` (a ZFS SAS
   stripe, 3.7 ms in the storm). Longhorn's data disks on cmp-05 were fine. cmp-05's `/var` is 137.8 GiB against 47.8 GiB on the others.
 - **What is under it, confirmed 2026-11-24** from `lsblk`/`pvs`/`lvs` the owner ran on the vm05 host (Intel i3-6100, 15.4 GiB RAM,
   ~1.08 GiB of host swap in use). This replaces the earlier "unknown media":
@@ -151,7 +165,7 @@ iowait, not CPU), and GC tuning for cmp-05 (137 GiB `/var` at 60%, while the oth
   - Six more EH0146FAWJB SAS disks (`sdc`, `sde`, `sdg`-`sdj`) are not LVM PVs; zvols `zd0` (50G) and `zd16` (300G) show they back
     ZFS pools `data-100` (`scsi2` 50G) and `data-200` (`scsi1` 300G). **Which disks form which pool is inferred from pool sizes
     (unverified; `zpool status` not run).**
-- **cmp-05 is the only control-plane node whose etcd disk is spinning.** Proxmox API, 2026-11-24: cmp-01..04 have `scsi0` 50G with
+- **cmp-05 was the only control-plane node whose etcd disk was spinning, until 2026-12-26.** Proxmox API, 2026-11-24: cmp-01..04 have `scsi0` 50G with
   `ssd=1` (cmp-01/02 on storage `SSD`, cmp-03/04 on `vmdisks`), `balloon: 0`, `cpu: host`. cmp-05 (VM 104, created later, qemu
   11.0.2) has `scsi0` 140G on `vdisk01`, no `ssd` flag, no `balloon` key, `cpu: x86-64-v2-AES`, `virtio-scsi-single` with iothread.
 - **Measured 2026-11-24** (node-exporter, 2-day mean of `sda`, a different window from the 7-day figures above): write 0.56 / 1.57 /

@@ -121,8 +121,8 @@ Compare the list with what step 1 predicted. A Helm release you did not expect t
 - look at the alerts again, and separate new ones from those firing before the merge
 - for a chart with many metrics (kube-prometheus-stack, Cilium, Longhorn, Envoy Gateway), a few hours later, compare head series
   with the trigger under *When to run it* in [runbook-prometheus-cardinality](runbook-prometheus-cardinality.md): upgrades add names
-- look at etcd on hiro-cmp-05 again. Several image pulls at once on its slow disk pushed commit latency to about 1.4 s for roughly
-  three minutes after #1245, and the API server there failed a probe. It recovered by itself. If it does not, use
+- look at etcd on hiro-cmp-05 again. Several image pulls at once on its old spinning disk (an SSD since 2026-12-26) pushed
+  commit latency to about 1.4 s for roughly three minutes after #1245, and the API server there failed a probe. It recovered by itself. If it does not, use
   [runbook-node-disk-slow](runbook-node-disk-slow.md)
 
 **Worked example: #1284 (app-template 5.3.0 to 5.4.0, 2026-12-21).** Review: the bump carries only `common` 5.3.0 to 5.4.0 (adds
