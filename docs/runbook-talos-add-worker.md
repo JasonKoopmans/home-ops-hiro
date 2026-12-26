@@ -178,7 +178,7 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
   should be present.
 - **Cilium.** The agent is a DaemonSet pod and a new node pulls its images cold. Watch it reach `Ready`; a stuck `Init` has bitten
   a Cilium roll before (`docs/gotchas-cluster.md`, *A Cilium upgrade times out with one agent stuck in `Init`*, and
-  `docs/revisit-register.md` #30, which names a node where `cilium-dbg` is not cached as the untested case, so this is that case):
+  `docs/revisit-register.md` old row 30, closed 2026-12-26, which named a node where `cilium-dbg` is not cached as the untested case, so this is that case):
 
   ```bash
   kubectl -n kube-system get pods -o wide --field-selector spec.nodeName=hiro-cmp-06
