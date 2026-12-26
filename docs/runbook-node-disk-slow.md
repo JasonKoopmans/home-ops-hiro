@@ -132,7 +132,8 @@ surprises; the last Longhorn rebuild (`minio`) finished at 21:29.
 
 Sequence: Longhorn maintenance on (`--interval 14400`), `node:predrain`, `kubectl drain`, `talosctl shutdown`, `qm set 104 --onboot 0`,
 hardware, thin pool, `qm disk move` with the VM **off** (a live copy would compete with etcd), `discard=on,ssd=1`, start, uncordon,
-maintenance off once every volume was healthy.
+`qm set 104 --onboot 1`, maintenance off once every volume was healthy. Do not skip `--onboot 1`: without it cmp-05 stays down after the
+next reboot of vm05, and etcd runs on 3 of 4 members with no spare.
 
 - **Never boot the old copy.** `unused0` and `unused2` on VM 104 are the pre-move disks. etcd has moved on, so starting from them would
   bring back a member with stale state. Delete them (not `unused1`) once the SSD has proved itself.

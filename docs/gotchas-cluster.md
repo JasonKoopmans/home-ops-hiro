@@ -84,7 +84,8 @@ Prometheus pod (the heaviest stateful I/O workload: TSDB writes plus scrape inge
 
 One merge that changed almost every pod template (2026-12-24, priority classes) left `kube-apiserver` on `hiro-cmp-05` unready
 for about six minutes and restarted it once (exit 137); etcd WAL fsync p99 on that node reached 1 s. The other three API servers
-stayed ready. The likely cause is its slow system disk under the pull and restart writes ([runbook-node-disk-slow](runbook-node-disk-slow.md)).
+stayed ready. The likely cause is its system disk, a spinning disk until 2026-12-26, under the pull and restart writes
+([runbook-node-disk-slow](runbook-node-disk-slow.md)). Not re-tested on the SSD.
 Split a change that restarts dozens of workloads into several merges.
 
 ## The API servers hold unequal memory, and their watch count tracks it

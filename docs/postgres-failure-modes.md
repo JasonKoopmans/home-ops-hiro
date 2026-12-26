@@ -256,7 +256,7 @@ kubectl -n database get pods -l cnpg.io/cluster=postgres -o wide
 - **An instance is down for as long as its node is.** Its only replica is on that node, so the pod cannot start elsewhere.
   Nothing is rebuilt for a reboot; the full re-clone in §3 is the node-*lost* case. The other two instances keep serving.
   `PostgresReplicationDegraded` fires after 15 minutes with fewer than two streaming replicas, so a reboot that runs longer
-  pages. hiro-cmp-05 is the slow one: its system disk is a spinning SAS disk ([runbook-node-disk-slow.md](runbook-node-disk-slow.md)).
+  pages. hiro-cmp-05 was the slow one (spinning system disk until 2026-12-26, an SSD since: [runbook-node-disk-slow.md](runbook-node-disk-slow.md)).
 - **Order:** nodes with no instance first, then nodes with a replica, and the primary's node only after at least one replica
   node is done. **Observed 2026-11-25:** `task node:predrain` on the primary's node reports `BLOCK PDB database/postgres-primary
   allows 0 disruptions`, so do not leave moving the primary to the drain. Move it first with

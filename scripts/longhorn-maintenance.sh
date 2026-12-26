@@ -33,15 +33,10 @@
 #     hours before rebuilding elsewhere. Run `off` (or lower the interval) when
 #     a node will not come back.
 #
-# A node with a slow system disk takes longer: hiro-cmp-05's system disk
-# (/var: containerd image store, kubelet, etcd) is one spinning SAS disk on
-# Proxmox vm05, with ~16 ms mean write latency and ~50 ms p99 etcd WAL fsync
-# against 1-2 ms and 4-15 ms elsewhere. It is fine alone and collapses under
-# parallel image pulls, so its reboot-to-Ready is the longest in the roll. Its
-# Longhorn data disk is a different, healthy disk. Facts and measurements:
-# docs/runbook-node-disk-slow.md (*What normal looks like*, *Facts that are
-# easy to get wrong*). The 7200 s default has room for it; do not shorten the
-# interval for that node.
+# The 7200 s default was sized for hiro-cmp-05 on its old spinning system disk
+# (an SSD since 2026-12-26: docs/runbook-node-disk-slow.md). It still leaves
+# room for a slow image pull after a reboot. Use a longer --interval for
+# hardware work.
 #
 # Where the original values live: on each Setting itself, as the annotation
 # home-ops/maintenance-original-value. Nothing is written to your machine, so
