@@ -390,11 +390,10 @@ tasks:
       Args:
         delete:       set to "true" to delete what is listed, after a question; without
                       it the task only lists (optional)
-        yes:          with delete=true, set to "true" to skip the question (optional)
-        max_age_days: keep snapshots this young (optional, default 3; 0 takes them all,
-                      once you are sure you will not go back)
-        keep_backups: S3 backups to keep per volume (optional, default 2)
-        min_backup_age_days: keep S3 backups this young (optional, default 30)
+        max_age_days: keep snapshots and S3 backups this young (optional, default 3; 0 is
+                      for when you are sure you will not go back)
+        keep_backups: newest S3 backups to keep per volume, whatever their age; ones
+                      labelled home-ops/keep are extra (optional, default 2)
         unbacked:     set to "true" to include snapshots whose own backup is missing, when
                       the volume has a later Completed backup (optional)
         detached:     set to "true" to include snapshots of detached volumes (optional;
@@ -409,11 +408,9 @@ tasks:
       python3 {{.SCRIPTS_DIR | shellQuote}}/longhorn-backup-prune.py
       --max-age-days {{.max_age_days | default "3"}}
       --keep-backups {{.keep_backups | default "2"}}
-      --min-backup-age-days {{.min_backup_age_days | default "30"}}
       {{if eq .unbacked "true"}}--unbacked{{end}}
       {{if eq .detached "true"}}--detached{{end}}
       {{if eq .delete "true"}}--delete{{end}}
-      {{if eq .yes "true"}}--yes{{end}}
     preconditions:
       - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG | shellQuote}}" }
       - { msg: "Missing longhorn-backup-prune script", sh: "test -f {{.SCRIPTS_DIR | shellQuote}}/longhorn-backup-prune.py" }

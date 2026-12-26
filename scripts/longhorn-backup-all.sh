@@ -55,7 +55,8 @@
 #   --keep          Label what this run makes home-ops/keep=true, so
 #                   longhorn-backup-prune.py never deletes it. Use it when the run
 #                   is not a routine pre-upgrade backup (before a data migration,
-#                   say): without it the snapshots are disposable after 3 days.
+#                   say): without it the snapshots, and all but the newest two
+#                   backups per volume, are disposable after 3 days.
 #   --yes           Skip the interactive confirmation prompt.
 #
 # Env:

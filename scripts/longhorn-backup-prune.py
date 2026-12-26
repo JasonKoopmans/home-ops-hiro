@@ -15,21 +15,22 @@ To keep one pair for good, put a metadata label on the Snapshot or the Backup
 (either protects both, they share a name):
   kubectl -n storage label backups.longhorn.io <name> home-ops/keep=true
 
-Rules
-  Snapshot: older than --max-age-days, its own backup is Completed, and its
+Rules (one age limit for both kinds: --max-age-days)
+  Snapshot: older than the limit, its own backup is Completed, and its
             volume is attached and healthy.
             --unbacked also takes a snapshot whose own backup is missing, if the
             volume has a later Completed backup from any source.
             --detached also takes snapshots of detached volumes.
-  Backup:   deleted only if ALL of these hold: older than --min-backup-age-days;
-            not among the newest --keep-backups Completed script backups of ITS
-            volume (counted per volume, because a run can fail for some volumes);
+  Backup:   deleted only if ALL of these hold: older than the limit; not
+            among the newest --keep-backups Completed script backups of ITS
+            volume (counted per volume, because a run can fail for some volumes;
+            backups labelled to keep are extra and do not count);
             the volume still exists; the backup was taken after the volume was
             created (a volume can be recreated empty under the same name); and
             the volume has a later Completed backup.
 
-Lists only, unless --delete is given; then it asks before deleting (--yes skips
-the question). It refuses while a backup or restore is running, reads the cluster
+Lists only, unless --delete is given; then it always asks before deleting, so it
+needs a terminal and cannot run unattended. It refuses while a backup or restore is running, reads the cluster
 again before every deletion, stops at the first failure, and at the end waits
 until Longhorn has finished merging. Deleting a Backup CR deletes the S3 copy too.
 """
@@ -75,21 +76,20 @@ def busy(volumes, backups):
                   for v in volumes if (v.get("status") or {}).get("restoreRequired")]
 
 
-def plan(volumes, snapshots, backups, now, max_age_days=3, keep_backups=2, min_backup_age_days=30,
-         unbacked=False, detached=False):
+def plan(volumes, snapshots, backups, now, max_age_days=3, keep_backups=2, unbacked=False, detached=False):
     """Return a list of (kind, name, volume, mib, delete?, reason)."""
     vols = {v["metadata"]["name"]: v for v in volumes}
     by_name = {b["metadata"]["name"]: b.get("status") or {} for b in backups}
     kept = {o["metadata"]["name"] for o in snapshots + backups
             if ((o["metadata"].get("labels") or {}).get(KEEP) or "false") != "false"}
     completed = {}  # volume -> snapshot times of all Completed backups
-    script = {}     # volume -> the same, script backups only
+    script = {}     # volume -> the same, script backups only, without the ones labelled to keep
     for b in backups:
         st = b.get("status") or {}
         taken = epoch(st.get("snapshotCreatedAt"))
         if st.get("state") == "Completed" and taken:
             completed.setdefault(st.get("volumeName"), []).append(taken)
-            if marked(b) and RUN_RE.search(b["metadata"]["name"]):
+            if marked(b) and RUN_RE.search(b["metadata"]["name"]) and b["metadata"]["name"] not in kept:
                 script.setdefault(st.get("volumeName"), []).append(taken)
 
     def later_backup(volume, when):
@@ -143,7 +143,7 @@ def plan(volumes, snapshots, backups, now, max_age_days=3, keep_backups=2, min_b
                 reason = "state is %s" % (st.get("state") or "empty")
             elif sum(t > taken for t in script[volume]) < keep_backups:
                 reason = "within the newest %d of this volume" % keep_backups
-            elif age <= min_backup_age_days:
+            elif age <= max_age_days:
                 reason = "only %.1f days old" % age
             elif volume not in vols:
                 reason = "volume no longer exists; this may be its last copy"
@@ -226,17 +226,15 @@ def execute(cluster, todo, now, rules, timeout, say=print):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--max-age-days", type=float, default=3, help="keep snapshots this young (default 3)")
+    p.add_argument("--max-age-days", type=float, default=3, help="keep snapshots and S3 backups this young (default 3)")
     p.add_argument("--keep-backups", type=int, default=2, help="script backups to keep per volume (default 2)")
-    p.add_argument("--min-backup-age-days", type=float, default=30, help="keep S3 backups this young (default 30)")
     p.add_argument("--unbacked", action="store_true")
     p.add_argument("--detached", action="store_true")
     p.add_argument("--timeout", type=int, default=1200, help="seconds to wait per deletion (default 1200)")
     p.add_argument("--delete", action="store_true", help="delete what is listed, after a question")
-    p.add_argument("--yes", action="store_true", help="with --delete: do not ask")
     a = p.parse_args()
-    if not a.max_age_days >= 0 or not a.min_backup_age_days >= 0:
-        p.error("ages must be 0 or more")
+    if not a.max_age_days >= 0:
+        p.error("--max-age-days must be 0 or more")
     if a.keep_backups < 1:
         p.error("--keep-backups must be 1 or more")
     if a.timeout < 1:
@@ -248,7 +246,7 @@ def main():
     if not volumes:
         raise RuntimeError("no Longhorn volumes in namespace %s; wrong namespace?" % ns)
     rules = dict(max_age_days=a.max_age_days, keep_backups=a.keep_backups,
-                 min_backup_age_days=a.min_backup_age_days, unbacked=a.unbacked, detached=a.detached)
+                 unbacked=a.unbacked, detached=a.detached)
     rows = plan(volumes, snapshots, backups, now, **rules)
     pvcs = {v["metadata"]["name"]: ((v.get("status") or {}).get("kubernetesStatus") or {}).get("pvcName")
             for v in volumes}
@@ -274,12 +272,11 @@ def main():
         return 1
     if not todo:
         return 0
-    if not a.yes:
-        if not sys.stdin.isatty():
-            raise RuntimeError("not a TTY and --yes not given; nothing was deleted")
-        if input("Permanently delete these %d objects? [y/N] " % len(todo)).strip().lower() not in ("y", "yes"):
-            print("Aborted. Nothing was deleted.")
-            return 1
+    if not sys.stdin.isatty():
+        raise RuntimeError("deleting needs a terminal to ask in; nothing was deleted")
+    if input("Permanently delete these %d objects? [y/N] " % len(todo)).strip().lower() not in ("y", "yes"):
+        print("Aborted. Nothing was deleted.")
+        return 1
     return execute(cluster, todo, now, rules, a.timeout)
 
 

@@ -51,7 +51,7 @@ def deleted(vols, snaps, baks, **kw):
 
 class Selection(unittest.TestCase):
     """Only the script's own objects are ever candidates, whatever the options."""
-    ALL = dict(max_age_days=0, keep_backups=1, min_backup_age_days=0, unbacked=True, detached=True)
+    ALL = dict(max_age_days=0, keep_backups=1, unbacked=True, detached=True)
 
     def test_other_origins_are_not_candidates(self):
         for labels in (None, {}, NIGHTLY, {"purpose": "pre-silo-bump"}, {"trigger-source": "manual"},
@@ -114,12 +114,24 @@ class Backups(unittest.TestCase):
         b = [bak("a", 90), bak("a", 60), bak("a", 40, state="Error"), nightly("a", 1)]
         self.assertFalse(deleted([vol("a")], [], b))
 
-    def test_retries_do_not_push_out_a_recent_upgrade(self):
-        # Finding 2: three runs today, and the previous upgrade a week ago.
-        b = [bak("a", d) for d in (7, 0.3, 0.2, 0.1)]
-        for x, d in zip(b, (7, 0.3, 0.2, 0.1)):
-            x["metadata"]["name"] = "a-manual-%d-1-2" % (NOW - d * DAY)
-        self.assertFalse(deleted([vol("a")], [], b))
+    def test_same_age_limit_as_snapshots(self):
+        # Finding 2: a third backup goes once it is past the limit, not before.
+        for days, gone in ((2, False), (4, True)):
+            b = [bak("a", days), bak("a", 1), bak("a", 0)]
+            self.assertEqual(bool(deleted([vol("a")], [], b)), gone)
+
+    def test_kept_backups_do_not_use_up_a_place(self):
+        # The label may sit on the backup or on the snapshot of the same name.
+        for on_backup in (True, False):
+            s, b = [snap("a", 40)], [bak("a", d) for d in (90, 60, 50, 40)]
+            (b[3] if on_backup else s[0])["metadata"]["labels"] = {"home-ops/keep": "true"}
+            self.assertEqual(deleted([vol("a")], s, b), {("backup", nm("a", 90))})
+
+    def test_only_kept_backups(self):
+        b = [bak("a", d) for d in (90, 60, 40)]
+        for x in b:
+            x["metadata"]["labels"] = {"home-ops/keep": "true"}
+        self.assertFalse(deleted([vol("a")], [], b, max_age_days=0, keep_backups=1))
 
     def test_recreated_volume_keeps_the_old_data(self):
         # Finding 3: the volume was recreated 50 days ago under the same name.
@@ -230,14 +242,13 @@ class Main(unittest.TestCase):
     def test_confirmation(self):
         # Finding 8.
         self.assertEqual(self.run_main(), (0, 0))
-        self.assertEqual(self.run_main("--yes"), (0, 0))
         self.assertEqual(self.run_main("--delete"), ("refused", 0))
         self.assertEqual(self.run_main("--delete", tty=True), (1, 0))
         self.assertEqual(self.run_main("--delete", tty=True, answer="y"), (0, 1))
-        self.assertEqual(self.run_main("--delete", "--yes"), (0, 1))
 
     def test_refuses_while_busy(self):
-        self.assertEqual(self.run_main("--delete", "--yes", baks=[bak("a", 9), bak("a", 0, state="InProgress")]), (1, 0))
+        self.assertEqual(self.run_main("--delete", tty=True, answer="y",
+                                       baks=[bak("a", 9), bak("a", 0, state="InProgress")]), (1, 0))
 
 
 if __name__ == "__main__":
