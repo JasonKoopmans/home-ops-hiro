@@ -10,7 +10,7 @@ Long-form docs (runbooks, designs, evidence) are indexed in [docs/README.md](doc
 
 ### Verifying changes before pushing
 
-The manifests are the code, and there is no repo-wide test suite. The exception is `kubernetes/apps/monitoring/rightsizer/`, whose Python tests CI does not run: see `docs/plan-rightsizing.md` (*Changing a script or bumping KRR*). Verify manifests with:
+The manifests are the code, and there is no repo-wide test suite. A few scripts have their own tests. Flux Local runs `scripts/longhorn-backup-prune.test.py` and `scripts/check-public-hostnames.test.py`. CI does **not** run the Python tests in `kubernetes/apps/monitoring/rightsizer/`: see `docs/plan-rightsizing.md` (*Changing a script or bumping KRR*). Verify manifests with:
 
 1. `kustomize build kubernetes/apps/<group>/<app>/app` — fastest structural check (SOPS files are valid YAML even encrypted; `${VAR}` placeholders are fine at this stage).
 2. `task build path=<group>/<app>` — full render with SOPS decryption + envsubst (needs `age.key` and `kubeconfig` at repo root; may not exist in worktrees/CI).
@@ -24,6 +24,7 @@ The manifests are the code, and there is no repo-wide test suite. The exception 
 - `KUBECONFIG`, `SOPS_AGE_KEY_FILE`, and `TALOSCONFIG` point at repo-local files (`kubeconfig`, `age.key`, `talos/clusterconfig/talosconfig`) via `.mise.toml` and the Taskfile. In a fresh clone or worktree these files are absent — read-only analysis still works, cluster commands don't.
 - **A Claude Code Bash call does not inherit mise's environment.** `KUBECONFIG` and `SOPS_AGE_KEY_FILE` are unset there, and `kustomize` and `yq` were not on `PATH` (checked 2026-11-07; `kubectl kustomize` renders without them). Export `KUBECONFIG` in the same command, and run a mise-managed tool with `mise exec --`. On the owner's Mac `mise` itself was missing too (checked 2026-12-19): use Docker, e.g. `docker run --rm -v "$PWD:/m:ro" koalaman/shellcheck:v0.11.0 /m/<script>`.
 - **In a worktree, point `KUBECONFIG` at the main checkout's `kubeconfig` by absolute path** (quote it if the path has a space) instead of `cd`-ing there, which abandons the worktree's git context. Cluster commands do not care about the working directory.
+- **Quote paths in Taskfiles: `{{.SCRIPTS_DIR | shellQuote}}`, `{{.KUBECONFIG | shellQuote}}`.** The owner's checkout path has a space. Many older tasks in the root `Taskfile.yaml` do not quote (checked 2026-12-26), so there they can fail on a precondition such as `Missing kubeconfig` although the file exists.
 - Read-only `kubectl`/`flux` commands are fine for diagnosis. **Never `kubectl apply`/`delete`/`edit` Flux-managed resources** — change Git instead. `task apply` exists for imperative testing but prefer letting Flux reconcile.
 - Before risky operations (node work, storage changes), run `task cluster:health`.
 - **What already alerts, and where it routes,** needs no cluster credentials (Grafana MCP, GET only): the recipe is in `kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md` (*Listing what already alerts*).
