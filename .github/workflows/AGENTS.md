@@ -55,18 +55,25 @@ Seen 2026-11-07 (#993, #994, #995): Codeberg answered `503` for
 Success and Security Scan failed on all three Renovate PRs together; PRs opened half an hour later passed, and a rerun of
 the failed jobs turned all three green with no change.
 
+**One red PR on its own can still be the network.** On 2026-12-26 only #1432 failed: the runner's DNS timed out looking up
+`charts.longhorn.io` (`168.63.129.16:53: i/o timeout`; that address is the runner's own resolver, not the chart host). Later
+runs and a rerun passed with no change.
+
 Triage, in order:
 
-1. Read the failing line: `gh run view <run> --job <job> --log-failed | grep -E "FetchReference|status code"`. A `503`, `502`,
-   `timeout` or `connection reset` on `helm template ... oci://<registry>` is the outage. A `401`/`404` or a template
-   error is real: the PR or a chart change broke it.
+1. Read the failing line: `gh run view <run> --job <job> --log-failed | grep -E "FetchReference|status code|Unable to get an update|i/o timeout"`.
+   The first two are how OCI charts fail, the third is a classic `HelmRepository` (`helm repo update`). A `503`, `502`,
+   `timeout` or `connection reset` is the outage. A `401`/`404` or a template error is real: the PR or a chart change broke it.
+   A `403` can be either: Codeberg returned one on 2026-11-12, and runs about 8 hours later passed. It is not retried.
 2. Check that several unrelated PRs failed at the same minute (`gh pr list --json number,statusCheckRollup`). The same
-   registry and chart in each log confirms it.
+   registry and chart in each log confirms it. A single red PR does not rule it out (see above).
 3. Probe the chart itself, the way CI pulls it: `helm show chart oci://<registry>/<path> --version <v>` (for Codeberg,
    `oci://codeberg.org/k8s-gateway/charts/k8s-gateway --version 4.0.1`). Success prints the chart metadata; a `503` is still
    the outage. Do not probe `https://<registry>/v2/`: it answers `401` (an auth challenge) even while the manifest backend
    returns `503`, so it reads as recovered when it is not (2026-12-06: reruns were launched on that signal and failed again).
 4. Once it answers, `gh run rerun <run-id> --failed` for each red run. Do not push an empty commit or edit the PR.
+   **A green rerun can deploy:** with auto-merge on, the PR merges at once and Flux rolls the app (#1432 did). Check first with
+   `gh pr view <pr> --json autoMergeRequest`.
 
 Ignore `flag provided but not defined: -variables` / `Usage: envsubst` in the *Post job cleanup* of the Security Scan log.
 It prints on every run, passing ones included, and is not the failure.
