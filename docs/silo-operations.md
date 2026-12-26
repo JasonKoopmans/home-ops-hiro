@@ -144,6 +144,7 @@ Expect `Planned 0 B` and `mirror complete`. **If it lists any object, do not mer
 
 - PRs: #1293 (Silo, both instances; merge `9e3c122f`) and #1292 (mc; merge `e7628bb1`); #1285 (a digest-only `mc` update that edited the same lines) was closed as superseded.
 - Snapshots taken 12:23Z (after that day's Sunday trim), `pre-silo-20261216-shared` and `pre-silo-20261216-ra`, both ready within 30 s.
+  Both were deleted on 2026-12-25 at the owner's request, so rung R2 is no longer available for this bump.
 - Resumed shared `minio` at 12:25Z: Running in about 40 s, serving. RA instance at 12:29Z: serving in about 70 s. No format, IAM or
   `.minio.sys` messages; no restarts; no slow first start on the 74 GB directory.
 - The Silo bump was done **without pausing writers** (pocket-bridge, the RecordingAnnotator app and its CronJobs, which the swap runbook M2 to M4

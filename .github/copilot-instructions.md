@@ -232,7 +232,8 @@ Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`
 - Declare PVCs in a standalone `pvc.yaml` with an explicit `storageClassName` (don't rely on the default class silently).
 - **A single-replica Deployment on a ReadWriteOnce volume must not roll.** With `RollingUpdate` (the default in some upstream charts, e.g. minio: `maxSurge: 100%`, `maxUnavailable: 0`) the new pod can land on another node, cannot attach the volume the old pod still holds, sits in `ContainerCreating` until Helm times out, and Flux rolls back. Set the chart's strategy to `Recreate` up front (minio: `deploymentUpdate: {type: Recreate}`). app-template Deployments already default to `Recreate`; check a live one with `kubectl get deploy -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STRATEGY:.spec.strategy.type`.
 - **Pre-upgrade backups come in a pair: `task longhorn:backup-all` before a Talos, Kubernetes or Longhorn upgrade, `task longhorn:backup-prune` 3 days after it.** No recurring job removes what the first one leaves. The prune lists by default and deletes with `delete=true`; it never touches snapshots made in the UI or by hand (`docs/gotchas-storage.md`, *Pre-upgrade backups stay until you prune them*).
-- Reclaim policy is `Delete` — removing an app deletes its data. Snapshot first if it matters.
+- Reclaim policy is `Delete` — removing an app deletes its data. Snapshot first if it matters. Its S3 backups stay behind.
+- **Scheduled S3 backups reach back only about 3 days** (3 nightly). What else can be restored: `docs/gotchas-storage.md` (*How far back you can restore*).
 - Do **not** reference storage classes other than the Longhorn ones above (`local-path`, `nfs`, etc. do not exist).
 
 ---
@@ -280,7 +281,7 @@ Prometheus MCP server; histograms without `_bucket`): listed but no series means
 
 ## CI / GitHub Actions
 
-**Flux Local** is the primary (and only real) CI gate: it runs `flux-local test` and posts `flux-local diff` for HelmReleases and Kustomizations on every PR touching `kubernetes/**`. Every other workflow (Security Scan, CRD Upgrade Check, Image Vulnerability Scan, the labelers) is report-only and never fails the build. What each one does, and how to render manifests for a linter, is in `.github/workflows/AGENTS.md`.
+**Flux Local** is the primary (and only real) CI gate: it runs `flux-local test` and posts `flux-local diff` for HelmReleases and Kustomizations on every PR touching `kubernetes/**` and a few other paths (`.github/workflows/AGENTS.md`). Every other workflow (Security Scan, CRD Upgrade Check, Image Vulnerability Scan, the labelers) is report-only and never fails the build. What each one does, and how to render manifests for a linter, is in `.github/workflows/AGENTS.md`.
 
 ### What This Means for Agents
 

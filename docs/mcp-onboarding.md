@@ -27,7 +27,8 @@ markers for the things that cannot be known from the desk:
 task mcp:todo   # list unresolved markers across all MCP apps
 ```
 
-Then open a PR. Flux Local's diff is the real gate; there is no unit-test suite.
+Then open a PR. Flux Local's diff is the real gate; an MCP app has no
+unit tests.
 
 ## The contract
 

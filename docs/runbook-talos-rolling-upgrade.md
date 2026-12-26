@@ -409,7 +409,7 @@ task longhorn:backup-prune delete=true
 - Short on disk and sure you will not go back? `max_age_days=0` takes them right away. The newest two S3 backups of each volume still
   cover the roll.
 - **Detached volumes are skipped**, and `backup-all` has twice left some of them with a snapshot but no backup (2026-11-25 and 2026-12-19,
-  cause not known). `detached=true unbacked=true` includes them; a volume without a later Completed backup is still left alone. Deleting
+  cause not known, [#1451](https://github.com/JasonKoopmans/home-ops-hiro/issues/1451)). `detached=true unbacked=true` includes them; a volume without a later Completed backup is still left alone. Deleting
   a snapshot of a detached volume has not been tried with this task: Longhorn may finish it only when the volume next attaches
   ([runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md)).
 

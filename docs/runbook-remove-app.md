@@ -44,4 +44,6 @@ grep -r "kind: OCIRepository" kubernetes/apps/<group>/
 
 **PVC data:** Phase 2 deletes PVCs and, with Longhorn's `Delete` reclaim policy, the underlying volumes. Take a Longhorn snapshot/backup before Phase 2 if the data needs to be preserved.
 
+**S3 backups outlive the app.** Deleting the volume does not delete its Longhorn backups, and nothing removes them later. Keep them as the last copy, or delete them once the owner is sure: [gotchas-storage](gotchas-storage.md#backups-of-a-deleted-volume-stay-in-s3-until-someone-deletes-them).
+
 **Apps without a HelmRelease:** If the app uses only raw manifests, skip Phase 1 — the Kustomization prune handles full cleanup.

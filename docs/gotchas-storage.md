@@ -57,6 +57,46 @@ helped fill the 1 GiB Minecraft volume. **`task longhorn:backup-prune` is the ot
 - A snapshot you make in the UI or by hand is never a candidate and is yours to delete. Note when it can go, next to the command that makes it.
 - Expect less space back than the snapshot's size: blocks still in use move to the next snapshot. Deleting a 71 GiB MinIO snapshot on
   2026-12-25 freed 5.7 GiB per replica, took about 7 minutes, and used up to about 14 GiB **more** while it merged.
+- **Count retention per volume, never per run.** A `backup-all` run can fail for some volumes, so "keep the newest two runs" is not "keep
+  two backups of everything". The first version of the prune did that, and its list held the only script-made backups of the Hermes and
+  Minecraft volumes. It was caught by asking, for each volume, what would be left, not by reading the list of what would go.
+- **For any script that deletes, break each rule on purpose and require a test to fail**, then run it list-only against the live cluster.
+  The tests are `scripts/longhorn-backup-prune.test.py`; Flux Local runs them. They use made-up objects and prove nothing about Longhorn
+  itself: no real deletion had been done with the task yet (checked 2026-12-26).
+
+## How far back you can restore
+
+For a volume in the `default` recurring-job group (classes `longhorn`, `longhorn-1`, `longhorn-2`), checked 2026-12-26:
+
+| Source | Kept | Reaches back |
+|---|---|---|
+| Local snapshot every 6 hours | 3 | about 18 hours |
+| Nightly S3 backup, 02:45 UTC, detached volumes included | 3 | about 3 days |
+| `task longhorn:backup-all` S3 backups | newest 2 per volume, plus any labelled `home-ops/keep=true` | the last two upgrades, usually weeks |
+
+So damage noticed after more than 3 days can only be undone from a pre-upgrade backup, if the volume has one. The `*-no-backup`,
+`longhorn-tsdb` and `longhorn-scratch` classes have no S3 backup at all. The schedules are in
+`kubernetes/apps/storage/longhorn-system/app/default-jobs.yaml`.
+
+The prune uses the same 3 days for S3 backups as for snapshots, by the owner's choice (2026-12-26): it matches the nightly window, and
+the owner expects to know within 3 days whether an upgrade must be undone. A separate 30-day limit was tried and dropped; the newest two
+per volume already give the longer reach. The price: two `backup-all` runs for one upgrade fill both places, and the previous upgrade's
+backup can then go. Use `keep=true` on a run you want to hold on to.
+
+## Backups of a deleted volume stay in S3 until someone deletes them
+
+Deleting a volume leaves its S3 backups. The nightly job no longer runs for it, so `retain` never trims them, and `backup-prune` keeps
+every backup whose volume is gone, because it may be the last copy. On 2026-12-26 there were 7: four of the removed `changedetection-data`
+and three of an earlier `default/grafana` volume. List them:
+
+```bash
+comm -23 \
+  <(kubectl -n storage get backups.longhorn.io -o jsonpath='{range .items[*]}{.status.volumeName}{"\n"}{end}' | sort -u) \
+  <(kubectl -n storage get volumes.longhorn.io -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort -u)
+```
+
+A backup's `.status.labels.KubernetesStatus` names the PVC it came from (scheduled backups have it, `backup-all` ones do not). Deleting a
+Backup object deletes the S3 copy too, for good, so check with the owner first.
 
 ## Growing a volume is rejected against scheduled, not free, space
 
