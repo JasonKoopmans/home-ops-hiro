@@ -11,7 +11,7 @@ clusterEndpoint: https://192.168.25.20:6443
 # siderolabs/talos, pkg/machinery/compatibility/talos1NN. .renovaterc.json5 holds
 # the kubelet below 1.38; lift that limit together with the Talos 1.15 bump.
 # renovate: datasource=github-releases depName=siderolabs/talos
-talosVersion: v1.14.8
+talosVersion: v1.15.0
 # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
 kubernetesVersion: v1.37.2
 
