@@ -53,7 +53,8 @@ helped fill the 1 GiB Minecraft volume. **`task longhorn:backup-prune` is the ot
 [runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md#prune-the-pre-upgrade-backups).
 
 - It finds them by the label `trigger-source: manual-pre-upgrade-script`. Longhorn keeps that in `spec.labels`, so `kubectl -l` cannot see it.
-- A snapshot you make by hand has no such label and is yours to delete. Note when it can go, next to the command that makes it.
+  Its name must match the script's format as well. `home-ops/keep=true` in `metadata.labels` protects a pair.
+- A snapshot you make in the UI or by hand is never a candidate and is yours to delete. Note when it can go, next to the command that makes it.
 - Expect less space back than the snapshot's size: blocks still in use move to the next snapshot. Deleting a 71 GiB MinIO snapshot on
   2026-12-25 freed 5.7 GiB per replica, took about 7 minutes, and used up to about 14 GiB **more** while it merged.
 

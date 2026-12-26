@@ -36,7 +36,7 @@
 #
 # Usage:
 #   longhorn-backup-all.sh [--group "<name> [<name>...]"] [--volume "<name> [<name>...]"]
-#       [--all-volumes] [--concurrency <n>] [--timeout <seconds>] [--yes]
+#       [--all-volumes] [--concurrency <n>] [--timeout <seconds>] [--keep] [--yes]
 #
 #   --group        Target every volume labeled for this recurring-job group.
 #                   Space-separated list, repeatable. Default: "default".
@@ -52,6 +52,10 @@
 #                   2-3 CPU nodes, see AGENTS.md).
 #   --timeout       Seconds to wait per volume for the snapshot+backup pipeline.
 #                   Default: 1800.
+#   --keep          Label what this run makes home-ops/keep=true, so
+#                   longhorn-backup-prune.py never deletes it. Use it when the run
+#                   is not a routine pre-upgrade backup (before a data migration,
+#                   say): without it the snapshots are disposable after 3 days.
 #   --yes           Skip the interactive confirmation prompt.
 #
 # Env:
@@ -66,6 +70,7 @@ ALL_VOLUMES=0
 CONCURRENCY=2
 TIMEOUT=1800
 ASSUME_YES=0
+KEEP=false
 LH_NS="${LONGHORN_NAMESPACE:-}"
 
 log() { printf '%s\n' "$*" >&2; }
@@ -79,6 +84,7 @@ while [ $# -gt 0 ]; do
       val="$2"; shift 2 ;;
     --all-volumes) ALL_VOLUMES=1; shift; continue ;;
     --yes)         ASSUME_YES=1; shift; continue ;;
+    --keep)        KEEP=true; shift; continue ;;
     *) die "unknown argument: $key" ;;
   esac
   case "$key" in
@@ -163,6 +169,7 @@ else
 fi
 log "Concurrency        : $CONCURRENCY"
 log "Timeout/volume     : ${TIMEOUT}s"
+log "Keep from pruning  : $KEEP"
 log ""
 log "Volumes ($TOTAL):"
 printf '%s\n' "$TARGETS" | sed 's/^/  /' >&2
@@ -194,6 +201,8 @@ kind: Snapshot
 metadata:
   name: $snap
   namespace: $LH_NS
+  labels:
+    home-ops/keep: "$KEEP"
 spec:
   volume: $vol
   createSnapshot: true
@@ -232,6 +241,8 @@ kind: Backup
 metadata:
   name: $snap
   namespace: $LH_NS
+  labels:
+    home-ops/keep: "$KEEP"
 spec:
   snapshotName: $snap
   backupMode: incremental
@@ -317,4 +328,8 @@ if [ -n "$FAILED" ]; then
   log "FAILED:$FAILED"
   die "one or more backups did not complete"
 fi
-log "Still to do: these stay until pruned. 3 days after the upgrade, run: task longhorn:backup-prune"
+if [ "$KEEP" = true ]; then
+  log "Labelled home-ops/keep=true: task longhorn:backup-prune will not touch these. Delete them yourself when done."
+else
+  log "Still to do: these stay until pruned. 3 days after the upgrade, run: task longhorn:backup-prune"
+fi

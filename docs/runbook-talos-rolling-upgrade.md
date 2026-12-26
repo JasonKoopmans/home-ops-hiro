@@ -143,15 +143,15 @@ kubectl -n storage get volumes.longhorn.io -o custom-columns='NODE:.status.curre
 ```
 
 **6. Prune the last upgrade's backups, then take fresh ones.** Nothing else removes what `backup-all` leaves, so clear what an earlier
-upgrade left behind first. Read the list, then delete (rules: [Prune the pre-upgrade backups](#prune-the-pre-upgrade-backups)):
+upgrade left behind first, the day before if you can: merging snapshots loads the disks and needs extra space while it runs (up to
+about 14 GiB for a 71 GiB snapshot, 2026-12-25). Rules: [Prune the pre-upgrade backups](#prune-the-pre-upgrade-backups).
 
 ```bash
-task longhorn:backup-prune
+task longhorn:backup-prune delete=true
 ```
 
-```bash
-task longhorn:backup-prune yes=true
-```
+**Go on only when it ends with `All snapshot merges are finished.`** (or had nothing to delete). After `STOPPED` or `STILL MERGING`,
+wait and run it again.
 
 The nightly job runs at 2:45 AM; this makes the S3 copy minutes old.
 
@@ -387,23 +387,30 @@ task is left, for 3 days later: put the prune below in your task list now, and l
 ## Prune the pre-upgrade backups
 
 **Part of every upgrade that ran `task longhorn:backup-all`** (Talos, Kubernetes, Longhorn), done 3 days after it. It does not hold
-anything up. Step 6 leaves a local snapshot and an S3 backup per volume, and no recurring job removes them: they stay until this task runs. It
-keeps local snapshots for 3 days, because they cost node disk, and S3 backups for the newest two full runs. List, then delete:
+anything up. Step 6 leaves a local snapshot and an S3 backup per volume, and no recurring job removes them: they stay until this task
+runs. List, then delete (it lists again and asks):
 
 ```bash
 task longhorn:backup-prune
 ```
 
 ```bash
-task longhorn:backup-prune yes=true
+task longhorn:backup-prune delete=true
 ```
 
+- **What it keeps.** Local snapshots for 3 days, because they cost node disk. S3 backups for 30 days, and always the newest two of each
+  volume. Also any backup whose volume is gone, was recreated since, or has no later completed backup.
+- **What it never touches:** scheduled snapshots, and anything made in the Longhorn UI or by hand, `pre-silo-*` included
+  ([silo-operations](silo-operations.md)). Those are yours to delete.
+- **To keep one of its backups for good,** label it: `kubectl -n storage label backups.longhorn.io <name> home-ops/keep=true` (this
+  protects the snapshot of the same name too). For a run that is not a routine pre-upgrade backup, use `task longhorn:backup-all keep=true`.
+- **It refuses while a backup or restore runs,** because they compete for the same S3 locks. Avoid 02:45 to 03:15 UTC.
+- **"Completed" is Longhorn's word.** Nothing here test-restores a backup.
 - Short on disk and sure you will not go back? `max_age_days=0` takes them right away. The S3 backups still cover the roll.
 - **Detached volumes are skipped**, and `backup-all` has twice left some of them with a snapshot but no backup (2026-11-25 and 2026-12-19,
   cause not known). `detached=true unbacked=true` includes them; a volume without a later Completed backup is still left alone. Deleting
   a snapshot of a detached volume has not been tried with this task: Longhorn may finish it only when the volume next attaches
   ([runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md)).
-- `pre-silo-*` snapshots are never touched: see [silo-operations](silo-operations.md).
 
 ## If it goes wrong
 

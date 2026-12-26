@@ -16,8 +16,8 @@ and the queue puller ([event-gateway](event-gateway.md)).
 ## The database: upgrades are one-way
 
 The SQLite file is migrated forward on start, and 2.x is not expected to read a migrated file (not verified). Take a Longhorn
-backup before merging an n8n bump (`scripts/longhorn-backup-all.sh --volume n8n`, then `task longhorn:backup-prune` 3 days after
-it; nothing else removes that backup); Renovate never automerges it (`.renovaterc.json5`). Flux rolls a failed upgrade back by
+backup before merging an n8n bump (`scripts/longhorn-backup-all.sh --volume n8n --keep`; the prune task
+then leaves it alone, so delete it yourself once the new version has proved itself); Renovate never automerges it (`.renovaterc.json5`). Flux rolls a failed upgrade back by
 default, which would start the old image on the new schema. For an upgrade with a risky migration, switch rollback off first
 ([gotchas-flux-helm](gotchas-flux-helm.md#guarding-one-helmrelease-against-rollback)).
 
