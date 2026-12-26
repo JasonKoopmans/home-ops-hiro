@@ -78,7 +78,8 @@ pod is fully rolled out; suspended resources are listed, not checked. A lone
 - no other rollout, node work, backup or restore drill is running (`kubectl get jobs -A`), and no related PR is about to merge
 - firing alerts, and etcd commit latency on hiro-cmp-05 (about 60 ms p99 at rest on 2026-12-13):
   `histogram_quantile(0.99, sum by (le, instance) (rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])))`
-- the way back: can it be rolled back, or is it one-way and needs a backup?
+- the way back: can it be rolled back, or is it one-way and needs a backup? For Longhorn itself, run `task longhorn:backup-all` first, and
+  `task longhorn:backup-prune` 3 days after ([gotchas-storage](gotchas-storage.md#pre-upgrade-backups-stay-until-you-prune-them))
 - the clock. Longhorn recurring jobs (all UTC; Central is UTC-6 in winter): default backup 02:45 (about 20 min), tsdb snapshot
   04:15, snapshot-only 05:00, default snapshot every 6 h at :15, scratch trim 01/07/13/19:30, tsdb trim 03/09/15/21:00. Do not
   merge a wide rollout inside the backup window or the hour around 04:15-05:15: a backup that loses an S3 lock leaves a volume

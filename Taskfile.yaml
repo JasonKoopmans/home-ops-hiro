@@ -343,7 +343,7 @@ tasks:
       - { msg: "Missing longhorn evict script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-replica-evict.sh" }
 
   # Pairs with talos:upgrade-node / talos:upgrade-k8s and Longhorn's own chart
-  # bumps: run this first so the S3 backup is minutes old, not up to 24h stale
+  # bumps, and with longhorn:backup-prune 3 days after them: run this first so the S3 backup is minutes old, not up to 24h stale
   # (longhorn-default-backup-job only runs at 2:45 AM), then proceed with the
   # upgrade.
   longhorn:backup-all:
@@ -361,6 +361,7 @@ tasks:
         concurrency: max backups in flight at once (optional, default 2, matches
                      longhorn-default-backup-job's own concurrency)
         timeout:     seconds to wait per volume's snapshot+backup pipeline (optional, default 1800)
+        keep:        set to "true" to protect this run from longhorn:backup-prune (optional)
         yes:         set to "true" to skip the confirmation prompt (optional)
 
       Creates a Snapshot then a Backup custom resource per target volume (the same
@@ -374,10 +375,45 @@ tasks:
       {{if eq .all_volumes "true"}}--all-volumes{{end}}
       --concurrency {{.concurrency | default "2"}}
       --timeout {{.timeout | default "1800"}}
+      {{if eq .keep "true"}}--keep{{end}}
       {{if eq .yes "true"}}--yes{{end}}
     preconditions:
       - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG}}" }
       - { msg: "Missing longhorn-backup-all script", sh: "test -f {{.SCRIPTS_DIR}}/longhorn-backup-all.sh" }
+
+  # The other half of longhorn:backup-all, whose snapshots and backups no recurring
+  # job removes. Part of every upgrade that took them, 3 days later; the runbook also
+  # runs it before the next upgrade's backup-all, to catch a forgotten one.
+  longhorn:backup-prune:
+    desc: List (or with delete=true delete) old snapshots and S3 backups left by longhorn:backup-all
+    summary: |
+      Args:
+        delete:       set to "true" to delete what is listed, after a question; without
+                      it the task only lists (optional)
+        max_age_days: keep snapshots and S3 backups this young (optional, default 3; 0 is
+                      for when you are sure you will not go back)
+        keep_backups: newest S3 backups to keep per volume, whatever their age; ones
+                      labelled home-ops/keep are extra (optional, default 2)
+        unbacked:     set to "true" to include snapshots whose own backup is missing, when
+                      the volume has a later Completed backup (optional)
+        detached:     set to "true" to include snapshots of detached volumes (optional;
+                      Longhorn may hold the deletion until the volume next attaches)
+
+      Touches only what longhorn:backup-all made (its label and its name format), never
+      scheduled snapshots or ones made in the UI or by hand. To protect one of its backups:
+      kubectl -n storage label backups.longhorn.io <name> home-ops/keep=true
+      Refuses while a backup or restore runs, and waits for the merges at the end. Rules in
+      full: header of scripts/longhorn-backup-prune.py.
+    cmd: >-
+      python3 {{.SCRIPTS_DIR | shellQuote}}/longhorn-backup-prune.py
+      --max-age-days {{.max_age_days | default "3"}}
+      --keep-backups {{.keep_backups | default "2"}}
+      {{if eq .unbacked "true"}}--unbacked{{end}}
+      {{if eq .detached "true"}}--detached{{end}}
+      {{if eq .delete "true"}}--delete{{end}}
+    preconditions:
+      - { msg: "Missing kubeconfig", sh: "test -f {{.KUBECONFIG | shellQuote}}" }
+      - { msg: "Missing longhorn-backup-prune script", sh: "test -f {{.SCRIPTS_DIR | shellQuote}}/longhorn-backup-prune.py" }
 
   # Pairs with talos:upgrade-node (.taskfiles/talos) for a rolling reboot where
   # every node is back within the hour. Run `mode=on` once before the first node

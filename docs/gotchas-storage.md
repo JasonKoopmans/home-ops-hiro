@@ -45,6 +45,19 @@ number. The class table and the rules every PVC follows are in the Storage secti
   trim freed about 90 MB. Scale the Deployment to zero, wait for the volume to read `detached`, scale back, then trim once.
 - Result: 9.3 GB to 1.25 GB, and the next backup 1.34 GB instead of 9.16 GB.
 
+## Pre-upgrade backups stay until you prune them
+
+`task longhorn:backup-all` makes one local snapshot and one S3 backup per volume. A recurring job's `retain` counts only what that job
+made, so nothing scheduled ever removes them: by 2026-12-25, four runs had left 25 snapshots and 44 backups, and one 659 MiB snapshot
+helped fill the 1 GiB Minecraft volume. **`task longhorn:backup-prune` is the other half.** Run it 3 days after each upgrade; the steps are in
+[runbook-talos-rolling-upgrade](runbook-talos-rolling-upgrade.md#prune-the-pre-upgrade-backups).
+
+- It finds them by the label `trigger-source: manual-pre-upgrade-script`. Longhorn keeps that in `spec.labels`, so `kubectl -l` cannot see it.
+  Its name must match the script's format as well. `home-ops/keep=true` in `metadata.labels` protects a pair.
+- A snapshot you make in the UI or by hand is never a candidate and is yours to delete. Note when it can go, next to the command that makes it.
+- Expect less space back than the snapshot's size: blocks still in use move to the next snapshot. Deleting a 71 GiB MinIO snapshot on
+  2026-12-25 freed 5.7 GiB per replica, took about 7 minutes, and used up to about 14 GiB **more** while it merged.
+
 ## Growing a volume is rejected against scheduled, not free, space
 
 Longhorn's expansion webhook compares `new size + StorageScheduled` with
