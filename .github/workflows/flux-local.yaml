@@ -73,6 +73,29 @@ jobs:
               -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace \
               -v "${helm_bin}:/usr/local/bin/helm:ro" "$@"
           }
+          # flux-local fetches every chart in the repo, so one DNS or registry blip
+          # fails an unrelated PR (2026-12-26, #1432). Retry only when the output
+          # shows a network error; anything else fails on the first attempt.
+          # Left out on purpose: 401/403/404 and "no such host", which a wrong chart
+          # URL or version also produces, and "unexpected EOF", also a template error.
+          network_error='i/o timeout|TLS handshake timeout|Client\.Timeout exceeded|context deadline exceeded'
+          network_error+='|connection reset by peer|connection refused|network is unreachable'
+          network_error+='|server misbehaving|status code:? (429|50[0234])|: (429|50[0234]) [A-Z]'
+          retry_network() {
+            local attempt rc log
+            log="$(mktemp)"
+            for attempt in 1 2 3; do
+              # The step's shell has no pipefail: read the command's own status, not tee's.
+              "$@" 2>&1 | tee "${log}"
+              rc="${PIPESTATUS[0]}"
+              if [ "${rc}" -eq 0 ]; then return 0; fi
+              if ! grep -qE "${network_error}" "${log}"; then return "${rc}"; fi
+              echo "::warning::flux-local hit a network error (attempt ${attempt}/3)"
+              if [ "${attempt}" -lt 3 ]; then sleep $((attempt * 20)); fi
+            done
+            echo "::error::flux-local still hits a network error after 3 attempts"
+            return "${rc}"
+          }
           image="ghcr.io/allenporter/flux-local:${FLUX_LOCAL_VERSION}"
           # Without this, a mount that stops taking effect would fall back to the
           # bundled Helm and the job would stay green.
@@ -83,13 +106,13 @@ jobs:
             echo "::error::flux-local is not using the Helm pinned in .mise.toml"
             exit 1
           fi
-          flux_local "${image}" \
+          retry_network flux_local "${image}" \
             test --enable-helm --all-namespaces --path /workspace/kubernetes/flux/cluster -v
 
           # Attaching a route to envoy-external publishes it to the internet, and
           # nothing else in CI says so. See docs/public-exposure.md.
           echo "::group::Public hostname allowlist"
-          flux_local "${image}" \
+          retry_network flux_local "${image}" \
             build all --enable-helm --output-file /workspace/rendered.yaml kubernetes/flux/cluster
           flux_local --entrypoint python3 "${image}" scripts/check-public-hostnames.test.py
           echo "::endgroup::"

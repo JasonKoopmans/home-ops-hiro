@@ -73,6 +73,8 @@ It prints on every run, passing ones included, and is not the failure.
 
 Every chart source is a dependency of every PR's CI: ghcr.io, quay.io (cert-manager, cilium), mirror.gcr.io (envoy-gateway),
 codeberg.org (k8s-gateway) and the ten classic `HelmRepository` hosts. Checked 2026-11-07. Neither workflow has a registry
-cache or a mirror, and Flux Local Test has no retry; only Security Scan retries, and its 3 tries
-span about a minute, shorter than this outage. A CI-time outage does not touch the cluster; `docs/k8s-gateway.md` covers the
+cache or a mirror. Both retry up to 3 times with 20s and 40s waits, which absorbs a blip (a runner DNS timeout failed #1432 on
+2026-12-26) but not an outage like the one above. Security Scan retries any failure. Flux Local Test retries only when the
+output matches `network_error` in `flux-local.yaml` (timeouts, resets, `429`, `5xx`); a `401`, `403`, `404`, `no such host` or
+template error fails on the first attempt. A CI-time outage does not touch the cluster; `docs/k8s-gateway.md` covers the
 runtime exposure.
