@@ -59,8 +59,9 @@ Still unproven: restore test (below).
   week of real play with several players online, and watch CPU on `hiro-cmp-03`.
 - **Startup is close to the Helm limit.** It took 3m20s from pod start to Ready on `hiro-cmp-03` (2026-12-19), against a 5 minute upgrade timeout.
   On a busier node a good upgrade could time out and roll back. Raising `timeout` to 10m needs no `waitStrategy`.
-- **Homepage widget** on `app/tcproute.yaml` uses `udp://minecraft.default:25565`; the Java port is TCP, so the widget is
-  probably wrong. Not changed.
+- **The Homepage annotations do nothing.** They sit on `app/tcproute.yaml`, and Homepage discovers only HTTPRoutes
+  ([homepage](homepage.md)). A tile would need a static entry; the owner skipped it on 2026-12-27. The widget URL
+  `udp://minecraft.default:25565` is untested, and the Java port is TCP.
 
 ## Allowlist
 

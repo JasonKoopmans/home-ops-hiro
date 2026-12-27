@@ -141,6 +141,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [lifeos-calendar](lifeos-calendar.md) | The Outlook to Google calendar mirror design (one-way, warehouse side in this repo) | design |
 | [obsidian-n8n-v1-blueprint](obsidian-n8n-v1-blueprint.md) | Obsidian sync and n8n automation V1 scope: read vault files, create new files only | design |
 | [minecraft](minecraft.md) | The Paper + Geyser + Floodgate server and how Bedrock players get in | reference |
+| [homepage](homepage.md) | Adding, ordering or debugging a dashboard tile: which routes are discovered, why the page still looks old after a merge, a tile that appears twice | reference |
 | [runbook-guacamole-cloudflare-access](runbook-guacamole-cloudflare-access.md) | The Cloudflare Access setup for Guacamole, which lives outside this repo | live |
 | [homelab-goals](homelab-goals.md) | Config for the scheduled weekly review agent (what to surface from the watched feeds in `feeds/`); not cluster ops. Edit freely | live |
 
