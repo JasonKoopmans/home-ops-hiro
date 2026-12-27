@@ -201,7 +201,7 @@ fails the PR. **Never add that entry just to turn CI green: ask the owner first*
              port: <port>
    ```
 
-Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`enabled`, `icon`, `title`, `description`, `group`) on their HTTPRoute — follow existing examples in `kubernetes/apps/monitoring/`.
+Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`enabled`, `icon`, `name`, `description`, `group`, and `weight` for order within the group) on their HTTPRoute — follow existing examples in `kubernetes/apps/monitoring/`. The tile name is `name`: Homepage ignores `title` and shows the route name instead. A new `group` also needs a `layout` entry in `kubernetes/apps/default/homepage/app/configuration.yaml`, or it lands at the bottom without an icon.
 
 ---
 
