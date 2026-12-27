@@ -60,7 +60,8 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: prowlarr
-          gethomepage.dev/title: Prowlarr
+          gethomepage.dev/name: Prowlarr
+          gethomepage.dev/weight: "400"
           gethomepage.dev/description: "Indexer Manager for Arr Apps"
           gethomepage.dev/group: "Downloads"
         hostnames:

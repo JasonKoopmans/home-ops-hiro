@@ -119,8 +119,8 @@ spec:
       main:
         annotations:
           gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: dbeaver
-          gethomepage.dev/title: SQL
+          gethomepage.dev/icon: cloudbeaver
+          gethomepage.dev/name: SQL
           gethomepage.dev/description: "Exploratory queries against the LifeOS warehouse"
           gethomepage.dev/group: "LifeOS"
         # Single-label hostname: the wildcard cert covers ${SECRET_DOMAIN} and
