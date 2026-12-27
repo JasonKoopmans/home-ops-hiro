@@ -38,7 +38,7 @@ data:
         icon: opnsense
       Home:
         style: column
-        icon: mdi-home
+        icon: "mdi-home-automation-#41bdf5"
       LLM/Ai:
         style: column
         icon: open-webui
