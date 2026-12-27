@@ -17,7 +17,7 @@ spec:
             severity: critical
           annotations:
             summary: Longhorn manager target is down
-            description: Longhorn manager target {{ $$labels.instance }} has been down for more than 10 minutes.
+            description: Longhorn manager target {{ $$labels.instance }} has been down for more than 10 minutes. If its node is powered off, the pod can stay Ready and keep taking admission webhook calls, which fails Flux at random for any app with a PVC. See docs/gotchas-storage.md (A powered-off node can stay in the admission webhook's endpoints).
 
         - alert: LonghornNodeNotReady
           expr: max by (node) (longhorn_node_status{condition="ready"}) == 0

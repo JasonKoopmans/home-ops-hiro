@@ -254,6 +254,9 @@ Nothing else in the alert set needed changing: the stock `Kube*ReplicasMismatch`
 compare desired against actual, and KEDA moves *desired* to zero, so a scaled-down
 Deployment is not a mismatch.
 
+**`FluxResourceNotReady` on a sleeping app is not about sleep either** (checked 2026-12-26). Flux does not look at these apps' pods. Read
+the message, and see [runbook-flux-not-ready](runbook-flux-not-ready.md#several-kustomizations-at-once).
+
 ### Prerequisite: the app must have a real readiness probe
 
 audacity shipped without one. A container with no readiness probe is Ready the instant its

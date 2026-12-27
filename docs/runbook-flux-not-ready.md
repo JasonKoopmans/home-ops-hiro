@@ -32,6 +32,29 @@ nothing.
 A release with `upgrade.strategy.name: RetryOnFailure` (`longhorn`) never gets there: it stays `Ready=False` and retries the
 upgrade every 5 minutes until one passes.
 
+### Several Kustomizations at once
+
+Look for one shared cause before reading apps one by one. Compare the messages, and check the nodes:
+
+```sh
+kubectl get events -A --field-selector type=Warning,reason=ReconciliationFailed
+kubectl get nodes
+```
+
+- **What the apps seem to have in common can mislead.** On 2026-12-26 the alerts looked like a scale-to-zero (KEDA) problem. Of the
+  seven Kustomizations that fired, only `metube` is on KEDA. All seven have Longhorn objects or a PVC, and every failure event still
+  readable (five of the seven) named the Longhorn admission webhook, because a node was off for planned maintenance
+  ([gotchas-storage](gotchas-storage.md#a-powered-off-node-can-stay-in-the-admission-webhooks-endpoints)). Being scaled to 0 does
+  not make a Flux object not Ready: these apps set `wait: false`, so Flux never looks at their pods.
+- **One failed call can fire this alert.** No Kustomization here sets `retryInterval`, so after a failure the next attempt waits for
+  the 1h `interval` or a new commit on `main`, longer than the alert's 30 minutes (checked 2026-12-26). `metube` failed once, at 20:24Z,
+  and stayed red until a commit landed 39 minutes later. Once the cause is gone, `flux -n <ns> reconcile kustomization <name>` clears
+  it at once.
+- **Not adopted: a `retryInterval` (such as 2m) for every Kustomization**, in the `cluster-apps` patch in `kubernetes/flux/cluster/ks.yaml`.
+  It should let a single random failure recover before the alert's 30 minutes, while a real fault still alerts. It would not replace
+  deleting the manager pod: `longhorn` makes many webhook calls per attempt and would probably keep failing while the node is off.
+  That file needs the owner's explicit OK. Proposed 2026-12-26, untested.
+
 ## 2. Triage by reason
 
 **Kustomization `ReconciliationFailed`.** The message is the server-side apply or dry-run error. Seen:
@@ -40,7 +63,8 @@ upgrade every 5 minutes until one passes.
   kubeconform and flux-local all passed and only Flux's real dry-run failed, so n8n sat red for over a day. Copy every
   immutable field from the live object.
 - An admission webhook with no endpoints. During a Longhorn outage every PVC dry-run fails.
-- An admission webhook still listing a powered-off node's pod: intermittent `no route to host` ([gotchas-storage](gotchas-storage.md)).
+- An admission webhook still listing a powered-off node's pod: intermittent `no route to host`
+  ([gotchas-storage](gotchas-storage.md#a-powered-off-node-can-stay-in-the-admission-webhooks-endpoints)).
 - SOPS decryption, or a bad `${VAR}` substitution.
 
 **Kustomization `DependencyNotReady`.** Follow `spec.dependsOn`. The root cause is the first dependency that is not

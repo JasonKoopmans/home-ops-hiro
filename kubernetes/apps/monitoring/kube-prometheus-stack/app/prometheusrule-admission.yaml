@@ -55,4 +55,4 @@ spec:
             severity: warning
           annotations:
             summary: Admission webhook {{ $$labels.name }} keeps rejecting requests
-            description: Webhook {{ $$labels.name }} has kept rejecting requests for 30 minutes (at least one in the last 20 minutes throughout). A client is retrying something it can never get through. Find it with the denial text in the apiserver logs (Loki, {instance=~"kube-system/kube-apiserver-.*"} |= "{{ $$labels.name }}") or the controller's own logs; for validator.longhorn.io see docs/runbook-longhorn-snapshot-stuck.md.
+            description: Webhook {{ $$labels.name }} has kept rejecting requests for 30 minutes (at least one in the last 20 minutes throughout). A client is retrying something it can never get through. Find it with the denial text in the apiserver logs (Loki, {instance=~"kube-system/kube-apiserver-.*"} |= "{{ $$labels.name }}") or the controller's own logs; for validator.longhorn.io see docs/runbook-longhorn-snapshot-stuck.md. If the error is "no route to host" and a node is off, see docs/gotchas-storage.md (A powered-off node can stay in the admission webhook's endpoints).

@@ -181,6 +181,10 @@ only alerts that carry a `node` label, so leave it off for the Longhorn and Post
 task alerts:silence matcher="KubeNodeNotReady|KubeNodeUnreachable|LonghornNodeNotReady|LonghornManagerDown|LonghornVolumeUnhealthy|NodeExporterDown|PostgresReplicationDegraded|NodeSystemDiskWriteLatencyHigh" duration=60m comment="Rolling Talos v1.14.7, hiro-cmp-05"
 ```
 
+If a node stays off for longer than a normal reboot, delete its `longhorn-manager` pod once it reads NotReady. The drain leaves that
+pod, and Flux applies then fail at random on the Longhorn webhook
+([gotchas-storage](gotchas-storage.md#a-powered-off-node-can-stay-in-the-admission-webhooks-endpoints)).
+
 **9. Hold still.** Do not start in Saturday's Renovate wave ([runbook-renovate-prs](runbook-renovate-prs.md)), merge nothing for the
 window, and in particular no Longhorn chart bump while maintenance is on.
 

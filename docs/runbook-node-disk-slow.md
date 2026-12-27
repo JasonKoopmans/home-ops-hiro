@@ -135,6 +135,9 @@ hardware, thin pool, `qm disk move` with the VM **off** (a live copy would compe
 `qm set 104 --onboot 1`, maintenance off once every volume was healthy. Do not skip `--onboot 1`: without it cmp-05 stays down after the
 next reboot of vm05, and etcd runs on 3 of 4 members with no spare.
 
+- **Missing from that sequence: delete cmp-05's `longhorn-manager` pod once the node reads NotReady.** The drain leaves it, its address
+  stayed in the Longhorn admission webhook, and seven Kustomizations went not Ready during the move. Steps, and what is untested:
+  [gotchas-storage](gotchas-storage.md#a-powered-off-node-can-stay-in-the-admission-webhooks-endpoints).
 - **Never boot the old copy.** `unused0` and `unused2` on VM 104 are the pre-move disks. etcd has moved on, so starting from them would
   bring back a member with stale state. Delete them (not `unused1`) once the SSD has proved itself.
 - **vm05 has no free onboard SATA port.** The SSD is on the SAS controller, on the connector of the removed `vdisk02` disk (serial `6TB1R2AW`).
