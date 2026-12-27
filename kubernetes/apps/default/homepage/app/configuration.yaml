@@ -42,18 +42,6 @@ data:
       Knowledge Systems:
         style: column
         icon: "mdi-brain-#f48fb1"
-      LLM/Ai:
-        style: column
-        icon: open-webui
-      Apps:
-        style: column
-        icon: immich
-      Security:
-        style: column
-        icon: pocket-id
-      Social:
-        style: column
-        icon: mastodon
       Media:
         style: column
         icon: jellyfin
@@ -75,9 +63,6 @@ data:
       Automation:
         style: column
         icon: "mdi-robot-#81c784"
-      Kubernetes:
-        style: column
-        icon: kubernetes
 
   widgets.yaml: |
     - kubernetes:
