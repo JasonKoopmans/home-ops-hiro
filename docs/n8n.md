@@ -135,6 +135,31 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
   tool's size limit.
 - **The MCP server's node versions can be newer than the installed n8n.** It suggested Form Trigger 2.8 while 3.4.5 has up to 2.7,
   and the test run then reported the trigger as `not found`.
+- **A long test run outlives the client that started it.** The MCP call gives up after 300 seconds without output ("sent no response or
+  progress for 300s"), but n8n keeps running. Do not start it again: a second run repeats every write. `action: list` did not show the
+  running execution; `action: get` with the next execution number did. Batches of about 20 items with two LLM calls each stay under
+  the limit (2026-12-27).
+- **Give a workflow that writes a rehearsal switch.** `method: pinned` runs every node after the trigger for real, writes included. Read
+  a flag such as `dryRun` from the trigger data and let it block the write branch and the message. The schedule never sets the flag, so
+  scheduled runs are live. Rehearse first, then do one real item and read it back before the rest.
+
+## The daily Todoist inbox triage
+
+Runs every day at 05:30 Chicago time (live since 2026-12-27). It files Facebook and YouTube links from the Todoist inbox: it picks a
+project, writes a title and sends a Telegram summary. What someone working on the cluster needs to know:
+
+- **Two homes, neither in Git.** The workflow is in n8n ("Todoist Inbox Triage (daily, automatic)", with a manual preview twin). The
+  sorting rules are in the Obsidian note `Meta/Todoist Triage Rules.md`, read on every run. Each links to the other.
+- **It depends on** the `obsidian` Service in `default` (port 27124), the LLM on the Mac Pro ([local-llm](local-llm.md)) and the shared
+  Telegram bot. By design, not yet seen in a real outage: without Obsidian the run fails and the Error Workflow reports it; without
+  the LLM the items stay in the inbox, the summary says so, and the next run tries again.
+- **Captions need no login and no video download.** A plain GET of a Facebook share link returned the caption in `og:title` for 14 of 18
+  links; `yt-dlp` worked for the same 14 (2026-12-27). Extract it in the Code node that fetches it: a page is about 500 KB and would
+  otherwise land in the execution history.
+- **YouTube's oEmbed gives only a title and a channel.** Leave the channel out of the prompt: the model mixed it into the new title and
+  the choice of project.
+- **Not chosen:** a scheduled Claude job, because the local model was good enough, and downloading and transcribing videos, because most
+  captions say enough. Look at transcription again if too many items stay behind for lack of text.
 
 ## Forms
 

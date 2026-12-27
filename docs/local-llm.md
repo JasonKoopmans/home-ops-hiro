@@ -205,6 +205,20 @@ Store client keys bare, without `Bearer `. Envoy strips that prefix from the cal
 
 `llm-gateway-key` (file `gateway-key.sops.yaml`, written by `task ai:seal SERVICE=llm` in the private repository) must match `/etc/llama-server/keys/gateway` on the VM, with `Bearer ` in front.
 
+## Sorting text into fixed categories
+
+What worked for the daily Todoist triage in n8n ([n8n](n8n.md#the-daily-todoist-inbox-triage)), with `qwen3-8b` on about 110 short texts
+(2026-12-27):
+
+- **Let the schema hold the choices.** Use `response_format` with a strict `json_schema` whose category is an `enum` that includes a "leave
+  it" value. Set `temperature: 0` and `chat_template_kwargs: {enable_thinking: false}`.
+- **Ask twice, with the category list in a different order, and act only when both answers agree.** Unclear items then tend to stay put
+  instead of being guessed. It does not catch a mistake the model makes both times.
+- **Fix overlapping categories before blaming the model.** Most errors came from three categories that could each hold the same item.
+  Clear definitions and an ordered list of tie-breaks helped more than anything else.
+- **Do not trust a summary of a very short text.** The model invents a reason. The workflow drops it below 120 characters.
+- **Time:** about 10 seconds per item for both calls, one after the other.
+
 ## Images
 
 `sd-server` (stable-diffusion.cpp) runs on the same VM, **on the CPU only** (SDXL-Turbo, 1 step, tiny decoder). The VM keeps it off the network: it listens on a socket file and
