@@ -8,7 +8,7 @@ metadata:
     gethomepage.dev/enabled: "true"
     # Not the app's own favicon: loading it would wake the app each time Homepage opens.
     gethomepage.dev/icon: mdi-book-open-page-variant
-    gethomepage.dev/title: RSVP Reader
+    gethomepage.dev/name: RSVP Reader
     gethomepage.dev/description: "Speed reading with multi-device sync"
     gethomepage.dev/group: "Knowledge Systems"
 spec:

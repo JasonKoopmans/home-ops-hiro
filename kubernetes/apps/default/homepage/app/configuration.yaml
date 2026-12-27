@@ -39,6 +39,9 @@ data:
       Home:
         style: column
         icon: "mdi-home-automation-#41bdf5"
+      Knowledge Systems:
+        style: column
+        icon: "mdi-brain-#f48fb1"
       LLM/Ai:
         style: column
         icon: open-webui

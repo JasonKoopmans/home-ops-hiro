@@ -79,9 +79,9 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: freshrss
-          gethomepage.dev/title: FreshRSS
+          gethomepage.dev/name: FreshRSS
           gethomepage.dev/description: "RSS feed aggregator"
-          gethomepage.dev/group: "Reading"
+          gethomepage.dev/group: "Knowledge Systems"
         hostnames:
           - freshrss.${SECRET_DOMAIN}
         parentRefs:

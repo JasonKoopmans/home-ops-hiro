@@ -108,9 +108,9 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: https://obsidian.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: Obsidian
+          gethomepage.dev/name: Obsidian
           gethomepage.dev/description: "Obsidian Vault UI"
-          gethomepage.dev/group: "Automation"
+          gethomepage.dev/group: "Knowledge Systems"
           gethomepage.dev/pod-selector: "app.kubernetes.io/name=obsidian"
         hostnames:
           - obsidian.${SECRET_DOMAIN}
