@@ -6,8 +6,8 @@ metadata:
   name: audacity
   annotations:
     gethomepage.dev/enabled: "true"
-    gethomepage.dev/icon: https://audacityteam.org/favicon.ico
-    gethomepage.dev/title: Audacity
+    gethomepage.dev/icon: audacity
+    gethomepage.dev/name: Audacity
     gethomepage.dev/description: "Audio editor"
     gethomepage.dev/group: "Media"
 spec:

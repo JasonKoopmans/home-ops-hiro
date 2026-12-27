@@ -11,9 +11,9 @@ metadata:
   annotations:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/icon: minio
-    gethomepage.dev/title: Recordings Object Store
+    gethomepage.dev/name: Recording Annotator Storage
     gethomepage.dev/description: "Minio console for RecordingAnnotator media"
-    gethomepage.dev/group: "Media"
+    gethomepage.dev/group: "Storage"
     gethomepage.dev/pod-selector: "app=minio,release=recording-annotator-minio"
 spec:
   hostnames:
