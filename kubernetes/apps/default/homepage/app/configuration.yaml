@@ -33,9 +33,9 @@ data:
       longhorn:
         url: http://longhorn-frontend.storage.svc.cluster.local
     layout:
-      Networking:
+      Infrastructure:
         style: column
-        icon: opnsense
+        icon: "mdi-server-network-#ff8a65"
       Home:
         style: column
         icon: "mdi-home-automation-#41bdf5"
@@ -81,7 +81,7 @@ data:
   bookmarks.yaml: ""
 
   services.yaml: |
-    - Networking:
+    - Infrastructure:
         - OPNsense:
             icon: opnsense
             href: https://192.168.1.1:8443
@@ -90,6 +90,11 @@ data:
             icon: proxmox
             href: https://vm01.${SECRET_DOMAIN}:8006
             description: Virtualization Management
+        - Proxmox Backup Server:
+            icon: proxmox-backup-server
+            # By IP: pbs01 has no DNS name (checked 2026-12-27).
+            href: https://192.168.1.21:8007
+            description: VM and Container Backups
         - Omada:
             icon: tp-link
             href: https://omada.${SECRET_DOMAIN}:8043
