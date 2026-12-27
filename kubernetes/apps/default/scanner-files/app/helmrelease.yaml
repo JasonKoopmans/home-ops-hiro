@@ -101,8 +101,9 @@ spec:
       browser:
         annotations:
           gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://scans.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: Scanner Files
+          gethomepage.dev/icon: mdi-scanner
+          gethomepage.dev/name: Scanned Files
+          gethomepage.dev/weight: "300"
           gethomepage.dev/description: "File Scanning and Sharing Platform"
           gethomepage.dev/group: "Home"
           gethomepage.dev/pod-selector: "app.kubernetes.io/name=scanner-files"

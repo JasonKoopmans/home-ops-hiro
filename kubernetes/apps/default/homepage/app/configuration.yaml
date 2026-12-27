@@ -33,12 +33,12 @@ data:
       longhorn:
         url: http://longhorn-frontend.storage.svc.cluster.local
     layout:
-      Home Automation:
-        style: column
-        icon: home-assistant
       Networking:
         style: column
         icon: opnsense
+      Home:
+        style: column
+        icon: mdi-home
       LLM/Ai:
         style: column
         icon: open-webui
@@ -87,15 +87,6 @@ data:
   bookmarks.yaml: ""
 
   services.yaml: |
-    - Home:
-        - Home Assistant:
-            icon: home-assistant
-            href: https://ha.${SECRET_DOMAIN}
-            description: Smart Home Hub
-        - Printer:
-            icon: hp
-            href: https://hp476.${SECRET_DOMAIN}
-            description: HP Printer Configuration
     - Networking:
         - OPNsense:
             icon: opnsense
@@ -109,11 +100,24 @@ data:
             icon: tp-link
             href: https://omada.${SECRET_DOMAIN}:8043
             description: Wireless Controller
-    - Media:
+    # Tiles sort by weight, across this file and route annotations. "Scanned Files"
+    # (weight 300) comes from the annotations on default/scanner-files.
+    - Home:
         - Plex:
             icon: plex
             href: https://app.plex.tv/desktop
             description: Streaming Media Server
+            weight: 100
+        - Home Assistant:
+            icon: home-assistant
+            href: https://ha.${SECRET_DOMAIN}
+            description: Smart Home Hub
+            weight: 200
+        - Printer:
+            icon: hp
+            href: https://hp476.${SECRET_DOMAIN}
+            description: HP Printer Configuration
+            weight: 400
     - Storage:
         - Longhorn:
             icon: longhorn
