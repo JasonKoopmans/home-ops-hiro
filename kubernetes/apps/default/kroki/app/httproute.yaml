@@ -6,8 +6,8 @@ metadata:
   name: kroki
   annotations:
     gethomepage.dev/enabled: "true"
-    gethomepage.dev/icon: https://kroki.io/assets/logo.svg
-    gethomepage.dev/title: Kroki
+    gethomepage.dev/icon: "mdi-sitemap-#4db6ac"
+    gethomepage.dev/name: Kroki
     gethomepage.dev/description: "Create diagrams from textual descriptions"
     gethomepage.dev/group: "Tools"
 spec:

@@ -112,7 +112,7 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: n8n
-          gethomepage.dev/title: n8n
+          gethomepage.dev/name: n8n
           gethomepage.dev/description: "N8N Automation Platform"
           gethomepage.dev/group: "Automation"
           gethomepage.dev/pod-selector: "app.kubernetes.io/name=n8n"

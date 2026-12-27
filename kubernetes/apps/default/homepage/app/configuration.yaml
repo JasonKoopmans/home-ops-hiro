@@ -69,6 +69,12 @@ data:
       Storage:
         style: column
         icon: longhorn
+      Tools:
+        style: column
+        icon: "mdi-tools-#ffb74d"
+      Automation:
+        style: column
+        icon: "mdi-robot-#81c784"
       Kubernetes:
         style: column
         icon: kubernetes
@@ -126,3 +132,10 @@ data:
             icon: longhorn
             href: https://longhorn.${SECRET_DOMAIN}
             description: Distributed Block Storage
+            weight: 100
+    - Tools:
+        # The endpoint serves only /v1 behind per-app keys, so link its doc instead.
+        - Local LLM:
+            icon: "mdi-chip-#64b5f6"
+            href: https://github.com/JasonKoopmans/home-ops-hiro/blob/main/docs/local-llm.md
+            description: OpenAI-compatible API, usage and keys (docs)

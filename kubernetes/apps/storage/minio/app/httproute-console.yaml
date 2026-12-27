@@ -6,10 +6,12 @@ metadata:
   name: minio-console
   annotations:
     gethomepage.dev/enabled: "true"
-    gethomepage.dev/icon: minio
-    gethomepage.dev/title: Minio
+    # Runs Silo, the MinIO fork; resource names and the hostname keep "minio".
+    gethomepage.dev/icon: "mdi-silo-#ffb74d"
+    gethomepage.dev/name: Silo
+    gethomepage.dev/weight: "200"
     gethomepage.dev/description: "Object storage console"
-    gethomepage.dev/group: "Monitoring"
+    gethomepage.dev/group: "Storage"
     gethomepage.dev/pod-selector: "app=minio,release=minio"
 spec:
   hostnames:

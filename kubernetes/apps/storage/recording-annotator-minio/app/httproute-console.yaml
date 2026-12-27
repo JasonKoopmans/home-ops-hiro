@@ -10,9 +10,11 @@ metadata:
   name: recording-annotator-minio-console
   annotations:
     gethomepage.dev/enabled: "true"
-    gethomepage.dev/icon: minio
+    # Runs Silo, the MinIO fork; resource names and the hostname keep "minio".
+    gethomepage.dev/icon: "mdi-silo-outline-#ffb74d"
     gethomepage.dev/name: Recording Annotator Storage
-    gethomepage.dev/description: "Minio console for RecordingAnnotator media"
+    gethomepage.dev/weight: "300"
+    gethomepage.dev/description: "Silo console for Recording Annotator media"
     gethomepage.dev/group: "Storage"
     gethomepage.dev/pod-selector: "app=minio,release=recording-annotator-minio"
 spec:

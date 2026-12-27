@@ -8,7 +8,7 @@ metadata:
   annotations:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/icon: grafana
-    gethomepage.dev/title: Grafana
+    gethomepage.dev/name: Grafana
     gethomepage.dev/description: "Monitoring Dashboards"
     gethomepage.dev/group: "Monitoring"
 spec:
