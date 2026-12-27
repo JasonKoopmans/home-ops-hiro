@@ -148,26 +148,15 @@ next reboot of vm05, and etcd runs on 3 of 4 members with no spare.
 
 ## Facts that are easy to get wrong
 
-> The hardware bullets below dated 2026-11-24 describe vm05 **before** the SSD move, and its `sdX` letters are long out of date.
-> On 2026-12-26 the two SATA disks were ZFS pools `media-small` (WDC 1 TB) and `media-big` (ST4000DM004), not `data-050` and `data-020`.
-
-- **Hardware (Proxmox vm05, VM 104):** `scsi0` is `sda` 140G on `vm05-ssd` (on `vdisk01` until 2026-12-26); `scsi1` is Longhorn `sdb` 300G on `data-200` (a ZFS SAS
-  stripe, 3.7 ms in the storm). Longhorn's data disks on cmp-05 were fine. cmp-05's `/var` is 137.8 GiB against 47.8 GiB on the others.
-- **What is under it, confirmed 2026-11-24** from `lsblk`/`pvs`/`lvs` the owner ran on the vm05 host (Intel i3-6100, 15.4 GiB RAM,
-  ~1.08 GiB of host swap in use). This replaces the earlier "unknown media":
-  - `sdf`, one **EH0146FAWJB 146 GB SAS, spinning**: VG `vdisk01`, holding only cmp-05's `scsi0` (LV `vm-104-disk-1`, 140G
-    virtual, 79.14% allocated). The pool is 143.75 GB (the 133.88 quoted before was GiB, same pool) and **82.76% full**
-    (118.97 GB; 77.5% on 2026-10-04). It is smaller than the 140 GiB virtual disk, so the pool can fill before the guest's disk
-    does, and a full thin pool corrupts guests.
-  - `sda`, **Kingston SA400 120G SATA SSD**, the only SSD in the host: VG `pve` = root (also the `local` dir storage, ~37 GiB),
-    swap (~7.5 GiB, so host swap is on the SSD) and the `data` thin pool = storage `local-lvm` (49.7 GiB, empty).
-  - Empty or unused spinning disks, none faster than `vdisk01`: `sdd` (same EH0146FAWJB, VG `vdisk02`) and `sdb` (WDC WD10EZEX 1 TB
-    SATA, VG `data-050`, 980 GB lvmthin).
-  - `sdk`, **ST4000DM004 4 TB SATA, a desktop SMR model**: VG `data-020` (3.97 TB lvmthin), holding cmp-05's `scsi3` (3500G
-    virtual, 0% written). SMR disks degrade under sustained random writes: check before Longhorn uses it.
-  - Six more EH0146FAWJB SAS disks (`sdc`, `sde`, `sdg`-`sdj`) are not LVM PVs; zvols `zd0` (50G) and `zd16` (300G) show they back
-    ZFS pools `data-100` (`scsi2` 50G) and `data-200` (`scsi1` 300G). **Which disks form which pool is inferred from pool sizes
-    (unverified; `zpool status` not run).**
+- **Hardware (Proxmox vm05, VM 104), as of 2026-12-26:** `scsi0` (`sda`, 140G) and `efidisk0` are on `vm05-ssd`;
+  `scsi1` (Longhorn `sdb`, 300G) is on `data-200`, a ZFS SAS pool. The VM has no other data disk.
+- **Changed on 2026-12-23:** the blank `scsi2` (on `data-100`, volume kept as `unused1`) and the blank `scsi3` were
+  detached from VM 104. Storage `data-020` and `data-050` and their volume groups were deleted; their disks are now
+  the ZFS pools `media-big` (ST4000DM004, SMR) and `media-small` (WDC WD10EZEX 1 TB), which this cluster does not use.
+- **Old system disk copies** (`unused0`, `unused2`, on `vdisk01`): never boot them, see
+  [Moving cmp-05 to an SSD](#moving-cmp-05-to-an-ssd-2026-12-26).
+- **Host:** Intel i3-6100, 15.4 GiB RAM. Proxmox root is on a Kingston SA400 120G SATA SSD (as of 2026-11-24, not
+  re-checked). Identify disks by serial, not `sdX`.
 - **cmp-05 was the only control-plane node whose etcd disk was spinning, until 2026-12-26.** Proxmox API, 2026-11-24: cmp-01..04 have `scsi0` 50G with
   `ssd=1` (cmp-01/02 on storage `SSD`, cmp-03/04 on `vmdisks`), `balloon: 0`, `cpu: host`. cmp-05 (VM 104, created later, qemu
   11.0.2) has `scsi0` 140G on `vdisk01`, no `ssd` flag, no `balloon` key, `cpu: x86-64-v2-AES`, `virtio-scsi-single` with iothread.
