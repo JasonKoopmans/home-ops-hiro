@@ -109,10 +109,6 @@ data:
             icon: tp-link
             href: https://omada.${SECRET_DOMAIN}:8043
             description: Wireless Controller
-        - Portainer:
-            icon: portainer
-            href: https://docker01:9443
-            description: Container and Controller Management
     - Media:
         - Plex:
             icon: plex
