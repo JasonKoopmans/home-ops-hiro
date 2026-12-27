@@ -236,14 +236,28 @@ moves, move bookshelf with it. Durable options not taken: bookshelf as a sidecar
 
 2026-12-22: `hiro-cmp-04` was shut down (NotReady from 03:30Z), but its `longhorn-manager` pod stayed `Ready=True` and so stayed in
 the `longhorn-admission-webhook` endpoints. About one call in six failed with `dial tcp <pod ip>:9502: connect: no route to host`.
-Why the pod was never marked not-ready is unknown.
+It happened again on 2026-12-26: `hiro-cmp-05` was off from 18:25Z to 21:07Z while its boot disk
+[moved to an SSD](runbook-node-disk-slow.md#moving-cmp-05-to-an-ssd-2026-12-26), and seven Kustomizations fired `FluxResourceNotReady`.
+The node had been drained first: a drain skips DaemonSet pods, so it does not prevent this.
+
+**Why the pod stays Ready: the node was shut down cleanly.** The kubelet reports its own node `Ready=False` on the way down, and the
+node goes `Unknown` about 90 s later. kube-controller-manager marks a node's pods not-ready only when *it* sees `Ready` go from `True`
+to something else in its own update (`monitorNodeHealth` in `node_lifecycle_controller.go`, read at v1.37.2). After a clean shutdown
+the old value is already `False`, so it never does. Both nodes show `true`, `false`, `unknown` in `kube_node_status_condition`. By the
+same code a node that loses power goes straight from `True` to `Unknown` and its pods are marked (not tested here). Only DaemonSet
+pods are left behind, because they tolerate the eviction taints; on 2026-12-26 all five still read Ready 95 minutes later.
 
 - **Looks like:** `FluxResourceNotReady` on several unrelated apps, `AdmissionWebhookRejectingContinuously`, and failed Longhorn
-  snapshot jobs. Intermittent, unlike the no-manager case above.
+  snapshot jobs. Intermittent, unlike the no-manager case above. What the apps share is a PVC (the webhook checks each one), and
+  `longhorn` itself fails most because it applies many `RecurringJob`s.
 - **Check:** `kubectl -n storage get endpointslices -l kubernetes.io/service-name=longhorn-admission-webhook -o yaml` and look for a
   ready address whose `nodeName` is the dead node.
+- **Planned shutdown of more than a few minutes:** do the fix below as soon as the node reads NotReady, before Flux trips over it.
+  Untested this early: on 2026-12-22 it was done after the failures had started.
 - **Fix:** delete that node's manager pod (`kubectl -n storage delete pod <longhorn-manager-pod>`). It sits `Terminating` while the
-  node is off, but its endpoint turns `ready: false`; 30 server-side dry-run annotates of a PVC then had no failure.
+  node is off, but its endpoint turns `ready: false`; 30 server-side dry-run annotates of a PVC then had no failure. If the node is
+  back, there is nothing to fix: the pod gets a new address. Kustomizations that failed stay red until their next attempt (see
+  [runbook-flux-not-ready](runbook-flux-not-ready.md#several-kustomizations-at-once)).
 - **Expected afterwards:** DaemonSet alerts for `longhorn-manager` until the node returns or is removed. For a node that will stay
   off, see [removing a dead control-plane node](runbook-talos-demote-control-plane.md#removing-a-dead-control-plane-node): it still counts as an etcd member.
 
