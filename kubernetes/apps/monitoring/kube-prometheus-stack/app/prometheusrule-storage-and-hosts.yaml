@@ -288,3 +288,28 @@ spec:
           annotations:
             summary: Host root filesystem usage is high
             description: Host {{ $$labels.instance }} root filesystem has been above 90% used for more than 15 minutes. Currently {{ $$value | printf "%.1f" }}%.
+
+    # nas01 is outside the cluster and pushes through Alloy
+    # (job="integrations/unix"), so the node-exporter rules never see it.
+    - name: nas-recording.rules
+      rules:
+        # Plex live TV recordings fail when this filesystem fills. 50 GiB is
+        # about 3 days of lead time: the worst 3 days of recordings on disk
+        # total 35 GiB, the worst week 52 GiB (checked 2026-12-27).
+        - alert: HostNasRecordingSpaceLow
+          expr: node_filesystem_avail_bytes{host="nas01", mountpoint="/srv/media-big"} < 50 * 1024^3
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Recording disk on nas01 is low on space
+            description: /srv/media-big on nas01 has {{ $$value | humanize1024 }}B free, below 50 GiB. Plex live TV recordings fail when it fills.
+
+        - alert: HostNasRecordingSpaceMetricsMissing
+          expr: absent(node_filesystem_avail_bytes{host="nas01", mountpoint="/srv/media-big"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: No free-space metric for the recording disk on nas01
+            description: No node_filesystem_avail_bytes for /srv/media-big on nas01 for 15 minutes, so HostNasRecordingSpaceLow cannot fire. Check that the disk is mounted, then Alloy on nas01 and the host itself.
