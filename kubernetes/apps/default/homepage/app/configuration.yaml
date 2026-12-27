@@ -42,27 +42,27 @@ data:
       Knowledge Systems:
         style: column
         icon: "mdi-brain-#f48fb1"
+      LifeOS:
+        style: column
+        icon: grafana
+      Automation:
+        style: column
+        icon: "mdi-robot-#81c784"
+      Monitoring:
+        style: column
+        icon: grafana
       Media:
         style: column
         icon: jellyfin
       Downloads:
         style: column
         icon: sonarr
-      LifeOS:
-        style: column
-        icon: grafana
-      Monitoring:
-        style: column
-        icon: grafana
       Storage:
         style: column
         icon: longhorn
       Tools:
         style: column
         icon: "mdi-tools-#ffb74d"
-      Automation:
-        style: column
-        icon: "mdi-robot-#81c784"
 
   widgets.yaml: |
     - kubernetes:

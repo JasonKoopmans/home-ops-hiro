@@ -5,6 +5,13 @@ kind: HTTPRoute
 metadata:
   name: alertmanager
   namespace: monitoring
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/icon: "mdi-bell-alert-#e57373"
+    gethomepage.dev/name: Alertmanager
+    gethomepage.dev/description: "Active alerts and silences"
+    gethomepage.dev/group: "Monitoring"
+    gethomepage.dev/pod-selector: "app.kubernetes.io/name=alertmanager"
 spec:
   hostnames:
     - alertmanager.${SECRET_DOMAIN}
