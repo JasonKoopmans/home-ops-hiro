@@ -283,7 +283,7 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: thanos
-          gethomepage.dev/title: Thanos Query
+          gethomepage.dev/name: Thanos Query
           gethomepage.dev/description: "Long-term Prometheus metrics"
           gethomepage.dev/group: "Monitoring"
         hostnames:

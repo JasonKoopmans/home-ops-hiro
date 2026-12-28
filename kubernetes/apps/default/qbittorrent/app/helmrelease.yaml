@@ -162,8 +162,9 @@ spec:
       main:
         annotations:
           gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://qbittorrent.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: qBittorrent
+          gethomepage.dev/icon: qbittorrent
+          gethomepage.dev/name: qBittorrent
+          gethomepage.dev/weight: "500"
           gethomepage.dev/description: "qBittorrent Download Manager"
           gethomepage.dev/group: "Downloads"
           gethomepage.dev/pod-selector: "app.kubernetes.io/name=qbittorrent"
@@ -180,8 +181,9 @@ spec:
       browser:
         annotations:
           gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://downloads.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: Download Files
+          gethomepage.dev/icon: mdi-folder-download
+          gethomepage.dev/name: Download Files
+          gethomepage.dev/weight: "600"
           gethomepage.dev/description: "Download File Browser"
           gethomepage.dev/group: "Downloads"
           gethomepage.dev/pod-selector: "app.kubernetes.io/name=qbittorrent"

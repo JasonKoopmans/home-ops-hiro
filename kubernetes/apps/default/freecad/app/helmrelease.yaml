@@ -97,9 +97,9 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: https://freecad.${SECRET_DOMAIN}/favicon.ico
-          gethomepage.dev/title: FreeCAD
+          gethomepage.dev/name: FreeCAD
           gethomepage.dev/description: "FreeCAD 3D CAD Modeler"
-          gethomepage.dev/group: "Design"
+          gethomepage.dev/group: "Tools"
         hostnames:
           - freecad.${SECRET_DOMAIN}
         parentRefs:

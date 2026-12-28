@@ -8,7 +8,8 @@ metadata:
     gethomepage.dev/enabled: "true"
     # Not an icon served by MeTube itself: opening Homepage would wake it.
     gethomepage.dev/icon: metube.png
-    gethomepage.dev/title: MeTube
+    gethomepage.dev/name: MeTube
+    gethomepage.dev/weight: "200"
     gethomepage.dev/description: "Video downloader (YouTube, Facebook, and other yt-dlp sites)"
     gethomepage.dev/group: "Downloads"
     gethomepage.dev/pod-selector: "app.kubernetes.io/name=metube"
@@ -36,8 +37,10 @@ metadata:
   annotations:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/icon: mdi-folder-play
-    gethomepage.dev/title: MeTube Files
-    gethomepage.dev/description: "Downloaded video listing (JSON on Accept: application/json, for n8n)"
+    gethomepage.dev/name: MeTube Files
+    gethomepage.dev/weight: "300"
+    # Also serves the listing as JSON on `Accept: application/json`, for n8n.
+    gethomepage.dev/description: "MeTube Downloads"
     gethomepage.dev/group: "Downloads"
     gethomepage.dev/pod-selector: "app.kubernetes.io/name=metube"
 spec:

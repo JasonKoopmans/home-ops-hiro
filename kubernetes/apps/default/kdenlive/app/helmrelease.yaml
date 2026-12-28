@@ -136,8 +136,8 @@ spec:
       app:
         annotations:
           gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: https://kdenlive.org/favicon.ico
-          gethomepage.dev/title: Kdenlive
+          gethomepage.dev/icon: "si-kdenlive-#527eb2"
+          gethomepage.dev/name: Kdenlive
           gethomepage.dev/description: "Video editor"
           gethomepage.dev/group: "Media"
         hostnames:

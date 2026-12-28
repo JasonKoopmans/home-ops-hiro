@@ -5,6 +5,13 @@ kind: HTTPRoute
 metadata:
   name: prometheus
   namespace: monitoring
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/icon: prometheus
+    gethomepage.dev/name: Prometheus
+    gethomepage.dev/description: "Metric queries and scrape targets"
+    gethomepage.dev/group: "Monitoring"
+    gethomepage.dev/pod-selector: "app.kubernetes.io/name=prometheus"
 spec:
   hostnames:
     - prometheus.${SECRET_DOMAIN}

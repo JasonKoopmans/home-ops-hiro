@@ -99,7 +99,8 @@ spec:
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/icon: readarr
-          gethomepage.dev/title: Bookshelf
+          gethomepage.dev/name: Bookshelf
+          gethomepage.dev/weight: "100"
           gethomepage.dev/description: "Book Acquisition and Organization"
           gethomepage.dev/group: "Downloads"
         hostnames:

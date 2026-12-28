@@ -333,10 +333,10 @@ spec:
         hostnames: ["recordings.${SECRET_DOMAIN}"]
         annotations:
           gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: sh-recordings
-          gethomepage.dev/title: Recording Annotator
+          gethomepage.dev/icon: mdi-message-video
+          gethomepage.dev/name: Recording Annotator
           gethomepage.dev/description: "Time-coded comments on meeting recordings"
-          gethomepage.dev/group: "Media"
+          gethomepage.dev/group: "Knowledge Systems"
         parentRefs:
           - name: envoy-internal
             namespace: network
