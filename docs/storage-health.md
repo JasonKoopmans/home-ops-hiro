@@ -24,9 +24,14 @@ A replacement for running Scrutiny: the metrics are already in Prometheus, so th
 
 | Drive type | Failing | Degraded |
 |---|---|---|
-| SATA (ATA), hard disk or SSD | Overall self-assessment is not `PASSED` | Any reallocated, pending or uncorrectable sector; command timeouts above 100; a spin retry; too hot; SSD with 10% life or less left |
-| SAS | Health status is not `OK` | Any grown defect or uncorrected error; too hot |
-| NVMe | Any critical warning flag (spare low, too hot, reliability degraded, read-only) | Any media error; rated endurance used up; above 70 C |
+| SATA (ATA), hard disk or SSD | Overall self-assessment is not `PASSED` | Any pending or uncorrectable sector (197, 198, 187); reallocated sectors (5) rising; a spin retry; too hot; SSD with 10% life or less left |
+| SAS | Health status is not `OK` | Any uncorrected error; grown defects rising; too hot |
+| NVMe | Any critical warning flag (spare low, too hot, reliability degraded, read-only) | Any media error; 90% or more of rated endurance used; above 70 C |
+
+**Rising** means the count went up in the last 3 days, which is all Prometheus keeps, so the state cannot look back further
+without longer retention. After that an old, steady count reads healthy and stays visible in the table. A count already there
+when collection starts reads healthy too. `HostDiskDefectsGrowing` fires when a count rises, and clears after a day.
+Interface errors (199) and command timeouts (188) never change the state: check the cable first.
 
 SATA drives behind a SAS controller count as whichever way `smartctl` reports them.
 
@@ -34,15 +39,15 @@ SATA drives behind a SAS controller count as whichever way `smartctl` reports th
 
 | Signal (ATA id) | Degraded at | Source |
 |---|---|---|
-| Reallocated sectors (5) | > 0 | Backblaze investigates any value above 0 [1]. Google: a drive is over 14 times more likely to fail within 60 days of its first reallocation [2]. Weak at small counts: Scrutiny's table has about the same annual failure rate at 1 to 4 (2.7%) as at 0 (2.5%) and 24% at 16 to 70 [3] |
+| Reallocated sectors (5) | rising | Backblaze investigates any value above 0 [1]. Google: a drive is over 14 times more likely to fail within 60 days of its first reallocation [2]. Small steady counts are weak: Scrutiny's table has about the same annual failure rate at 1 to 4 (2.7%) as at 0 (2.5%), and 24% at 16 to 70 [3]. Owner's choice 2026-12-28: only a rise counts |
 | Reported uncorrectable (187) | > 0 | [1]. Annual failure rate 2.8% at 0, 34% at 1 [3] |
 | Current pending (197) | > 0 | [1]. 2.6% at 0, 34% at 1 to 2 [3] |
 | Offline uncorrectable (198) | > 0 | [1]. Google: over 21 times more likely to fail within 60 days of the first [2]. 81% at 1 to 2 [3] |
-| Command timeout (188) | > 100 | [1] counts any value; the 100 is Scrutiny's first bucket (2.5% up to 100, 10% above) [3] |
+| Command timeout (188) | none, shown only | [1] counts it and [3] sees 10% annual failure above 100 against 2.5% below, but alone it usually means the cable. Owner's choice 2026-12-28 |
 | Spin retry (10) | > 0 | Weak: Scrutiny marks it critical but notes its bucket data is a stand-in [3] |
-| SAS grown defects, SAS uncorrected | > 0 | By analogy with reallocation; none of the three sources covers SAS |
+| SAS grown defects; SAS uncorrected | rising; > 0 | By analogy with reallocated and uncorrectable sectors; none of the sources covers SAS |
 | NVMe media errors | > 0 | Judgment: each is data the drive could not return intact |
-| NVMe percentage used; SSD life left | >= 100; <= 10 | Judgment: the vendor's rated endurance |
+| NVMe percentage used; SSD life left | >= 90; <= 10 | Judgment: near the vendor's rated endurance, so plan a replacement |
 | Temperature | HDD > 50 C, SSD > 70 C | Backblaze found no link between temperature and failure inside the makers' range, up to 60 C [4]. Google saw a rise only at the high end, mostly on drives 3 years and older [2]. 50 leaves a 10 C margin; 70 is a guess |
 | UDMA CRC (199) | none, shown only | Usually the cable or backplane |
 | Thin pool data, metadata | > 85%, > 80% (alert only) | Judgment |
@@ -57,10 +62,10 @@ Across Backblaze's fleet 76.7% of failed drives had at least one of 5, 187, 188,
 
 ## Alerts
 
-Growth alerts, not level alerts, for lifetime counters: an old disk with a steady reallocated count shows as degraded on the
-dashboard and stays quiet. Only pending and uncorrectable sectors alert on level. A counter that is already high when
-collection starts therefore never alerts: **read the dashboard once after the first SMART values arrive.** All `for` clocks and
-the 1 day growth window run in Prometheus, which keeps 3 days.
+Growth alerts, not level alerts, for lifetime counters: a steady count never alerts. Only pending and offline uncorrectable
+sectors alert on level. A counter that is already high when collection starts therefore never alerts, and reallocated sectors
+and grown defects do not mark the disk degraded either: **read the dashboard once after the first SMART values arrive.** All
+`for` clocks and the growth windows run in Prometheus, which keeps 3 days.
 
 ## History
 

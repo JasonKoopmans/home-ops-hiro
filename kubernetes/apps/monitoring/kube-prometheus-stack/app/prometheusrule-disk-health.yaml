@@ -24,7 +24,9 @@ spec:
         # `or` keeps the left-hand series when two terms match the same disk, so the
         # order below is the priority. proxmox_disk_smart_health == 0 alone is NOT
         # failing: it is also what an unreadable disk reports, so test status.
-        # zd* are zvols, not disks.
+        # zd* are zvols, not disks. Reallocated sectors and SAS grown defects count only
+        # while rising (3d is all Prometheus keeps); UDMA CRC and command timeouts are
+        # usually the cable, so they never change the state.
         - record: host_disk:smart_state
           expr: |
             max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_health{status="failed"}) * 0 + 2
@@ -35,14 +37,13 @@ spec:
             )
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_current_pending_sectors > 0) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_offline_uncorrectable > 0) * 0 + 1
-            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reallocated_sectors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (delta(max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reallocated_sectors)[3d:5m]) > 0) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reported_uncorrectable_errors > 0) * 0 + 1
-            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_command_timeout > 100) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_hdd_spin_retry_count > 0) * 0 + 1
-            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_grown_defect_list > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (delta(max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_grown_defect_list)[3d:5m]) > 0) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_uncorrected_errors > 0) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_media_errors > 0) * 0 + 1
-            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_percentage_used >= 100) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_percentage_used >= 90) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_ssd_life_left_percent <= 10) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd"} > 50) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="ssd"} > 70) * 0 + 1
@@ -80,11 +81,11 @@ spec:
         # The window must stay inside Prometheus's 3d retention.
         - alert: HostDiskDefectsGrowing
           expr: |
-            label_replace(max by (host, instance, disk_id) (delta(proxmox_disk_smart_reallocated_sectors[1d])) > 0, "attribute", "reallocated_sectors", "", "")
-            or label_replace(max by (host, instance, disk_id) (delta(proxmox_disk_smart_reported_uncorrectable_errors[1d])) > 0, "attribute", "reported_uncorrectable", "", "")
-            or label_replace(max by (host, instance, disk_id) (delta(proxmox_disk_smart_scsi_grown_defect_list[1d])) > 0, "attribute", "grown_defect_list", "", "")
-            or label_replace(max by (host, instance, disk_id) (delta(proxmox_disk_smart_scsi_uncorrected_errors[1d])) > 0, "attribute", "scsi_uncorrected_errors", "", "")
-            or label_replace(max by (host, instance, disk_id) (delta(proxmox_disk_smart_media_errors[1d])) > 0, "attribute", "media_errors", "", "")
+            label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_reallocated_sectors)[1d:5m]) > 0, "attribute", "reallocated_sectors", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_reported_uncorrectable_errors)[1d:5m]) > 0, "attribute", "reported_uncorrectable", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_scsi_grown_defect_list)[1d:5m]) > 0, "attribute", "grown_defect_list", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_scsi_uncorrected_errors)[1d:5m]) > 0, "attribute", "scsi_uncorrected_errors", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_media_errors)[1d:5m]) > 0, "attribute", "media_errors", "", "")
           labels:
             severity: warning
           annotations:
@@ -104,14 +105,14 @@ spec:
 
         - alert: HostDiskWornOut
           expr: |
-            max by (host, instance, disk_id) (proxmox_disk_smart_percentage_used) >= 100
+            max by (host, instance, disk_id) (proxmox_disk_smart_percentage_used) >= 90
             or max by (host, instance, disk_id) (proxmox_disk_smart_ssd_life_left_percent) <= 10
           for: 1h
           labels:
             severity: warning
           annotations:
-            summary: SSD is at the end of its rated write life
-            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} has used its rated endurance (or has 10% or less left). Plan a replacement.'
+            summary: SSD is near the end of its rated write life
+            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} has used 90% or more of its rated endurance (or has 10% or less left). Plan a replacement.'
 
         # A disk that reported in the last two days no longer does. Clears by itself
         # after two days, so act on it when it fires. A host that is down is left out.

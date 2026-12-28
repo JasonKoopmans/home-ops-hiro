@@ -17,7 +17,7 @@ RULE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusru
 def d(name, host, disk, val, media="hdd", typ="ata", extra=""):
     return {"series": f'{name}{{host="{host}",instance="{host}",disk_id="{disk}",device="/dev/{disk}",disk_type="{typ}",media_type="{media}"{extra}}}', "values": val}
 def up(host): return {"series": f'node_uname_info{{host="{host}",platform="proxmox"}}', "values": "1x4000"}
-N = 4000
+N = 6100
 C = lambda v: f"{v}x{N}"
 def disk(h, k, health="passed", **kw):
     ok = health is not None
@@ -51,11 +51,11 @@ s += disk("a", "blind", None)
 s += disk("a", "unk", "unknown")
 s += disk("a", "hot") + [d("proxmox_disk_temperature_celsius", "a", "hot", C(51))]
 s += disk("a", "warm") + [d("proxmox_disk_temperature_celsius", "a", "warm", C(50))]
-s += disk("a", "tmo") + [d("proxmox_disk_smart_command_timeout", "a", "tmo", C(3))]
+s += disk("a", "tmo") + [d("proxmox_disk_smart_command_timeout", "a", "tmo", C(3000))]
 s += disk("a", "crc") + [d("proxmox_disk_smart_udma_crc_errors", "a", "crc", C(9))]
 s += [d("proxmox_disk_info", "a", "zd0", C(1))]
 tests.append({"interval": "1m", "input_series": s, "promql_expr_test": [state("10m", [
-  (lab("a","ok"),0),(lab("a","bad"),2),(lab("a","badpend"),2),(lab("a","realloc"),1),(lab("a","blind"),-1),(lab("a","unk"),-1),
+  (lab("a","ok"),0),(lab("a","bad"),2),(lab("a","badpend"),2),(lab("a","realloc"),0),(lab("a","blind"),-1),(lab("a","unk"),-1),
   (lab("a","hot"),1),(lab("a","warm"),0),(lab("a","tmo"),0),(lab("a","crc"),0)])],
   "alert_rule_test": [
    al("9m","HostDiskSmartFailing",[]),
@@ -113,6 +113,31 @@ s += disk("a", "ok") + disk("a", "bad", "failed") + disk("b", "live")
 tests.append({"interval": "1m", "input_series": s, "promql_expr_test": [
     state("10m", [(lab("a", "ok"), 0), (lab("a", "bad"), 2), (lab("b", "live"), 0)]),
     state("40m", [(lab("a", "ok"), -1), (lab("a", "bad"), 2), (lab("b", "live"), 0)])]})
+# 10. reallocated and grown defects: degraded only while rising, also across a device
+# rename; other counters at any steady value; wear from 90%
+def moved(name, k, before, after):
+    a = d(name, "a", k, before)
+    b = d(name, "a", k, after)
+    b["series"] = b["series"].replace(f"/dev/{k}", f"/dev/{k}2")
+    return [a, b]
+s = [up("a")]
+s += disk("a", "rise") + [d("proxmox_disk_smart_reallocated_sectors", "a", "rise", "0x60 4x6000")]
+s += disk("a", "sas") + [d("proxmox_disk_smart_scsi_grown_defect_list", "a", "sas", "2x60 5x6000")]
+s += disk("a", "mv") + moved("proxmox_disk_smart_reallocated_sectors", "mv", "0x60 stale", "_x61 7x6000")
+for k, n in [("unc", "reported_uncorrectable_errors"), ("su", "scsi_uncorrected_errors"), ("me", "media_errors")]:
+    s += disk("a", k) + [d(f"proxmox_disk_smart_{n}", "a", k, "1x6100")]
+for k, v in [("w89", 89), ("w90", 90)]:
+    s += disk("a", k) + [d("proxmox_disk_smart_percentage_used", "a", k, f"{v}x6100")]
+def only(at, items):
+    return [{"expr": f'host_disk:smart_state{{disk_id="{k}"}}', "eval_time": at, "exp_samples": [{"labels": lab("a", k), "value": v}]} for k, v in items]
+steady = [("unc", 1), ("su", 1), ("me", 1), ("w89", 0), ("w90", 1)]
+tests.append({"interval": "1m", "input_series": s,
+    "promql_expr_test": only("30m", [("rise", 0), ("sas", 0)] + steady)
+        + only("2h", [("rise", 1), ("sas", 1), ("mv", 1)])
+        + only("90h", [("rise", 0), ("sas", 0), ("mv", 0)] + steady),
+    "alert_rule_test": [al("2h", "HostDiskDefectsGrowing", [
+        A("warning", "a", "rise", attribute="reallocated_sectors"), A("warning", "a", "sas", attribute="grown_defect_list"),
+        A("warning", "a", "mv", attribute="reallocated_sectors")])]})
 # 8. zfs
 def z(h,p,st,v,plat="proxmox"): return {"series":f'node_zfs_zpool_state{{host="{h}",instance="{h}",zpool="{p}",state="{st}",platform="{plat}"}}',"values":v}
 s = [up("a"), z("a","deg","degraded",C(1)), z("a","deg","online",C(0)), z("a","ok","online",C(1)), z("a","ok","degraded",C(0)),

@@ -389,21 +389,28 @@ data:
               "refId": "M"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_percentage_used{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_command_timeout{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "N"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_ssd_life_left_percent{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_percentage_used{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "O"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_ssd_life_left_percent{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "P"
             }
           ],
-          "description": "State: Failing = the drive's own verdict is bad or NVMe critical warning. Degraded = the drive says passed but a counter or temperature is past a threshold (docs/storage-health.md). Unknown = no SMART data, which is not the same as failing. A dash means the drive does not report that value (SAS has no ATA attributes).",
+          "description": "State: Failing = the drive's own verdict is bad or NVMe critical warning. Degraded = the drive says passed but a counter or temperature is past a threshold (docs/storage-health.md). Reallocated sectors and grown defects count only while rising; CRC errors and command timeouts point at the cable and do not count. Unknown = no SMART data, which is not the same as failing. A dash means the drive does not report that value (SAS has no ATA attributes).",
           "transformations": [
             {
               "id": "merge",
@@ -435,8 +442,9 @@ data:
                   "Value #K": "SAS uncorr.",
                   "Value #L": "NVMe media errors",
                   "Value #M": "CRC (cable)",
-                  "Value #N": "NVMe used %",
-                  "Value #O": "SSD life left %"
+                  "Value #N": "Timeouts (cable)",
+                  "Value #O": "NVMe used %",
+                  "Value #P": "SSD life left %"
                 },
                 "indexByName": {
                   "Value #A": 0,
@@ -457,7 +465,8 @@ data:
                   "Value #L": 15,
                   "Value #M": 16,
                   "Value #N": 17,
-                  "Value #O": 18
+                  "Value #O": 18,
+                  "Value #P": 19
                 }
               }
             },
@@ -683,37 +692,7 @@ data:
                         },
                         {
                           "color": "orange",
-                          "value": 100
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-background"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Reallocated"
-                },
-                "properties": [
-                  {
-                    "id": "thresholds",
-                    "value": {
-                      "mode": "absolute",
-                      "steps": [
-                        {
-                          "color": "transparent",
-                          "value": null
-                        },
-                        {
-                          "color": "orange",
-                          "value": 1
+                          "value": 90
                         }
                       ]
                     }
@@ -819,36 +798,6 @@ data:
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "SAS grown defects"
-                },
-                "properties": [
-                  {
-                    "id": "thresholds",
-                    "value": {
-                      "mode": "absolute",
-                      "steps": [
-                        {
-                          "color": "transparent",
-                          "value": null
-                        },
-                        {
-                          "color": "orange",
-                          "value": 1
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-background"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
                   "options": "SAS uncorr."
                 },
                 "properties": [
@@ -880,36 +829,6 @@ data:
                 "matcher": {
                   "id": "byName",
                   "options": "NVMe media errors"
-                },
-                "properties": [
-                  {
-                    "id": "thresholds",
-                    "value": {
-                      "mode": "absolute",
-                      "steps": [
-                        {
-                          "color": "transparent",
-                          "value": null
-                        },
-                        {
-                          "color": "orange",
-                          "value": 1
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-background"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "CRC (cable)"
                 },
                 "properties": [
                   {
