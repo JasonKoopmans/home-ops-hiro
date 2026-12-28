@@ -398,12 +398,12 @@ task longhorn:backup-prune delete=true
 ```
 
 - **What it keeps.** Snapshots and S3 backups for 3 days, and always the newest two `backup-all` S3 backups of each volume, whatever
-  their age. Nightly backups and ones labelled to keep are extra. Also any backup whose volume is gone, was recreated since, or has no later completed backup.
+  their age. Nightly and weekly backups and ones labelled to keep are extra. Also any backup whose volume is gone, was recreated since, or has no later completed backup.
 - **What it never touches:** scheduled snapshots, and anything made in the Longhorn UI or by hand, `pre-silo-*` included
   ([silo-operations](silo-operations.md)). Those are yours to delete.
 - **To keep one of its backups for good,** label it: `kubectl -n storage label backups.longhorn.io <name> home-ops/keep=true` (this
   protects the snapshot of the same name too). For a run that is not a routine pre-upgrade backup, use `task longhorn:backup-all keep=true`.
-- **It refuses while a backup or restore runs,** because they compete for the same S3 locks. Avoid 02:45 to 03:15 UTC.
+- **It refuses while a backup or restore runs,** because they compete for the same S3 locks. Avoid 02:45 to 03:15 UTC, and the hour after 10:00 UTC on Sunday.
 - **"Completed" is Longhorn's word.** Nothing here test-restores a backup.
 - Short on disk and sure you will not go back? `max_age_days=0` takes them right away. The newest two S3 backups of each volume still
   cover the roll.

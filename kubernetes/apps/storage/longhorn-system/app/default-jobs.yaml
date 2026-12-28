@@ -28,6 +28,28 @@ spec:
 
 ---
 
+# The longer reach for the same volumes as the nightly job. Three nightlies are all bad
+# by the time a fault is noticed in an app that is opened once a month. A second job, not
+# a higher `retain` above: `retain` counts only the backups its own job made, so the two
+# sets do not push each other out (longhorn-manager v1.13.1, app/recurringjob/volume.go).
+# Sunday 10:00 is clear of the other jobs in this file and follows the 06:30 trim.
+# concurrency 1 because backups compete for S3 locks (docs/gotchas-storage.md).
+# Monthly, quarterly and yearly jobs: docs/revisit-register.md #57.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: longhorn-default-weekly-backup-job
+  namespace: storage
+spec:
+  cron: "0 10 * * 0" # weekly, Sunday 10:00 AM
+  task: "backup"
+  groups:
+  - default
+  retain: 6
+  concurrency: 1
+
+---
+
 # Currently only MinIO. Dialled back from 6-hourly/retain-3 to daily/retain-2:
 # the 6h cadence was buying logical-recovery granularity nobody uses while
 # pinning tens of GiB (one snapshot alone held 96.9GiB against 26.8GB of live

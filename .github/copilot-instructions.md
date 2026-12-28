@@ -233,7 +233,7 @@ Apps surfaced on the Homepage dashboard carry `gethomepage.dev/*` annotations (`
 - **A single-replica Deployment on a ReadWriteOnce volume must not roll.** With `RollingUpdate` (the default in some upstream charts, e.g. minio: `maxSurge: 100%`, `maxUnavailable: 0`) the new pod can land on another node, cannot attach the volume the old pod still holds, sits in `ContainerCreating` until Helm times out, and Flux rolls back. Set the chart's strategy to `Recreate` up front (minio: `deploymentUpdate: {type: Recreate}`). app-template Deployments already default to `Recreate`; check a live one with `kubectl get deploy -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STRATEGY:.spec.strategy.type`.
 - **Pre-upgrade backups come in a pair: `task longhorn:backup-all` before a Talos, Kubernetes or Longhorn upgrade, `task longhorn:backup-prune` 3 days after it.** No recurring job removes what the first one leaves. The prune lists by default and deletes with `delete=true`; it never touches snapshots made in the UI or by hand (`docs/gotchas-storage.md`, *Pre-upgrade backups stay until you prune them*).
 - Reclaim policy is `Delete` — removing an app deletes its data. Snapshot first if it matters. Its S3 backups stay behind.
-- **Scheduled S3 backups reach back only about 3 days** (3 nightly). What else can be restored: `docs/gotchas-storage.md` (*How far back you can restore*).
+- **Scheduled S3 backups reach back about 3 days nightly and 5 to 6 weeks weekly** (3 nightly, 6 weekly; the weekly job first runs 2027-01-03). What else can be restored: `docs/gotchas-storage.md` (*How far back you can restore*).
 - Do **not** reference storage classes other than the Longhorn ones above (`local-path`, `nfs`, etc. do not exist).
 
 ---

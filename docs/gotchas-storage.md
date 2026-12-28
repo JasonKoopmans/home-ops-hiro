@@ -66,15 +66,17 @@ helped fill the 1 GiB Minecraft volume. **`task longhorn:backup-prune` is the ot
 
 ## How far back you can restore
 
-For a volume in the `default` recurring-job group (classes `longhorn`, `longhorn-1`, `longhorn-2`), checked 2026-12-26:
+For a volume in the `default` recurring-job group (classes `longhorn`, `longhorn-1`, `longhorn-2`), checked 2026-12-28:
 
 | Source | Kept | Reaches back |
 |---|---|---|
 | Local snapshot every 6 hours | 3 | about 18 hours |
 | Nightly S3 backup, 02:45 UTC, detached volumes included | 3 | about 3 days |
+| Weekly S3 backup, Sunday 10:00 UTC, detached volumes included (first run 2027-01-03) | 6 | 5 to 6 weeks, once six have run |
 | `task longhorn:backup-all` S3 backups | newest 2 per volume, plus any labelled `home-ops/keep=true` | the last two upgrades, usually weeks |
 
-So damage noticed after more than 3 days can only be undone from a pre-upgrade backup, if the volume has one. The `*-no-backup`,
+So damage noticed after more than 3 days is undone from a weekly backup, which loses up to a week of changes, or from a pre-upgrade
+backup. The `*-no-backup`,
 `longhorn-tsdb` and `longhorn-scratch` classes have no S3 backup at all. The schedules are in
 `kubernetes/apps/storage/longhorn-system/app/default-jobs.yaml`.
 
@@ -82,6 +84,11 @@ The prune uses the same 3 days for S3 backups as for snapshots, by the owner's c
 the owner expects to know within 3 days whether an upgrade must be undone. A separate 30-day limit was tried and dropped; the newest two
 per volume already give the longer reach. The price: two `backup-all` runs for one upgrade fill both places, and the previous upgrade's
 backup can then go. Use `keep=true` on a run you want to hold on to.
+
+**What it costs** (Longhorn's own records, 2026-12-28): 46.4 GiB in S3 for 18 live volumes and two deleted ones, 22.5 GiB of it `n8n`,
+mostly from three backups made before its database was compacted (8.5 GiB then, 1.3 GiB now). A backup uploads only changed blocks,
+compressed; blocks are shared between backups of one volume, never between volumes. One more restore point, weeks apart, has added
+about 2 to 4 GiB over all volumes. Only a `backup-prune` run or a deletion by hand removes the old `n8n` ones.
 
 ## Backups of a deleted volume stay in S3 until someone deletes them
 
@@ -328,6 +335,8 @@ ran 24 minutes and ended `BackoffLimitExceeded`. Both attempts for the `n8n` vol
   `n8n` at 03:04Z), so no restore point was lost; check `backupvolumes.longhorn.io` `lastBackupAt` per volume to be sure. The pod is
   gone by morning, so `kubectl logs` times out: read it in Loki (`{namespace="storage", pod=~"longhorn-default-backup-job-<n>.*"}`).
   `KubeJobFailed` stayed latched until the next 02:45Z run.
+- **For the weekly job that wait is a week**, not a night: `KubeJobFailed` for `longhorn-default-weekly-backup-job-<n>` repeats until the
+  next Sunday run succeeds. Check `lastBackupAt` per volume, then silence that alert in Alertmanager until Sunday.
 - Do not confuse it with stuck snapshot CRs (names over 63 bytes can be created but never deleted):
   [runbook-longhorn-snapshot-stuck](runbook-longhorn-snapshot-stuck.md).
 
@@ -338,7 +347,7 @@ merge). Before the change, the 02:45 UTC backup and the 6-hourly snapshots skipp
 2026-12-19 `minecraft-pvc` had last been backed up on 2026-12-07, although the app had run since.
 `LonghornBackupFailuresDetected` watches failed backups, not missing ones, so list stale volumes (below) after any change here.
 
-- **A workload can wait to start** while a job holds its volume (backup 02:45 UTC, snapshots every 6 h at :15).
+- **A workload can wait to start** while a job holds its volume (backup 02:45 UTC, weekly backup Sunday 10:00 UTC, snapshots every 6 h at :15).
 - **A node drain can wait for a job** if the job has attached a single-replica volume whose only replica is on that node
   (`node-drain-policy` guards only a last replica). No detached single-replica volume was in a snapshot or backup group on
   2026-12-22. If one is, avoid draining during the windows above.
