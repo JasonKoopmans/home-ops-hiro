@@ -16,6 +16,7 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
 |---|---|
 | Playback data | Title, player app, platform and user are recorded, in the home Prometheus and Loki only. Kept up to a year in Thanos: "ok to start" |
 | Host load | Show which guest uses the CPU. Never present host load as Plex load, and do not assume today's guests |
+| Failover partners | Always show both hosts of each pair, and make clear which one runs the workload now |
 | How playback is collected | A small script on the Plex container reading Plex's session API. No Tautulli, no community exporter |
 | Alerts | Blind spots only, no performance alerts |
 | Plex log files | Server, scanner and transcoder logs to Loki, debug lines dropped, tokens redacted before sending |
@@ -106,19 +107,17 @@ token in the cluster.
 | `proxmox_replication_last_sync_timestamp_seconds`, `proxmox_replication_duration_seconds`, `proxmox_replication_fail_count` | `job`, `guest`, `target` | `pvesr status` (source node only) |
 | `proxmox_backup_last_timestamp_seconds` | `vmid`, `guest` | newest snapshot per guest on the PBS storage |
 | `proxmox_storage_used_bytes`, `proxmox_storage_size_bytes` | `storage` | `pvesm status` (includes the PBS datastore) |
-| `proxmox_guest_running` | `vmid`, `guest`, `type` (`qemu`, `lxc`) | `qm list`, `pct list` |
-| `proxmox_guest_cpu_seconds_total` (counter) | same | `usage_usec` in the guest's cgroup `cpu.stat` |
+| `proxmox_guest_running` (1 or 0) | `vmid`, `guest`, `type` (`qemu`, `lxc`), `role` (`plex`, `nas`, else empty; from an inventory variable) | `qm list`, `pct list` |
+| `proxmox_guest_cpu_seconds_total` (counter) | `vmid`, `guest`, `type` | `usage_usec` in the guest's cgroup `cpu.stat` |
 | `proxmox_guest_cpu_waiting_seconds_total` (counter) | same | `some` total in the cgroup's `cpu.pressure` |
 | `proxmox_guest_memory_bytes` | same | cgroup `memory.current` |
-| `proxmox_guest_role` (always 1, only on the host running the guest) | `vmid`, `guest`, `role` (`plex`, `nas`) | inventory variable |
 | `proxmox_zpool_size_bytes`, `proxmox_zpool_allocated_bytes` | `zpool` | `zpool list -Hp` |
 | `proxmox_zpool_errors` | `zpool`, `vdev`, `type` (`read`, `write`, `checksum`) | `zpool status` |
 | `proxmox_zpool_last_scrub_timestamp_seconds` | `zpool` | `zpool status` |
 
 **Guest metrics must not assume a guest list.** Each run discovers the guests on that host, so a new, moved or removed guest
 needs no change here, in the dashboard or in a rule. Expected cgroup paths are `qemu.slice/<vmid>.scope` and `lxc/<vmid>`
-under `/sys/fs/cgroup`; confirm them on a host. `proxmox_guest_role` lets the dashboard find where Plex and the NAS run now,
-after a failover too.
+under `/sys/fs/cgroup`; confirm them on a host. The `role` label tells the dashboard which host runs Plex and the NAS now.
 
 Every host reports HA and backups, so queries and rules take `max by (...)` over hosts.
 
@@ -158,19 +157,24 @@ where to look:
 
 | Row | Panels |
 |---|---|
-| **1. Verdict** (stats, colored) | Plex answering · streams now, split direct / hardware / software · sessions buffering · `/transcode` used % · media mounts present · Plex CPU pressure · busiest guest on the Plex host · GPU video busy · NAS answering and NFS read latency · replication age · oldest backup age · disks and pools healthy · firing alerts |
+| **1. Where and whether** (stats, colored) | **Plex runs on: host · NAS runs on: host**, amber when the NAS is off its usual `vm06` · Plex answering · streams now, split direct / hardware / software · sessions buffering · `/transcode` used % · media mounts present · Plex CPU pressure · busiest guest on the Plex host · GPU video busy · NAS answering and NFS read latency · replication age · oldest backup age · disks and pools healthy · firing alerts |
 | **2. Playing now** | Table: title, user, player, platform, decision, video and audio decision, GPU decode and encode, speed, throttled, state, bandwidth, live · streams over time by decision and by platform · playback history from the journal events |
 | **3. Plex container** | Its own CPU use (`proxmox_guest_cpu_seconds_total`) and pressure · memory (the RAM disk counts inside it) · `/transcode` over time · data volume free · service state · background activities and process counts · Plex network throughput |
-| **4. GPU and Plex host** | GPU engine busy and clock · **CPU cores used, stacked by guest, plus "host itself"** (host total minus the guests: ZFS, replication, backups), with the core count as a line · CPU waiting by guest · load, labelled "whole host" · host pressure, disk latency, NIC throughput and errors, temperature |
+| **4. Plex hosts: `vm03` and `vm01`, side by side** | Header per host: "Plex is here" or "standby" · **CPU cores used, stacked by guest, plus "host itself"** (host total minus the guests: ZFS, replication, backups), with the core count as a line · CPU waiting by guest · memory by guest and free · load, labelled "whole host" · GPU engine busy and clock · disk latency, NIC throughput and errors, temperature |
 | **5. NAS and NFS** | NFS latency and retransmits from the client · server ops · NAS CPU, memory, disk latency and busy % · space per media filesystem |
-| **6. Storage hosts** | `vm05`, `vm06`: CPU by guest, stacked as above, CPU and I/O pressure, memory, per-disk latency, network |
+| **6. NAS hosts: `vm06` and `vm05`, side by side** | Header per host: "NAS is here" or "standby" · the same panels as row 4, without the GPU · media pool state and per-disk latency on each, since the standby holds the replica |
 | **7. Disk and pool health** | SMART table (host, disk, health, temperature, pending, reallocated) · pool state, capacity, errors, scrub age |
-| **8. Resilience** | HA state and the node the NAS runs on · replication age, duration, failures · backup age per guest · PBS datastore used · which guests are running |
+| **8. Resilience** | **Placement over time** (state timeline per workload, so a move lines up with a symptom) · HA state · replication age, duration, failures · backup age per guest · PBS datastore used · which guests are running |
 | **9. TV tuner** | Tuners in use · signal strength, quality and symbol quality |
 | **10. Logs** | Plex errors and warnings · kernel and journal errors from the two guests and their hosts · NFS, ZFS, HA and SMART messages |
 
-No hostname of the Plex container appears in the manifest: select `platform="plex"`. Do not hard-code its host or any guest
-either: use hidden variables `label_values(proxmox_guest_role{role="plex"}, host)` and the same for `nas`.
+**Failover pairs are fixed in the dashboard; the active host is read live.** Plex: `vm03` and `vm01`. NAS: `vm06` and `vm05`.
+Both hosts of a pair sit side by side with the same panels and scales, so nothing moves or goes blank after a failover, and
+the partner's room to take over is visible beforehand. Placement comes from `proxmox_guest_running{role="plex"} == 1`. Until
+Plex has its partner (migration Phase 7), `vm01` is shown as "no failover yet". A change of pair is a dashboard edit; a change
+of guests is not.
+
+No hostname of the Plex container appears in the manifest: select `platform="plex"`, and use `role` for placement.
 
 ### H2. `prometheusrule-plex.yaml`
 
@@ -213,12 +217,18 @@ Thresholds are starting values, not measured. Revisit after two weeks of data.
 | Plex hangs | `HostPlexMediaMountMissing`, HA state, journal "not responding" | | NAS unreachable; mounts are hard on purpose |
 | Everything fine but one player | sessions by `platform` | only that platform | client or its network |
 
+Where Plex and the NAS run now:
+
+```promql
+proxmox_guest_running{role=~"plex|nas"} == 1
+```
+
 CPU cores used by each guest on the host that runs Plex now:
 
 ```promql
 sort_desc(
   sum by (host, guest) (rate(proxmox_guest_cpu_seconds_total[5m]))
-  and on (host) proxmox_guest_role{role="plex"}
+  and on (host) (proxmox_guest_running{role="plex"} == 1)
 )
 ```
 
