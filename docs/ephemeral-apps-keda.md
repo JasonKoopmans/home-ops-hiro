@@ -92,6 +92,9 @@ independent counts, any one of which would be disqualifying:
 - **No `strategy: Recreate` equivalent** — every revision gets a fresh Deployment,
   fighting the "never two pods at once" intent two apps here rely on.
 
+These are limits of Knative, not of KEDA, which scales the ordinary Deployment. qBittorrent is being wired to KEDA now: see
+*In progress: the book download stack*.
+
 Schedule-only tools (kube-downscaler, kube-green) handle policy windows well but have
 no request-triggered wake, which does not fit "I want to open FreeCAD right now."
 Other request-triggered projects are archived (original Osiris), alpha
@@ -357,6 +360,19 @@ up while **any** trigger is active (proven on `metube`, below).
 | 4 | `tika-ner` | **done 2026-12-24** | none needed | callers use `tika-ner-wake`; results below; image pulls have taken 20 minutes; each wake downloads its models; `responseHeader: 15m` |
 | 5 | `metube` | **done 2026-12-24** | `metrics-api`, through blackbox-exporter (below) | two hostnames on one Deployment: one `ScaledObject` with a trigger per `HTTPScaledObject`; results below |
 
+### In progress: the book download stack
+
+`bookshelf`, `prowlarr` and `qbittorrent` (gluetun and the file browser are in its pod) will wake and sleep together: a request to any of
+their four pages starts all three. Torrent traffic cannot wake them, and does not need to: a person opens a page first. An unfinished
+torrent then keeps them up, read through the blackbox-exporter module `http_qbittorrent_downloading`. Seeding does not count.
+
+- **Phase 1 (#1481):** readiness probes, the blackbox module, no routes, one replica each. **The four pages are offline until phase 2.**
+- **Phase 2:** routes through the interceptor, the scalers, `replicas: null`.
+- **If phase 2 stalls, revert #1481.** That brings back the routes and `replicas: 0`, so start the apps by hand
+  (`kubectl -n default scale deploy/qbittorrent deploy/prowlarr deploy/bookshelf --replicas=1`). Do not add routes by hand.
+
+### Rules for any app
+
 - **Do not point `metrics-api` at the app itself.** At 0 it cannot answer, and KEDA 2.20.2 treats a failed request as a broken trigger:
   the `ScaledObject` goes not ready, and with no other trigger active it blocks scaling down. Ask through a blackbox-exporter module that
   matches the body (`http_metube_downloading`): `probe_success` is 0, not an error, for a sleeping app.
@@ -418,8 +434,7 @@ pod landed before sending it a heavy test.
 
 ## Explicitly not covered
 
-- **qBittorrent, scanner-files, Minecraft.** All carry non-HTTP traffic
-  (torrent / SMB / raw TCP) that the HTTP Add-on cannot wake on. A future pass could
+- **scanner-files, Minecraft.** Both carry non-HTTP traffic (SMB / raw TCP) that the HTTP Add-on cannot wake on. A future pass could
   use a KEDA cron scaler (schedule, not on-demand) or a core `ScaledObject` plus the
   pause annotation as a manual toggle. Not attempted.
 - **Warn-before-shutdown / self-expiring "stay up" UX.** *No project surveyed —

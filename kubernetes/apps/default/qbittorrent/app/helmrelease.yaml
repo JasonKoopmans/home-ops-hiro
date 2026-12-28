@@ -20,9 +20,9 @@ spec:
   values:
     controllers:
       main:
-        # Parked: scaled by hand until now, and each Helm upgrade started it again.
-        # Set 1 to use it.
-        replicas: 0
+        # 1 only until phase 2 of the KEDA wiring, so that the new readiness checks can be
+        # seen working. It has no route meanwhile.
+        replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
         initContainers:
@@ -105,6 +105,18 @@ spec:
               repository: docker.io/library/caddy
               tag: 2.11.9-alpine
 
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: &browserPort 8081
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
@@ -179,6 +191,20 @@ spec:
               QBT_TORRENTING_PORT: &torrentPort 53712
             nameOverride: *app
 
+            # The KEDA interceptor sends a cold request as soon as the pod is Ready. Readiness only:
+            # a liveness or startup probe could restart the app in the middle of a download.
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: *webPort
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+
             # Request measured 2026-11-14 through Thanos over the 7.5 days of data
             # that exist: working set max 49.6Mi, average 25Mi; CPU max 1.9m over
             # 5m rates (the client sat idle, so this says nothing about an active
@@ -223,6 +249,8 @@ spec:
 
             :8081 {
               root * /downloads
+              # For the probe: answers without listing the directory.
+              respond /healthz 200
               file_server browse
             }
 
@@ -235,46 +263,10 @@ spec:
       browser:
         ports:
           http:
-            port: &browserPort 8081
+            port: *browserPort
 
-    route:
-      main:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: qbittorrent
-          gethomepage.dev/name: qBittorrent
-          gethomepage.dev/weight: "500"
-          gethomepage.dev/description: "qBittorrent Download Manager"
-          gethomepage.dev/group: "Downloads"
-          gethomepage.dev/pod-selector: "app.kubernetes.io/name=qbittorrent"
-        hostnames: ["qbittorrent.${SECRET_DOMAIN}"]
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: *webPort
-
-      browser:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: mdi-folder-download
-          gethomepage.dev/name: Download Files
-          gethomepage.dev/weight: "600"
-          gethomepage.dev/description: "Download File Browser"
-          gethomepage.dev/group: "Downloads"
-          gethomepage.dev/pod-selector: "app.kubernetes.io/name=qbittorrent"
-        hostnames: ["downloads.${SECRET_DOMAIN}"]
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: browser
-                port: *browserPort
+    # No `route:` block on purpose: the HTTPRoutes move to ./httproute.yaml so that they can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
 
     persistence:
       config:

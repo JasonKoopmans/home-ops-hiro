@@ -19,9 +19,9 @@ spec:
   values:
     controllers:
       main:
-        # Parked: scaled by hand until now, and each Helm upgrade started it again.
-        # Set 1 to use it.
-        replicas: 0
+        # 1 only until phase 2 of the KEDA wiring, so that the new readiness checks can be
+        # seen working. It has no route meanwhile.
+        replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -34,6 +34,19 @@ spec:
               PUID: "1001"
               TZ: ${TIMEZONE}
               UMASK: "002"
+            # The KEDA interceptor sends a cold request as soon as the pod is Ready. Readiness only:
+            # a liveness or startup probe could restart the app in the middle of a database upgrade.
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: &port 9696
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
             resources:
               requests:
                 cpu: 25m
@@ -53,27 +66,10 @@ spec:
         controller: main
         ports:
           http:
-            port: &port 9696
+            port: *port
 
-    route:
-      main:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: prowlarr
-          gethomepage.dev/name: Prowlarr
-          gethomepage.dev/weight: "400"
-          gethomepage.dev/description: "Indexer Manager for Arr Apps"
-          gethomepage.dev/group: "Downloads"
-        hostnames:
-          - prowlarr.${SECRET_DOMAIN}
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: *port
+    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
 
     persistence:
       config:

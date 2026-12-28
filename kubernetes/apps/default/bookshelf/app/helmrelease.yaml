@@ -19,9 +19,10 @@ spec:
   values:
     controllers:
       main:
-        # Parked with qbittorrent, which it must run beside (podAffinity below). Scaled
-        # by hand until now, and a Helm upgrade started it again. Set 1 with qbittorrent.
-        replicas: 0
+        # 1 only until phase 2 of the KEDA wiring, so that the new readiness checks can be
+        # seen working. It has no route meanwhile.
+        # It must run beside qbittorrent (podAffinity below).
+        replicas: 1
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -33,6 +34,19 @@ spec:
               TZ: ${TIMEZONE}
               PUID: "1001"
               PGID: "1001"
+            # The KEDA interceptor sends a cold request as soon as the pod is Ready. Readiness only:
+            # a liveness or startup probe could restart the app in the middle of a database upgrade.
+            probes:
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: &port 8787
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 3
             resources:
               requests:
                 cpu: 25m
@@ -92,27 +106,10 @@ spec:
         controller: main
         ports:
           http:
-            port: &port 8787
+            port: *port
 
-    route:
-      main:
-        annotations:
-          gethomepage.dev/enabled: "true"
-          gethomepage.dev/icon: readarr
-          gethomepage.dev/name: Bookshelf
-          gethomepage.dev/weight: "100"
-          gethomepage.dev/description: "Book Acquisition and Organization"
-          gethomepage.dev/group: "Downloads"
-        hostnames:
-          - bookshelf.${SECRET_DOMAIN}
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-            sectionName: https
-        rules:
-          - backendRefs:
-              - identifier: main
-                port: *port
+    # No `route:` block on purpose: the HTTPRoute moves to ./httproute.yaml so that it can
+    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
 
     persistence:
       config:
