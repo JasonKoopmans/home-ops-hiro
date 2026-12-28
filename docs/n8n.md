@@ -62,7 +62,32 @@ were the cause.
 
 `n8n-nodes-readwise` supplies a Reader node and the `readwiseApi` credential type, and four active workflows depended on one or
 the other (checked 2026-12-07). `N8N_UNVERIFIED_PACKAGES_ENABLED` is left unset: on 3.4.5 the installed package still loads. If
-it stops loading, or must be reinstalled or updated, set it to `"true"`.
+it stops loading, or must be reinstalled or updated, set it to `"true"`. The label workflow below, added 2026-12-27, also uses the
+credential type.
+
+### The FreshRSS label to Readwise workflow
+
+"FreshRSS label to Readwise" (live since 2026-12-27) sends an article to Readwise Reader when it is labelled in FreshRSS. It polls every
+15 minutes. The label shows the state:
+
+| Label | Meaning |
+|---|---|
+| `readwise` | waiting to be sent; add it by hand |
+| `readwise-added` | saved to the Reader inbox, and marked read in FreshRSS |
+| `readwise-failed` | Reader refused it after three tries; add `readwise` again to retry |
+
+- **It depends on** `mcp/mcp-freshrss` and the `readwiseApi` credential. Marking an article read takes two calls in one MCP session:
+  read the tool traps under *mcp-freshrss* in [mcp-onboarding](mcp-onboarding.md) before changing it or bumping that image.
+- **If the save works but the FreshRSS update fails** (by design, not tested), `readwise` stays on and the next run sends the article again, with one alert per
+  run until it clears. Saving the same URL twice succeeded in testing.
+- **Tested:** a real article, a refused URL and a mixed batch, all started by hand; scheduled runs succeed. Not confirmed: that its
+  failure message reaches Telegram.
+- **Why a label and not a star:** stars stay free for their normal use. **Why only the URL is sent:** Reader then fetches the full page,
+  where a feed often carries an excerpt.
+- **Not chosen:** the KumoStash extension (its repository was days old, and FreshRSS mounts only `data`, so it would need an extensions
+  mount). No dedicated Readwise extension was found (2026-12-26).
+- **Without n8n:** FreshRSS's built-in *wallabag* share type (v1, not v2) with the URL `https://wise.readwise.io/save` builds a Readwise
+  save link. The link format was checked while logged out; a real save was not tested.
 
 ## The catch-all Error Workflow
 
