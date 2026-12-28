@@ -4,6 +4,9 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
   name: keda-core
+  # Stated although Kustomize sets it: Renovate reads the raw file, and skips the chart
+  # without a warning unless this equals sourceRef.namespace in the HelmRelease.
+  namespace: keda
 spec:
   interval: 1h
   url: https://kedacore.github.io/charts
