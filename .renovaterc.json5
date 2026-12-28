@@ -431,6 +431,18 @@
       automerge: false,
     },
     {
+      // Placed after the global minor/patch automerge so it wins. The add-on is a 0.x
+      // chart, so a breaking release arrives as a "minor". Its changelog lists, under
+      // Unreleased, the removal of `HTTPScaledObject`, which every sleeping app here
+      // still uses (checked 2026-12-28): merging that release before they move to
+      // `InterceptorRoute` breaks their pages. KEDA core sits under all of them.
+      // Read the add-on changelog's *Breaking Changes* before merging either.
+      description: "Never auto-merge KEDA: a minor of the add-on can remove an API in use",
+      matchDatasources: ["helm"],
+      matchPackageNames: ["keda", "keda-add-ons-http"],
+      automerge: false,
+    },
+    {
       // The CRDs lead and the stack follows, so the CRDs soak on the running
       // operator before the chart that needs them rolls. That is why this is
       // not a Renovate group: a group is one commit, and Flux would apply both
