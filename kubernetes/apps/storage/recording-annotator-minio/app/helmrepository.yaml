@@ -4,6 +4,9 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
   name: recording-annotator-minio
+  # Stated although Flux sets it: Renovate reads the raw file, and skips the chart
+  # without a warning unless this equals sourceRef.namespace in the HelmRelease.
+  namespace: storage
 spec:
   interval: 1h
   url: https://charts.min.io/
