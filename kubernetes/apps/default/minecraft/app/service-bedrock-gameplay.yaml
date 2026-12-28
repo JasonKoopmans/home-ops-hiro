@@ -1,0 +1,19 @@
+---
+# UDP 19132 for NetherNet gameplay, apart from the chart's Service on purpose: Helm's patch
+# keys Service ports by number alone, so there the TCP entry overwrites this one.
+# Cause and the trap in undoing it: docs/minecraft.md (Why UDP has its own Service).
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft-bedrock-gameplay
+spec:
+  type: ClusterIP
+  selector:
+    app: minecraft
+  ports:
+    - name: bedrock-udp
+      port: 19132
+      protocol: UDP
+      # By number: the live Deployment lost the container port named bedrock-udp the same way,
+      # and an unresolved name gives the Service no endpoints.
+      targetPort: 19132

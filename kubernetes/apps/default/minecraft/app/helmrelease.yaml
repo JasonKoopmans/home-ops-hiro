@@ -86,8 +86,10 @@ spec:
         enabled: true
         existingSecret: minecraft-rcon
       # Must sit under minecraftServer: at the top level the chart ignored it, which is
-      # why the Service carried only 25565. Both entries share the Service so the
-      # gateway routes can reach 19132 over TCP (NetherNet signaling) and UDP (gameplay).
+      # why the Service carried only 25565. bedrock-tcp serves NetherNet signaling.
+      # bedrock-udp never reaches the live Service or Deployment (Helm's patch drops it), so
+      # UDP comes from service-bedrock-gameplay.yaml. Do NOT remove the dead entry: Helm would
+      # then delete TCP 19132 too. See docs/minecraft.md (Why UDP has its own Service).
       extraPorts:
         - name: bedrock-tcp
           containerPort: 19132

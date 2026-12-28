@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
+  - ./service-bedrock-gameplay.yaml
   - ./tcproute.yaml
   - ./tcproute-bedrock.yaml
   - ./udproute.yaml
