@@ -53,7 +53,8 @@ class FakeNet:
         if self.loki_down:
             raise urllib.error.URLError("loki down")
         if path == "/loki/api/v1/query_range":
-            values = [[str(ts), line] for ts, line in set(self.stored)]
+            start = int(urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["start"][0])
+            values = [[str(ts), line] for ts, line in set(self.stored) if ts >= start]
             return json.dumps({"data": {"result": [{"stream": {}, "values": values}]}})
         if self.refuse:
             raise urllib.error.HTTPError(url, 400, "bad", {}, io.BytesIO(b"entry too far behind"))
@@ -170,6 +171,34 @@ class Shipping(Base):
         self.poll(BOOT, now=NOW + 8 * 86400)
         self.assertEqual(self.net.stored, [])
         self.assertEqual(self.shipper.dropped, 3)
+        self.poll(now=NOW + 8 * 86400 + 30)
+        self.assertEqual(self.shipper.dropped, 3)
+
+    def test_delivered_lines_that_grow_old_are_not_counted_as_dropped(self):
+        self.poll(BOOT)
+        for extra in (0, 30):
+            self.poll(now=NOW + 8 * 86400 + extra)
+        self.shipper = ex.Shipper()  # and not after a restart either
+        self.poll(now=NOW + 9 * 86400)
+        self.assertEqual(self.shipper.dropped, 0)
+        self.assertEqual(len(self.net.stored), 3)
+
+    def test_later_boot_is_sent_after_the_clockless_fallback(self):
+        second_set = "20300102-13:00:00 System: time changed from Thu Jan  1 00:00:30 1970 to Wed Jan  2 13:00:00 2030"
+        self.poll(BOOT_UNSET)
+        self.poll(now=NOW + ex.CLOCK_WAIT)
+        self.poll(BOOT, now=NOW + ex.CLOCK_WAIT + 30)
+        self.poll(BOOT_UNSET + [second_set], now=epoch("2030-01-02 13:01:00"))
+        self.assertEqual(sorted(self.net.lines()), sorted(BOOT + BOOT_UNSET + [second_set]))
+
+    def test_reboot_while_the_clock_is_never_set(self):
+        later = "19700101-00:00:20 Tuner: tuner0 tuning 9.9 TEST (8vsb:000MHz-1)"
+        self.poll(BOOT_UNSET + [later])
+        self.poll(now=NOW + ex.CLOCK_WAIT)
+        rebooted = NOW + ex.CLOCK_WAIT + 30
+        self.poll(BOOT_UNSET, now=rebooted)
+        self.poll(now=rebooted + ex.CLOCK_WAIT)
+        self.assertEqual(sorted(self.net.lines()), sorted(BOOT_UNSET * 2 + [later]))
 
     def test_html_is_unescaped_and_a_wrong_page_is_an_error(self):
         self.assertEqual(ex.parse_log("<pre>\na &lt;b&gt; &amp; c\n</pre>"), ["a <b> & c"])

@@ -53,6 +53,8 @@ PORT = int(os.environ.get("PORT", "9100"))
 LABELS = {"job": "hdhomerun", "service_name": "hdhomerun"}
 # Just inside Loki's reject_old_samples_max_age (168h).
 MAX_AGE = 167 * 3600
+# Loki's retention_period (14d): how far back shipped lines can be read back.
+READ_BACK = 14 * 86400
 NS = 1000000000
 
 LINE_RE = re.compile(r"^(\d{8}-\d\d:\d\d:\d\d) ")
@@ -128,6 +130,7 @@ class Shipper:
     def __init__(self):
         self.shipped = None  # {(timestamp_ns, line)}; None until read back from Loki
         self.waiting = {}  # undated line -> [first seen, sent]
+        self.log = []  # the lines of the last poll, to notice a restarted log
         self.total = 0
         self.dropped = 0
 
@@ -136,7 +139,7 @@ class Shipper:
         nothing is sent until it can."""
         query = urllib.parse.urlencode({
             "query": '{job="%s"}' % LABELS["job"],
-            "start": int((now - MAX_AGE - 3600) * NS),
+            "start": int((now - READ_BACK) * NS),
             "end": int((now + 3600) * NS),
             "limit": 5000,
             "direction": "backward",
@@ -147,8 +150,15 @@ class Shipper:
     def ship(self, dated, now):
         if self.shipped is None:
             self.load(now)
+        lines = [line for _, line in dated]
+        # A log that no longer starts with what it held is another boot's (or was
+        # trimmed). Boot lines repeat word for word, so forget what was held or sent
+        # without a clock.
+        if lines[:len(self.log)] != self.log:
+            self.waiting = {}
+        self.log = lines
         batch, undated, too_old = [], [], []
-        seen = set()
+        seen, redated = set(), set()
         for ts, line in dated:
             if ts is None:
                 seen.add(line)
@@ -160,6 +170,7 @@ class Shipper:
                 # Sent earlier without a clock: do not send it again now that it is dated.
                 if self.waiting.get(line, [0, False])[1]:
                     self.shipped.add((ts, line))
+                    redated.add(line)
                 elif ts < (now - MAX_AGE) * NS:
                     too_old.append((ts, line))
                 else:
@@ -174,12 +185,13 @@ class Shipper:
             self.shipped.update(batch)
             for line in undated:
                 self.waiting[line][1] = True
-        # Forget undated lines once the log no longer shows them as undated, but keep
-        # the sent ones while the line is still in the log (see above).
-        present = {line for _, line in dated}
-        self.waiting = {k: v for k, v in self.waiting.items() if k in seen or (v[1] and k in present)}
-        cutoff = (now - MAX_AGE - 3600) * NS
-        self.shipped = {pair for pair in self.shipped if pair[0] >= cutoff}
+        # A sent record has done its job once its line has a date: a later boot with
+        # the same words is a new line.
+        self.waiting = {k: v for k, v in self.waiting.items() if k in seen and k not in redated}
+        # A pair stays as long as the device log shows it, however old: forgetting it
+        # would count it as dropped again on every poll.
+        cutoff, present = (now - MAX_AGE - 3600) * NS, set(dated)
+        self.shipped = {pair for pair in self.shipped if pair[0] >= cutoff or pair in present}
 
     def push(self, batch):
         body = {"streams": [{"stream": LABELS, "values": [[str(ts), line] for ts, line in batch]}]}
