@@ -1,5 +1,17 @@
 #!/usr/bin/env python3
-"""Tests for exporter.py with made-up logs. Run: python3 exporter.test.py"""
+"""Tests for exporter.py with made-up logs. Run: python3 exporter.test.py
+
+Poll more than once, and across a reboot and a restart: bugs in what is remembered
+between polls passed both single-poll tests and a short live run.
+
+To run the poller itself against the real device (it only sends GET) and a
+throwaway Loki. Without -u 0 this image exits on "mkdir /loki/chunks: permission
+denied". Loki takes about 30 s to answer /ready.
+
+  docker run --rm -d --name hdhr-loki -u 0 -p 127.0.0.1:13100:3100 grafana/loki:3.6.0
+  DEVICE_URL=http://<device> LOKI_URL=http://127.0.0.1:13100 PORT=19100 python3 exporter.py
+  docker stop hdhr-loki
+"""
 import calendar
 import importlib.util
 import io

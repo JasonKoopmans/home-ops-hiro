@@ -105,11 +105,20 @@ about 37% real use):
 
 ## Loki and Alloy
 
-- **The HDHomeRun tuner's log is `{job="hdhomerun"}` (2026-12-28).** It has no remote syslog, so `monitoring/hdhomerun-exporter`
-  polls its log page and pushes to Loki itself, not through Alloy. Its metrics are only firmware state and poll health;
-  tuner use and signal are the `plex_tuner_*` series ([plan-plex-dashboard](plan-plex-dashboard.md)). Lines keep the device's UTC timestamp in the text. Lines the
-  device stamped 1970 (before its clock was set) are stored under the time worked out from its "time changed" line. Not covered:
-  lines that leave the device log while the poller is down, and lines lost to a reboot between two polls.
+- **The HDHomeRun tuner's log is `{job="hdhomerun"}` (2026-12-28).** `monitoring/hdhomerun-exporter` polls the device's log
+  page and pushes to Loki itself, not through Alloy. A line containing `no video data` is a failure Plex may not show.
+  - **Why a custom poller:** no remote-syslog option was found on the device or in its vendor's docs, and
+    `mdlayher/hdhomerun_exporter` covers no logs and was last committed to in 2019.
+  - Its metrics are only firmware state and poll health; tuner use and signal are the `plex_tuner_*` series
+    ([plan-plex-dashboard](plan-plex-dashboard.md)).
+  - Lines keep the device's UTC timestamp in the text. Lines the device stamped 1970 (before its clock was set) are stored
+    under the time worked out from its "time changed" line.
+  - Not covered: lines that leave the device log while the poller is down, and lines lost to a reboot between two polls.
+  - **A pod in `monitoring` reaches a home-LAN device by its address directly**, with no Multus attachment or extra route
+    (checked 2026-12-28).
+  - Its memory request and limit are guesses (peak about 21 MiB in the first minutes against a 96Mi limit, 2026-12-28).
+    Revisit once it has run 14 days.
+  - Open follow-ups: #1496.
 
 - **Finding a pod's logs in Loki (2026-11-26).** Every pod's stdout and stderr is shipped, in every namespace, Job and CronJob
   pods included, and kept for 14d. A stream carries `namespace`, `pod`, `container`, `workload` (the owner's name without its
@@ -146,6 +155,7 @@ about 37% real use):
   `!= "ExecutionAttempt"` to the selector: its Polly retry lines are numerous and bury the sync events. Worked example:
   [runbook-control-plane-logs](runbook-control-plane-logs.md).
 - **Log level: three Loki sources, three vocabularies (2026-11-27).** Query `detected_level`, which Explore shows, not `level`.
+  The tuner log above is a fourth source with no level: `detected_level="unknown"` (checked 2026-12-28).
   - *Pod logs* (`job="loki.source.kubernetes.pods"`): `detected_level` is lowercase `trace`, `debug`, `info`, `warn`, `error`
     or `fatal`. For JSON lines (keys `level`, `severity`, `LogLevel`, ...) and klog lines, `loki.process "pods"` sets the `level`
     structured metadata and Loki uses it verbatim; #1141 (merged 2026-11-27) makes `Warning` come out `warn`, `Critical`
