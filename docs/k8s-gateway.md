@@ -7,6 +7,11 @@ addresses) and annotated Services. If it is down or wrong, every internal
 hostname stops resolving, including names that exist only here and are never
 published to Cloudflare (see `mcp-onboarding.md`).
 
+**A host entry on the router beats the forward.** OPNsense answers a name it holds itself and never asks k8s-gateway, so an
+HTTPRoute for that name has no effect on the LAN. `ha` had one pointing at the Home Assistant VM (found 2026-12-27). To move such a
+name behind the gateway, merge the route first, then remove the router entry. Compare the two answers with
+`dig +short @192.168.1.1 <name>` and `dig +short @192.168.25.100 <name>`.
+
 ## Upstream lives on Codeberg
 
 Checked 2026-10-17 (#806):

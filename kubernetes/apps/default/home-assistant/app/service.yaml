@@ -1,0 +1,31 @@
+---
+# Home Assistant runs outside the cluster, in the Proxmox VM haos-17.1 (VM 102 on
+# vm03). It speaks plain HTTP on 8123 only; the gateway adds HTTPS. A Service with
+# a hand-written EndpointSlice, as in default/llm, because Envoy Gateway cannot
+# resolve ExternalName backends.
+apiVersion: v1
+kind: Service
+metadata:
+  name: home-assistant
+spec:
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: home-assistant-haos
+  labels:
+    kubernetes.io/service-name: home-assistant
+    endpointslice.kubernetes.io/managed-by: flux
+addressType: IPv4
+ports:
+  - name: http
+    port: 8123
+    protocol: TCP
+endpoints:
+  # haos-17.1 (checked 2026-12-27). Needs a DHCP reservation on the router.
+  - addresses: ["192.168.1.31"]
