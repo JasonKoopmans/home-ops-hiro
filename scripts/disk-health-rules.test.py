@@ -145,6 +145,13 @@ for x in new:
     x["series"] = x["series"].replace("/dev/new", "/dev/old")
     x["values"] = "_x61 " + x["values"].split("x")[0] + "x300"
 tests.append({"interval": "1m", "input_series": s + new, "alert_rule_test": [al("100m", "HostDiskSmartMetricsMissing", [])]})
+# 12. SAS hard disks are too hot above 60, SATA above 50
+s = [up("a")]
+for k, t, typ in [("sas55", 55, "scsi"), ("sas61", 61, "scsi"), ("sata55", 55, "ata")]:
+    s += disk("a", k, typ=typ) + [d("proxmox_disk_temperature_celsius", "a", k, C(t), typ=typ)]
+tests.append({"interval": "1m", "input_series": s,
+    "promql_expr_test": [state("10m", [(lab("a", "sas55", typ="scsi"), 0), (lab("a", "sas61", typ="scsi"), 1), (lab("a", "sata55"), 1)])],
+    "alert_rule_test": [al("40m", "HostDiskHot", [A("warning", "a", "sas61"), A("warning", "a", "sata55")])]})
 # 8. zfs
 def z(h,p,st,v,plat="proxmox"): return {"series":f'node_zfs_zpool_state{{host="{h}",instance="{h}",zpool="{p}",state="{st}",platform="{plat}"}}',"values":v}
 s = [up("a"), z("a","deg","degraded",C(1)), z("a","deg","online",C(0)), z("a","ok","online",C(1)), z("a","ok","degraded",C(0)),

@@ -45,7 +45,8 @@ spec:
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_media_errors > 0) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_percentage_used >= 90) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_ssd_life_left_percent <= 10) * 0 + 1
-            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd"} > 50) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type!="scsi"} > 50) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type="scsi"} > 60) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="ssd"} > 70) * 0 + 1
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_health{status="passed"}) * 0
             or max by (host, disk_id, disk_type, media_type) (proxmox_disk_info{disk_id!~"zd.*"}) * 0 - 1
@@ -94,7 +95,8 @@ spec:
 
         - alert: HostDiskHot
           expr: |
-            max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd"}) > 50
+            max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type!="scsi"}) > 50
+            or max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type="scsi"}) > 60
             or max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="ssd"}) > 70
           for: 30m
           labels:

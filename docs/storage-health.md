@@ -48,7 +48,7 @@ SATA drives behind a SAS controller count as whichever way `smartctl` reports th
 | SAS grown defects; SAS uncorrected | rising; > 0 | By analogy with reallocated and uncorrectable sectors; none of the sources covers SAS |
 | NVMe media errors | > 0 | Judgment: each is data the drive could not return intact |
 | NVMe percentage used; SSD life left | >= 90; <= 10 | Judgment: near the vendor's rated endurance, so plan a replacement |
-| Temperature | HDD > 50 C, SSD > 70 C | Backblaze found no link between temperature and failure inside the makers' range, up to 60 C [4]. Google saw a rise only at the high end, mostly on drives 3 years and older [2]. 50 leaves a 10 C margin; 70 is a guess |
+| Temperature | SATA HDD > 50 C, SAS HDD > 60 C, SSD > 70 C | Backblaze found no link between temperature and failure inside the makers' range, up to 60 C [4]. Google saw a rise only at the high end, mostly on drives 3 years and older [2]. 50 leaves a 10 C margin. SAS: owner's choice 2026-12-28; the EH0146FAWJB drives report a trip temperature of 65 C. 70 is a guess |
 | UDMA CRC (199) | none, shown only | Usually the cable or backplane |
 | Thin pool data, metadata | > 85%, > 80% (alert only) | Judgment |
 
@@ -63,8 +63,8 @@ Across Backblaze's fleet 76.7% of failed drives had at least one of 5, 187, 188,
 What real drives showed on 2026-12-28:
 
 - Samsung SATA SSDs report no life-left value, only a raw wear-leveling count, so their wear is shown and never judged.
-- SAS disks have run at 49 to 55 C, so the 50 C limit (chosen for SATA) marks some of them degraded.
-- `disk_id` can change for one disk (NVMe did). Its history then splits in two.
+- SAS disks run at 50 to 55 C, which is why their limit is 60 C and not SATA's 50.
+- NVMe `disk_id` changed once, from `nvme-eui.*` to model and serial, so their earlier samples sit under the old id.
 
 ## Alerts
 
