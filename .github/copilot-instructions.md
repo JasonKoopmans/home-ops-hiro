@@ -41,7 +41,7 @@ This file holds the rules that apply to every change. Rules for one area sit bes
 | Working in | Read |
 |---|---|
 | `talos/` | `talos/AGENTS.md`: topf, the 1.14 config contract, the apply procedure |
-| `kubernetes/apps/monitoring/kube-prometheus-stack/` | its `AGENTS.md`: alert rule shape, routing, promtool testing, listing what already alerts |
+| `kubernetes/apps/monitoring/kube-prometheus-stack/` | its `AGENTS.md`: alert rule shape, routing, promtool testing, listing what already alerts, previewing a dashboard |
 | `kubernetes/apps/monitoring/alloy/` | its `AGENTS.md`: testing a log pipeline change before it hot-reloads cluster-wide |
 | `kubernetes/apps/lifeos/` | its `AGENTS.md`: the one app whose PVC holds state Git lacks |
 | `.devcontainer/` | `.devcontainer/AGENTS.md`: arm64 container, mise, rebuild rules |

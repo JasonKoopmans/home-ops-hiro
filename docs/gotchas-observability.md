@@ -251,6 +251,19 @@ about 37% real use):
   on any further datasource that serves the same rules. It only affects the Alerting pages: a dashboard panel that reads `ALERTS` queries
   one datasource, so duplicates there have another cause.
 
+## Hosts outside the cluster that push through Alloy
+
+The Proxmox hosts, the Plex container and the NAS VM (`platform=~"proxmox|plex|nas"`). `HostPushMetricsMissing` covers one
+going silent.
+
+- **An LXC container's CPU, load, disk I/O and temperature series are its Proxmox host's**, covering every guest on that
+  host. Its own are memory, filesystems and pressure (`node_pressure_*`). Over 24 hours the Plex container's CPU seconds
+  matched its host's in every mode (checked 2026-12-28). A VM's series are its own.
+- **NFS mounts of one server filesystem share one set of `mountstats` counters on the client.** A ratio per export is right;
+  a sum over exports counts the same requests more than once. Take `max by (operation)` instead (checked 2026-12-28).
+- **Samples arrive once a minute**, so give `rate()` at least `[5m]` in dashboards
+  (`kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md`, *Dashboards*).
+
 ## Known blind spots
 
 - **The OPNsense ping alerts cannot fire** (`docs/revisit-register.md` #18): `OpnSenseGatewayPacketLossHigh` and
