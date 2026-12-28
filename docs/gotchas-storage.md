@@ -232,7 +232,7 @@ the Talos `UserVolumeConfig` in `talos/all/05-machine-volumes.yaml`. A change is
 
 ## A shared ReadWriteOnce volume pins its users together
 
-`qbittorrent-downloads` (4Gi, RWO) is mounted by both `qbittorrent` and `bookshelf` (`existingClaim` in both). bookshelf has a
+`qbittorrent-downloads` (10Gi, RWO) is mounted by both `qbittorrent` and `bookshelf` (`existingClaim` in both). bookshelf has a
 required podAffinity to qbittorrent; qbittorrent has none. Deleting only the qbittorrent pod to rebalance (2026-10-09) sent it
 to another node where the volume could not attach: `ContainerCreating` with `FailedAttachVolume ... already used by pod(s)
 <old qbittorrent>, bookshelf-...`, and no image pull started. Delete the **bookshelf** pod too: the replacement schedules onto

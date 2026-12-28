@@ -17,7 +17,9 @@ kind: PersistentVolumeClaim
 metadata:
   name: qbittorrent-downloads
   labels:
-    # Downloads can be fetched again, so no S3 backups: daily local snapshot only.
+    # No S3 backups: daily local snapshot only. Downloads can be fetched again, but
+    # bookshelf also keeps its library here (media/books, 1 file, 4.6MB, checked
+    # 2026-12-28), and that is no longer backed up either.
     # `source` makes Longhorn copy the job group from this PVC onto the volume. The
     # class stays `longhorn` because it cannot change on an existing PVC.
     recurring-job.longhorn.io/source: enabled
