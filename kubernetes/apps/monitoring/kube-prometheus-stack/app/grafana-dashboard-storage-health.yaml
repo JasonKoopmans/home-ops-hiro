@@ -1,0 +1,1508 @@
+---
+# Storage health: every physical disk, ZFS pools and LVM thin pools on the Proxmox hosts.
+# Thresholds and their sources: docs/storage-health.md. Alerts: prometheusrule-disk-health.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-storage-health
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  storage-health.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "graphTooltip": 1,
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Failing disks",
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 0,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "count(host_disk:smart_state{host=~\"$$host\"} == 2) or vector(0)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Warning disks",
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 4,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "count(host_disk:smart_state{host=~\"$$host\"} == 1) or vector(0)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Unknown (no SMART data)",
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 8,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "count(host_disk:smart_state{host=~\"$$host\"} == -1) or vector(0)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Healthy disks",
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 12,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "count(host_disk:smart_state{host=~\"$$host\"} == 0) or vector(0)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "ZFS pools not online",
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 16,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "count(node_zfs_zpool_state{platform=\"proxmox\", host=~\"$$host\", state!=\"online\"} == 1) or vector(0)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Oldest disk metrics file",
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 20,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "max(time() - node_textfile_mtime_seconds{file=~\".*proxmox_disk.prom\", host=~\"$$host\"}) or vector(-1)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "gray",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 0
+                  },
+                  {
+                    "color": "red",
+                    "value": 1200
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "-1": {
+                      "text": "no collector"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 7,
+          "type": "table",
+          "title": "Disks (click a disk id to drill down)",
+          "gridPos": {
+            "h": 14,
+            "w": 24,
+            "x": 0,
+            "y": 4
+          },
+          "targets": [
+            {
+              "expr": "max by (host, disk_id, device, disk_type, media_type) (host_disk:smart_state{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_health{host=~\"$$host\", status=\"passed\"} or proxmox_disk_smart_health{host=~\"$$host\", status=\"failed\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_temperature_celsius{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_power_on_hours{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "D"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_reallocated_sectors{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "E"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_current_pending_sectors{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "F"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_offline_uncorrectable{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "G"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_reported_uncorrectable_errors{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "H"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_scsi_grown_defect_list{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "I"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_scsi_uncorrected_errors{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "J"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_media_errors{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "K"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_udma_crc_errors{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "L"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_percentage_used{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "M"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_ssd_life_left_percent{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "N"
+            }
+          ],
+          "description": "State: Failing = the drive's own verdict is bad or NVMe critical warning. Warning = the drive says passed but a counter or temperature is past a threshold (docs/storage-health.md). Unknown = no SMART data, which is not the same as failing. A dash means the drive does not report that value (SAS has no ATA attributes).",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "host": "Host",
+                  "disk_id": "Disk id",
+                  "device": "Device",
+                  "disk_type": "Type",
+                  "media_type": "Media",
+                  "Value #A": "State",
+                  "Value #B": "Verdict",
+                  "Value #C": "Temp",
+                  "Value #D": "Power-on hours",
+                  "Value #E": "Reallocated",
+                  "Value #F": "Pending",
+                  "Value #G": "Offline uncorr.",
+                  "Value #H": "Reported uncorr.",
+                  "Value #I": "SAS grown defects",
+                  "Value #J": "SAS uncorr.",
+                  "Value #K": "NVMe media errors",
+                  "Value #L": "CRC (cable)",
+                  "Value #M": "NVMe used %",
+                  "Value #N": "SSD life left %"
+                },
+                "indexByName": {
+                  "Value #A": 0,
+                  "host": 1,
+                  "device": 2,
+                  "disk_id": 3,
+                  "disk_type": 4,
+                  "media_type": 5,
+                  "Value #B": 6,
+                  "Value #C": 7,
+                  "Value #D": 8,
+                  "Value #E": 9,
+                  "Value #F": 10,
+                  "Value #G": 11,
+                  "Value #H": 12,
+                  "Value #I": 13,
+                  "Value #J": 14,
+                  "Value #K": 15,
+                  "Value #L": 16,
+                  "Value #M": 17,
+                  "Value #N": 18
+                }
+              }
+            },
+            {
+              "id": "sortBy",
+              "options": {
+                "sort": [
+                  {
+                    "field": "State",
+                    "desc": true
+                  }
+                ]
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "-",
+              "custom": {
+                "align": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "State"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "-1": {
+                            "text": "Unknown",
+                            "color": "gray"
+                          },
+                          "0": {
+                            "text": "Healthy",
+                            "color": "green"
+                          },
+                          "1": {
+                            "text": "Warning",
+                            "color": "orange"
+                          },
+                          "2": {
+                            "text": "Failing",
+                            "color": "red"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Verdict"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {
+                            "text": "FAILED",
+                            "color": "red"
+                          },
+                          "1": {
+                            "text": "passed",
+                            "color": "text"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk id"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Drill down",
+                        "url": "/d/storage-health/storage-health?var-host=$${__data.fields.Host}&var-disk=$${__value.raw}&$${__url_time_range}"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 330
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Host"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Device"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Type"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 70
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Media"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 70
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Temp"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 51
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "unit",
+                    "value": "celsius"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Power-on hours"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "NVMe used %"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 100
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Reallocated"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Pending"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Offline uncorr."
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Reported uncorr."
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "SAS grown defects"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "SAS uncorr."
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "NVMe media errors"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "CRC (cable)"
+                },
+                "properties": [
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm"
+          }
+        },
+        {
+          "id": 8,
+          "type": "table",
+          "title": "ZFS pool state",
+          "gridPos": {
+            "h": 9,
+            "w": 8,
+            "x": 0,
+            "y": 18
+          },
+          "targets": [
+            {
+              "expr": "max by (host, zpool, state) (node_zfs_zpool_state{platform=\"proxmox\", host=~\"$$host\"}) == 1",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true
+                },
+                "indexByName": {
+                  "host": 0,
+                  "zpool": 1,
+                  "state": 2
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "host"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "state"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "online": {
+                            "color": "green"
+                          },
+                          "degraded": {
+                            "color": "orange"
+                          },
+                          "faulted": {
+                            "color": "red"
+                          },
+                          "offline": {
+                            "color": "red"
+                          },
+                          "unavail": {
+                            "color": "red"
+                          },
+                          "removed": {
+                            "color": "red"
+                          },
+                          "suspended": {
+                            "color": "red"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 9,
+          "type": "bargauge",
+          "title": "LVM thin pool used",
+          "gridPos": {
+            "h": 9,
+            "w": 8,
+            "x": 8,
+            "y": 18
+          },
+          "targets": [
+            {
+              "expr": "proxmox_lvm_thinpool_data_percent{host=~\"$$host\"}",
+              "legendFormat": "{{host}} {{vg}}/{{lv}} data",
+              "refId": "A"
+            },
+            {
+              "expr": "proxmox_lvm_thinpool_metadata_percent{host=~\"$$host\"}",
+              "legendFormat": "{{host}} {{vg}}/{{lv}} metadata",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 80
+                  },
+                  {
+                    "color": "red",
+                    "value": 90
+                  }
+                ]
+              },
+              "noValue": "no LVM data"
+            },
+            "overrides": []
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 10,
+          "type": "bargauge",
+          "title": "Volume group allocated",
+          "gridPos": {
+            "h": 9,
+            "w": 8,
+            "x": 16,
+            "y": 18
+          },
+          "targets": [
+            {
+              "expr": "proxmox_vg_used_percent{host=~\"$$host\"}",
+              "legendFormat": "{{host}} {{vg}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "noValue": "no LVM data"
+            },
+            "overrides": []
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 11,
+          "type": "row",
+          "title": "Disk drill-down: $$disk",
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 27
+          },
+          "collapsed": false
+        },
+        {
+          "id": 12,
+          "type": "state-timeline",
+          "title": "State",
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 28
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (host_disk:smart_state{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "type": "range",
+                  "options": {
+                    "from": -1.0,
+                    "to": -1.0,
+                    "result": {
+                      "text": "Unknown",
+                      "color": "gray"
+                    }
+                  }
+                },
+                {
+                  "type": "range",
+                  "options": {
+                    "from": 0.0,
+                    "to": 0.0,
+                    "result": {
+                      "text": "Healthy",
+                      "color": "green"
+                    }
+                  }
+                },
+                {
+                  "type": "range",
+                  "options": {
+                    "from": 1.0,
+                    "to": 1.0,
+                    "result": {
+                      "text": "Warning",
+                      "color": "orange"
+                    }
+                  }
+                },
+                {
+                  "type": "range",
+                  "options": {
+                    "from": 2.0,
+                    "to": 2.0,
+                    "result": {
+                      "text": "Failing",
+                      "color": "red"
+                    }
+                  }
+                }
+              ],
+              "custom": {
+                "fillOpacity": 80
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "showValue": "auto",
+            "legend": {
+              "showLegend": false
+            }
+          }
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "Temperature",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 32
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (proxmox_disk_temperature_celsius{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} temperature",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "custom": {
+                "spanNulls": true
+              },
+              "noValue": "no data: not reported by this drive, or SMART not collected"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "Power-on hours",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 32
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (proxmox_disk_power_on_hours{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} hours",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "spanNulls": true
+              },
+              "noValue": "no data: not reported by this drive, or SMART not collected"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 15,
+          "type": "timeseries",
+          "title": "Bad sectors (ATA)",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 40
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (proxmox_disk_smart_reallocated_sectors{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} reallocated (5)",
+              "refId": "A"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_current_pending_sectors{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} pending (197)",
+              "refId": "B"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_offline_uncorrectable{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} offline uncorrectable (198)",
+              "refId": "C"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_reallocated_event_count{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} reallocation events (196)",
+              "refId": "D"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "spanNulls": true
+              },
+              "noValue": "no data: not reported by this drive, or SMART not collected"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 16,
+          "type": "timeseries",
+          "title": "Errors",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 40
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (proxmox_disk_smart_reported_uncorrectable_errors{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} reported uncorrectable (187)",
+              "refId": "A"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_command_timeout{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} command timeout (188)",
+              "refId": "B"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_udma_crc_errors{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} UDMA CRC (199)",
+              "refId": "C"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_hdd_spin_retry_count{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} spin retry (10)",
+              "refId": "D"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "spanNulls": true
+              },
+              "noValue": "no data: not reported by this drive, or SMART not collected"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 17,
+          "type": "timeseries",
+          "title": "SAS and NVMe errors",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 48
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (proxmox_disk_smart_scsi_grown_defect_list{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} grown defects",
+              "refId": "A"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_scsi_uncorrected_errors{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} SAS uncorrected",
+              "refId": "B"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_media_errors{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} NVMe media errors",
+              "refId": "C"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_critical_warning{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} NVMe critical warning",
+              "refId": "D"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "spanNulls": true
+              },
+              "noValue": "no data: not reported by this drive, or SMART not collected"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 18,
+          "type": "timeseries",
+          "title": "SSD wear",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 48
+          },
+          "targets": [
+            {
+              "expr": "max by (host) (proxmox_disk_smart_ssd_life_left_percent{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} life left %",
+              "refId": "A"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_percentage_used{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} NVMe used %",
+              "refId": "B"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_available_spare_percent{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} NVMe spare %",
+              "refId": "C"
+            },
+            {
+              "expr": "max by (host) (proxmox_disk_smart_ssd_wear_leveling_count{host=~\"$$host\", disk_id=\"$$disk\"})",
+              "legendFormat": "{{host}} wear leveling raw (177)",
+              "refId": "D"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "spanNulls": true
+              },
+              "noValue": "no data: not reported by this drive, or SMART not collected"
+            },
+            "overrides": []
+          }
+        }
+      ],
+      "schemaVersion": 39,
+      "tags": [
+        "storage",
+        "smart"
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "host",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "thanos"
+            },
+            "query": "label_values(proxmox_disk_info, host)",
+            "definition": "label_values(proxmox_disk_info, host)",
+            "refresh": 2,
+            "sort": 1,
+            "includeAll": true,
+            "multi": true,
+            "allValue": ".*",
+            "current": {
+              "text": "All",
+              "value": "$$__all"
+            }
+          },
+          {
+            "name": "disk",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "thanos"
+            },
+            "query": "label_values(proxmox_disk_info{host=~\"$$host\", disk_id!~\"zd.*\"}, disk_id)",
+            "definition": "label_values(proxmox_disk_info{host=~\"$$host\", disk_id!~\"zd.*\"}, disk_id)",
+            "refresh": 2,
+            "sort": 1
+          }
+        ]
+      },
+      "time": {
+        "from": "now-30d",
+        "to": "now"
+      },
+      "refresh": "5m",
+      "title": "Storage health",
+      "uid": "storage-health"
+    }

@@ -17,6 +17,7 @@ resources:
   - ./grafana-dashboard-proxmox-compute.yaml
   - ./grafana-dashboard-aws-cost.yaml
   - ./grafana-dashboard-renovate.yaml
+  - ./grafana-dashboard-storage-health.yaml
   - ./prometheusrule-n8n.yaml
   - ./prometheusrule-renovate.yaml
   - ./prometheusrule-minio.yaml
@@ -38,6 +39,7 @@ resources:
   - ./prometheusrule-admission.yaml
   - ./prometheusrule-alloy.yaml
   - ./prometheusrule-priority-classes.yaml
+  - ./prometheusrule-disk-health.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml
   - ./httproute-alertmanager.yaml
