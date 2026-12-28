@@ -280,6 +280,9 @@
       // the server on a volume that holds the only in-cluster copy of the recordings, and the
       // chart has no probes, so a crash-looping server can still pass as a good
       // upgrade. Merge by hand after a Longhorn snapshot, as for Silo above.
+      // Silo publishes its own chart (oci://ghcr.io/pgsty/charts/silo, checked
+      // 2026-12-28). It is not used here, and no rule in this file holds it: add it
+      // to the Silo rule above before switching, or its minors will auto-merge.
       description: "Never auto-merge the MinIO chart: upstream is archived and it runs Silo's data",
       matchDatasources: ["helm"],
       matchPackageNames: ["minio"],
