@@ -22,7 +22,7 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
 | Plex log files | Server and scanner logs to Loki, debug lines dropped, tokens redacted before sending. The transcoder file is left out: it is XML and may hold user and device details, and the collector records the same facts |
 | TV tuner | HDHomeRun, include its signal status |
 | Builder's access | SSH to the Plex container and the NAS **while this plan is being implemented, not after**: read-only checks, and test runs of the unreleased collector as the `plex` user, which reads the Plex token in memory. No other host |
-| Disk alerts | Four: drive failing, unreadable sectors, SMART stopped, no SMART data. Defined under H2 |
+| Disks | One simple state per disk here: healthy, degraded, failing, or unknown. The definition, the detail and every disk alert belong to the *Storage health* dashboard for all drives, designed in its own session. This replaces the disk alerts first planned here |
 | "Host gone silent" alert | All Proxmox hosts, the Plex container and the NAS |
 | When | During the migration soak (to 2027-01-10): the work restarts only Alloy. Still needs the owner's separate go |
 | GPU | Sample real engine load on the two possible Plex hosts, `vm03` and `vm01` |
@@ -49,7 +49,7 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
 | Plex background work (analysis, scans, commercial skip) | none | everything | C2 |
 | Proxmox host CPU, memory, disk I/O, pressure, NIC, temperature | `node_*` | none | |
 | NFS latency as Plex sees it | request counts only | no latency | C4 (`mountstats`) |
-| ZFS pool state | `node_zfs_zpool_state` | capacity, vdev errors, scrub age | C3 |
+| ZFS pool state | `node_zfs_zpool_state` | capacity, vdev errors, scrub age | C3 collects, *Storage health* shows |
 | Disk SMART | broken, see above | everything | C1 |
 | GPU load | none | everything | C5 |
 | Plex up, sessions, transcodes, players | none | everything | C2 |
@@ -284,13 +284,13 @@ where to look:
 
 | Row | Panels |
 |---|---|
-| **1. Where and whether** (stats, colored) | **Plex runs on: host · NAS runs on: host**, amber when the NAS is off its usual `vm06` · Plex answering · streams now, split direct / hardware / software · sessions buffering · `/transcode` used % · media mounts present · Plex CPU pressure · busiest guest on the Plex host · GPU video busy · NAS answering and NFS read latency · replication age · oldest backup age · disks and pools healthy · firing alerts |
+| **1. Where and whether** (stats, colored) | **Plex runs on: host · NAS runs on: host**, amber when the NAS is off its usual `vm06` · Plex answering · streams now, split direct / hardware / software · sessions buffering · `/transcode` used % · media mounts present · Plex CPU pressure · busiest guest on the Plex host · GPU video busy · NAS answering and NFS read latency · replication age · oldest backup age · worst disk state and how many are unknown, pools online · firing alerts |
 | **2. Playing now** | Table: title, user, player, platform, decision, video and audio decision, GPU decode and encode, speed, throttled, state, bandwidth, live · streams over time by decision and by player platform · playback history from the journal events |
 | **3. Plex container** | Its own CPU use (`proxmox_guest_cpu_seconds_total`) and pressure · memory (the RAM disk counts inside it) · `/transcode` over time · data volume free · service state · background activities and process counts · Plex network throughput |
 | **4. Plex hosts: `vm03` and `vm01`, side by side** | Header per host: "Plex is here" or "standby" · **CPU cores used, stacked by guest, plus "host itself"** (host total minus the guests: ZFS, replication, backups), with the core count as a line · CPU waiting by guest · memory by guest and free · load, labelled "whole host" · GPU engine busy and clock · disk latency, NIC throughput and errors, temperature |
 | **5. NAS and NFS** | NFS latency and retransmits from the client · server ops · NAS CPU, memory, disk latency and busy % · space per media filesystem |
 | **6. NAS hosts: `vm06` and `vm05`, side by side** | Header per host: "NAS is here" or "standby" · the same panels as row 4, without the GPU · media pool state and per-disk latency on each, since the standby holds the replica |
-| **7. Disk and pool health** | SMART table (host, disk, health, temperature, pending, reallocated) · pool state, capacity, errors, scrub age |
+| **7. Disk and pool state** | One word per disk of the four hosts above, from `host_disk:smart_state`, linked to *Storage health* for the reason · pool online or not |
 | **8. Resilience** | **Placement over time** (state timeline per workload, so a move lines up with a symptom) · HA state · replication age, duration, failures · backup age per guest · PBS datastore used · which guests are running |
 | **9. TV tuner** | Tuners in use · signal strength, quality and symbol quality |
 | **10. Logs** | Plex errors and warnings · kernel and journal errors from the two guests and their hosts · NFS, ZFS, HA and SMART messages |
@@ -302,6 +302,19 @@ Plex has its partner (migration Phase 7), `vm01` is shown as "no failover yet". 
 of guests is not.
 
 No hostname of the Plex container appears in the manifest: select `platform="plex"`, and use `role` for placement.
+
+### Disk state, from *Storage health*
+
+| `host_disk:smart_state` | Shown as | Color |
+|---|---|---|
+| 2 | failing | red |
+| 1 | degraded | amber |
+| 0 | healthy | green |
+| -1, or no series | unknown | grey, never green |
+
+Labels used here: `host` and `disk_id`. The row links to dashboard `storage-health` with `var-disk=<disk_id>`. Which SMART value
+leads to which state is decided and documented there, not here. The name and values come from that session's draft
+(2026-12-28); the requirements were sent to it, so check them against the merged rule before building the row.
 
 ### H2. `prometheusrule-plex.yaml`
 
@@ -315,32 +328,14 @@ notification when a replication or backup job **fails**; the two staleness rules
 | `HostPlexCollectorStale` | `time() - plex_collector_last_success_timestamp_seconds > 600 or absent(plex_up)` | 10m |
 | `HostProxmoxStateStale` | `count by (host) (node_uname_info{platform="proxmox"}) unless count by (host) (time() - proxmox_state_collector_last_success_timestamp_seconds < 900)` | 15m |
 | `HostPlexMediaMountMissing` | `(count by (host) (node_filesystem_size_bytes{platform="plex", fstype="nfs4"}) or 0 * count by (host) (node_uname_info{platform="plex"})) < 3 or max by (host) (node_filesystem_device_error{platform="plex", fstype="nfs4"}) == 1` | 10m |
-| `HostZfsPoolNotOnline` | `node_zfs_zpool_state{platform="proxmox", state!="online"} == 1` | 5m |
 | `HostReplicationStale` | `time() - max by (replication_job, guest) (proxmox_replication_last_sync_timestamp_seconds) > 3600 or max by (replication_job, guest) (proxmox_replication_fail_count) >= 3` | 15m |
 | `HostBackupStale` | `time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds) > 36 * 3600` | 30m |
-| `HostDiskFailing` | `proxmox_disk_smart_health{status="failed"} == 0 or proxmox_disk_smart_critical_warning > 0` | 10m |
-| `HostDiskUnreadableSectors` | `proxmox_disk_smart_current_pending_sectors > 0 or proxmox_disk_smart_offline_uncorrectable > 0 or delta(proxmox_disk_smart_scsi_uncorrected_errors[1d]) > 0 or delta(proxmox_disk_smart_media_errors[1d]) > 0` | 30m |
-| `HostDiskSmartStopped` | `(last_over_time((proxmox_disk_smart_collect_success == 1)[2d:5m]) unless (proxmox_disk_smart_collect_success == 1)) and on (host) node_uname_info{platform="proxmox"} or time() - node_textfile_mtime_seconds{file=~".*proxmox_disk.prom"} > 1200` | 30m |
-| `HostDiskNoSmartData` | `absent(proxmox_disk_smart_collect_success == 1)` | 30m |
 
-What the four disk alerts mean:
-
-| Alert | In plain words | What it does not say |
-|---|---|---|
-| Failing | **The drive's own verdict is bad.** SATA: the overall self-assessment is anything but `PASSED`. SAS: the health status is anything but `OK`. NVMe: any critical warning flag (spare space low, too hot, reliability degraded, read-only). Replace it now | Silence is not health: drives often die without ever reporting this |
-| Unreadable sectors | **The drive has data it could not read.** SATA: any sector pending or uncorrectable. SAS and NVMe: the error count grew in the last day, because those counters are for the life of the drive | Not proof that it is dying. Check the pool and the last backup, then plan a replacement |
-| SMART stopped | A disk that reported in the last two days no longer does, or the collector has not run for 20 minutes | May be the collector, a cable or the drive |
-| No SMART data | No disk on any host reports: the state found on 2026-12-28 | |
-
+**No disk or pool alert is written here.** They belong to *Storage health* (`prometheusrule-disk-health.yaml`), as do temperature
+and wear.
 
 Notes for whoever writes them:
 
-- `platform="proxmox"` on the ZFS rule matters: the Plex container also reports its host's pools and would double the alert.
-- SMART: test `status="failed"`, not health 0, which also means "unknown". The two USB virtual disks on `vm01` never return SMART
-  data; these rules stay quiet about them because they never succeeded.
-- A pending sector can stay for good on an old disk. Silence that one `disk_id`, not the rule.
-- The other alerts proposed in the private `docs/runbooks/disk-health.md` are left out on purpose. Growth of reallocated
-  sectors is shown in row 7.
 - `HostPushMetricsMissing` clears by itself after two days, and also fires for a host switched off on purpose: silence it then.
 - These series carry `host`, not `namespace` or `node`; name the host in the summary.
 - A backup rule fires forever for a guest that was removed but still has backups. Limit it to guests that
@@ -412,7 +407,7 @@ Logs:
 
 | Step | Work | Done when |
 |---|---|---|
-| 0 | Owner's go. Open decision answered. C1 applied by its own session | `count(proxmox_disk_smart_collect_success == 1) > 0` |
+| 0 | Owner's go. C1 applied and *Storage health* merged, by their own sessions. Only row 7 needs them: if they are late, build the rest and add row 7 after | `count(host_disk:smart_state >= 0) > 0` |
 | 1 | Fixtures | Saved and cleaned; field names in C2 and C3 corrected in this doc |
 | 2 | Private PR 1: shared pattern, C2, C4, C6 | Offline tests and lint pass; other hosts' rendered Alloy config is unchanged |
 | 3 | Owner applies to the two guests | `plex_up == 1`; `plex_tuner_up == 1`; `count(node_mountstats_nfs_operations_requests_total{platform="plex"}) > 0`; `{job="plex"}` has lines; the token count over it is 0 |
@@ -430,12 +425,6 @@ Token count for step 3 (it must return nothing):
 ```logql
 sum(count_over_time({platform="plex"} |~ `(?i)(token|claim)[a-z]{0,2}["']?\s*(=|:|%3D|%253D|\()\s*["']?[A-Za-z0-9._~+/-]{6,}` [24h]))
 ```
-
-## Open decisions for the owner
-
-| # | Decision | Recommendation |
-|---|---|---|
-| 1 | Add a disk temperature alert? Rows 4 and 7 show temperature, but nothing alerts on it today, except that an NVMe drive over its own limit counts as failing | Yes: `HostDiskHot`, `proxmox_disk_temperature_celsius{media_type="hdd"} > 50 or proxmox_disk_temperature_celsius{media_type="ssd"} > 70` for 30m. Both limits are guesses until C1 is applied, since no hard disk temperature is collected yet. Set them from the first two weeks |
 
 ## Known and accepted
 
