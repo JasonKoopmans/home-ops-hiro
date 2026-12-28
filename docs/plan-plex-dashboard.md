@@ -129,8 +129,17 @@ Every host reports HA and backups, so queries and rules take `max by (...)` over
 
 ### C5. GPU, on `vm03` and `vm01`
 
-Install `intel-gpu-tools`; a service samples `intel_gpu_top -J` and writes
-`proxmox_gpu_engine_busy_ratio{engine}` and `proxmox_gpu_frequency_hertz`. Check the JSON it really emits first.
+Everything is installed by Ansible, nothing by hand: the `intel-gpu-tools` package, the sampling script, its systemd service
+and the textfile output. Put it in the `alloy` role beside the disk collector, behind a variable that is off by default and
+set for `vm03` and `vm01` only, so adding a host later is one inventory line. The owner runs the playbook, check mode first.
+
+The service samples `intel_gpu_top -J` and writes `proxmox_gpu_engine_busy_ratio{engine}` and
+`proxmox_gpu_frequency_hertz`. Check the JSON it really emits first.
+
+**Not on other hosts.** The metric is only useful where Plex can run. `vm05` and `vm06` are not candidates: `vm06`'s video
+hardware cannot convert HEVC, `vm05`'s is a generation older than the current pair's and that host is short of memory, and
+running Plex beside the NAS would let one host failure take both. Revisit if a host gets newer hardware or joins the Plex
+pair.
 
 ### C6. Plex logs and redaction, on the Plex container
 
