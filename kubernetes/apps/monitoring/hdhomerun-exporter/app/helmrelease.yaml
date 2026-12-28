@@ -1,0 +1,82 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hdhomerun-exporter
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hdhomerun-exporter
+  interval: 1h
+  values:
+    controllers:
+      hdhomerun-exporter:
+        # One poller at a time: two would push the same lines.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/library/python
+              tag: 3.15-alpine
+            command: ["python", "/app/exporter.py"]
+            env:
+              # HDHomeRun CONNECT on the home LAN. Only GET requests are sent to it.
+              DEVICE_URL: http://192.168.1.131
+              LOKI_URL: http://loki.monitoring.svc.cluster.local:3100
+              POLL_INTERVAL_SECONDS: "30"
+              PORT: &port 9100
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *probes
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            # Unmeasured guess for a new workload (a stdlib python HTTP server
+            # idles in the low tens of Mi); revisit against the 14d peak once it
+            # has run (checked 2026-12-28: never run in the cluster; see
+            # copilot-instructions.md, Resource Requests & Limits).
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 96Mi
+    defaultPodOptions:
+      priorityClassName: homelab-critical
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+    service:
+      app:
+        controller: hdhomerun-exporter
+        ports:
+          http:
+            port: *port
+    serviceMonitor:
+      app:
+        serviceName: hdhomerun-exporter
+        endpoints:
+          - port: http
+            path: /metrics
+            interval: 30s
+    persistence:
+      script:
+        type: configMap
+        name: hdhomerun-exporter-script
+        globalMounts:
+          - path: /app
+            readOnly: true
