@@ -526,7 +526,7 @@ data:
           "description": "Disks of the two Plex hosts and the two NAS hosts.",
           "targets": [
             {
-              "expr": "max(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\"})",
+              "expr": "max(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
@@ -606,7 +606,7 @@ data:
           "description": "",
           "targets": [
             {
-              "expr": "count(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\"} == -1) or 0 * count(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\"})",
+              "expr": "count(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"} == -1) or 0 * count(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
@@ -725,10 +725,10 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "",
+          "description": "Plex, the NAS, and the hosts they run on or fail over to. Alerts for other hosts are not counted.",
           "targets": [
             {
-              "expr": "count(ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|PushMetrics|Nas|Disk|Zfs|Lvm).*\"}) or vector(0)",
+              "expr": "count(ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d]))) or vector(0)",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
@@ -1988,9 +1988,10 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
+          "description": "USB virtual disks are left out: they cannot report SMART data.",
           "targets": [
             {
-              "expr": "max by (host, disk_id, media_type) (host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\"})",
+              "expr": "max by (host, disk_id, media_type) (host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,

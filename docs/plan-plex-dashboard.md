@@ -77,6 +77,8 @@ Checked 2026-12-28.
 | NFS counters | Two exports of one NAS filesystem share one set of counters on the client. Per-export ratios are right; sums over exports count twice |
 | Rate windows | Panels use a fixed `[5m]`: samples arrive once a minute, and Grafana's `$__rate_interval` came out too short and drew nothing |
 | Row 1 | Plex placement, busiest guest, GPU, replication age and backup age wait for C3 and C5 |
+| Disks in rows 1 and 7 | USB virtual disks are left out: they cannot report SMART data |
+| Firing alerts | Disk and pool alerts count only for `vm01`, `vm03`, `vm05` and `vm06` |
 | Row 3 | Plex's own CPU use waits for C3 |
 | Row 7 | Built in stage 1: its metric already existed. Rows 4, 6 and 8 wait for C3 |
 | Rule tests | `python3 scripts/plex-rules.test.py --mutate` |
