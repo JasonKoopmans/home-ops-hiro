@@ -413,6 +413,24 @@
       automerge: false,
     },
     {
+      // Bookshelf tags are `<edition>-v<a>.<b>.<c>.<build>` (`hardcover-v0.4.20.129`).
+      // Renovate's default docker versioning cannot read a tag that starts with text,
+      // so it skipped the image without a warning: the pin stayed on the April 2026
+      // build until this rule was added (checked 2026-12-27). `compatibility` keeps the
+      // edition, so `hardcover` is never moved to `softcover`.
+      // The build number is required, so the shorter `hardcover-v0.4.21` tag is ignored.
+      //
+      // `automerge: false`: the app is parked at 0 replicas, so an automerged bump
+      // would only be tried out at the next manual start, long after the merge, and it
+      // keeps its database on a PVC. ghcr.io gives no release date, so the cooldown
+      // does not apply either.
+      description: "Track Bookshelf's prefixed tags, and never automerge them",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/pennydreadful/bookshelf"],
+      versioning: "regex:^(?<compatibility>[a-z]+)-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$",
+      automerge: false,
+    },
+    {
       // The CRDs lead and the stack follows, so the CRDs soak on the running
       // operator before the chart that needs them rolls. That is why this is
       // not a Renovate group: a group is one commit, and Flux would apply both
