@@ -1,0 +1,67 @@
+# Blind spots of the Plex view: no performance alerts. The metrics come from
+# plex-collector.service and Alloy on the two media guests and the Proxmox hosts
+# (home-ops-private, role alloy). Design: docs/plan-plex-dashboard.md (H2).
+# Disk and pool alerts are in prometheusrule-disk-health.yaml.
+#
+# Tests are not run by CI: python3 scripts/plex-rules.test.py
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: plex-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: plex.rules
+      rules:
+        # Hosts outside the cluster push; NodeExporterDown does not see them. Clears by
+        # itself after two days, and fires for a host switched off on purpose: silence it.
+        - alert: HostPushMetricsMissing
+          expr: |
+            count by (host) (present_over_time(node_uname_info{platform=~"plex|nas|proxmox"}[2d]))
+            unless count by (host) (node_uname_info{platform=~"plex|nas|proxmox"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $$labels.host }} has stopped pushing metrics"
+            description: No node_uname_info from {{ $$labels.host }} for 10 minutes. Check the host, then Alloy on it. Silence this if it was switched off on purpose.
+
+        - alert: HostPlexDown
+          expr: plex_up == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Plex does not answer on {{ $$labels.host }}
+            description: The collector on {{ $$labels.host }} has had no answer from Plex's /identity for 5 minutes. Check plexmediaserver.service and the media mounts.
+
+        # The collector's timestamp stays fresh while Plex is down (HostPlexDown covers
+        # that) and goes stale when Plex refuses the API, for example a bad token.
+        - alert: HostPlexCollectorStale
+          expr: |
+            time() - plex_collector_last_success_timestamp_seconds > 600
+            or absent(plex_up)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: No current data from the Plex collector
+            description: plex_up is absent, or the collector has not read the Plex API for over 10 minutes, so the Plex view and HostPlexDown cannot be trusted. Check plex-collector.service and its journal.
+
+        # Three NFS media mounts are expected. The second term makes a host with none
+        # count as 0, and a host that stopped pushing is left to HostPushMetricsMissing.
+        - alert: HostPlexMediaMountMissing
+          expr: |
+            (
+              count by (host) (node_filesystem_size_bytes{platform="plex", fstype="nfs4"})
+              or 0 * count by (host) (node_uname_info{platform="plex"})
+            ) < 3
+            or max by (host) (node_filesystem_device_error{platform="plex", fstype="nfs4"}) == 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: A media mount is missing or failing on {{ $$labels.host }}
+            description: Fewer than the three NFS media mounts answer on {{ $$labels.host }}. Check nas01 and nfs-server.service; Plex hangs on a mount whose server is gone.

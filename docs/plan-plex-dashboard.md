@@ -1,7 +1,8 @@
 # Plan: a Grafana view for diagnosing Plex
 
-> **Status:** design, not built (2026-12-28). **Do not start until this plan is merged and the owner says go.** Retire this doc when the dashboard and its collectors are live
-> ([README](README.md), *Retiring a finished plan*).
+> **Status:** stage 1 built (2026-12-28): C2, C4, C6, and the parts of H1 and H2 that need only those. Acceptance with the owner
+> is still open. C3, C5 and the panels and alerts that need them are not built. Retire this doc when the dashboard and its
+> collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
 querying the same signals.
@@ -60,6 +61,25 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
 | Plex log files | not shipped | everything | C6 |
 | Journal logs, both guests and hosts | Loki, 14 days | none | |
 | Alert when a pushing host goes silent | none (`NodeExporterDown` covers cluster nodes only) | alert | H2 |
+
+## Stage 1 as built: what differs from the design
+
+Checked 2026-12-28.
+
+| Topic | As built |
+|---|---|
+| Session field names | Matched real captures of a direct play, a transcode and Live TV (Plex 1.43.6) |
+| `plex_collector_last_success_timestamp_seconds` | Stays fresh when Plex itself is down (`HostPlexDown` says that). Goes stale when Plex answers but the sessions or activities request fails, for example a refused token |
+| `video_decision`, `audio_decision` | Empty when the item has no such stream |
+| Bad input | One malformed session is skipped, the others are still reported |
+| Stop events | `duration_seconds` leaves out time when Plex could not be asked |
+| Ansible variables | `alloy_plex_metrics_enabled`, `alloy_plex_tuner_address`, `alloy_textfile_enabled`, `alloy_plex_logs_directory`, `alloy_mountstats_operations_keep` |
+| NFS counters | Two exports of one NAS filesystem share one set of counters on the client. Per-export ratios are right; sums over exports count twice |
+| Rate windows | Panels use a fixed `[5m]`: samples arrive once a minute, and Grafana's `$__rate_interval` came out too short and drew nothing |
+| Row 1 | Plex placement, busiest guest, GPU, replication age and backup age wait for C3 and C5 |
+| Row 3 | Plex's own CPU use waits for C3 |
+| Row 7 | Built in stage 1: its metric already existed. Rows 4, 6 and 8 wait for C3 |
+| Rule tests | `python3 scripts/plex-rules.test.py --mutate` |
 
 ## Collection work: `home-ops-private`
 
@@ -314,9 +334,8 @@ No hostname of the Plex container appears in the manifest: select `platform="ple
 
 Labels: `host`, `disk_id`, `disk_type`, `media_type`. Link each row to
 `/d/storage-health/storage-health?var-host=<host>&var-disk=<disk_id>`. Which SMART value leads to which state is decided and
-documented there (`docs/storage-health.md`, *Disk state*), not here. That session confirmed this contract on 2026-12-28; it is
-not merged yet. Still with the owner there: whether an old, steady error count keeps a disk degraded. Either answer leaves
-this row unchanged.
+documented there (`docs/storage-health.md`, *Disk state*), not here. *Storage health* is merged
+(checked 2026-12-28).
 
 ### H2. `prometheusrule-plex.yaml`
 
@@ -347,6 +366,16 @@ The recording space alert already exists (`HostNasRecordingSpaceLow`). Test with
 [runbook-alert-rule-testing](runbook-alert-rule-testing.md).
 
 ## Diagnosis guide (for agents and people)
+
+Seen on real sessions (checked 2026-12-28), so these are not faults by themselves:
+
+- Live TV can show `hw_decode="false"` with `hw_encode="true"`: the broadcast is MPEG-2.
+- A throttled transcode is far enough ahead and can report speed 0. Speed under 1 matters only when not throttled.
+- Live TV speed hovers around 1, since the source arrives in real time.
+- Plex can keep reporting `playing` while a player on weak Wi-Fi is stalled. A stall on one device with an idle server points
+  at that device or its network.
+- Why Plex closed a session is written only in debug lines, which are not sent to Loki. Read the log files on the container
+  soon after: they rotate quickly.
 
 Thresholds are starting values. Normal, for comparison (95th percentile over two days, checked 2026-12-28): NAS disk reads
 1.5 to 2.6 ms, Plex CPU waiting 0.11. A full `/transcode` is common with Live TV, so check that it lines up with the symptom. Revisit after two weeks of data.

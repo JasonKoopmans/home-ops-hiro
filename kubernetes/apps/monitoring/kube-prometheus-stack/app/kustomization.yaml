@@ -40,6 +40,8 @@ resources:
   - ./prometheusrule-alloy.yaml
   - ./prometheusrule-priority-classes.yaml
   - ./prometheusrule-disk-health.yaml
+  - ./prometheusrule-plex.yaml
+  - ./grafana-dashboard-plex.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml
   - ./httproute-alertmanager.yaml
