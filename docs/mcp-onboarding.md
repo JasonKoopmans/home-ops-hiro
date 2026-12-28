@@ -108,6 +108,9 @@ OOMKilled the container; the limit is now 768Mi (~25 sessions). `--stateful` sta
 stateless per-request child would lose them between the two calls. A cap on stream
 lifetime at Envoy would not help: the ping bytes count as activity, and the session
 survives a reconnect. The fix is the client that never closes its sessions.
+n8n's MCP Client node is not such a client: memory stayed at about 61Mi from 07:00 to
+11:00 UTC on 2026-12-27 while a workflow polled through it every 15 minutes. A
+caller that speaks MCP over plain HTTP must send the `DELETE` itself.
 
 ### Check for an HTTP mode before assuming `stdio`
 
@@ -718,8 +721,18 @@ Packaging is the [init-copy pattern](#the-init-copy-supergateway-pattern).
   - `list_articles` does **not** honour `since` or `until`; filter on each article's `published` in code.
   - `mark_articles` with `read=true` is two calls, and the confirm token is held in the gateway's process memory for one session
     (5 minutes, one use). Two MCP Client nodes each open their own session, so the second fails with "The confirmation token is
-    invalid, expired, or was issued for different arguments". An AI Agent node with only `mark_articles` attached makes both calls
-    in one session and works; it avoids storing a second FreshRSS credential in n8n.
+    invalid, expired, or was issued for different arguments". Two ways work, and neither stores a second FreshRSS credential
+    in n8n:
+    - **Plain HTTP Request nodes (preferred: no model call, and no model handles the ids).** POST `initialize` with the full response
+      on and keep its `mcp-session-id` header. POST `tools/call`, and take the token from the refusal text. POST the same arguments
+      plus `confirm_token`. Then `DELETE` the session. Send that header on every call after the first, and
+      `Accept: application/json, text/event-stream` on all of them (tested 2026-12-27).
+    - An AI Agent node with only `mark_articles` attached, which makes both calls in one session.
+  - **Over plain HTTP, a refused tool call is still HTTP 200.** The reply is event-stream text: parse its `data:` line and fail the run
+    when `result.isError` is true, or a refused update looks like a success.
+  - **A `freshrss-mcp` bump can break mark-read in n8n with nothing in the manifests to show it.** The
+    [label workflow](n8n.md#the-freshrss-label-to-readwise-workflow) finds the token by matching `confirm_token="..."` in the refusal
+    text. After a bump, label one article `readwise` and check that it ends up read and labelled `readwise-added`.
   - **Do not put the FreshRSS API password in a query string.** The Google Reader `ClientLogin` call (`/api/greader.php/accounts/ClientLogin?Email=...&Passwd=...`)
     works, but FreshRSS's access log records the request line and Alloy ships it to Loki. This happened once during testing
     (one line with `Passwd=`, 2026-11-19): **rotate the API password** (FreshRSS, Settings, Profile, API management; then the
