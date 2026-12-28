@@ -1,0 +1,2836 @@
+---
+# Plex: is it working, and if not, where to look. Design: docs/plan-plex-dashboard.md (H1).
+# Stage 1: Plex, the TV tuner, the NFS storage as seen from both ends, and logs. Proxmox guest and GPU
+# rows come with stage 2. CPU, load and disk I/O of the Plex container are its host's, so none
+# of them are shown as Plex's. Flux substitutes variables here: every dollar sign is doubled.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-plex
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  plex.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "graphTooltip": 1,
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "Where and whether",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 0
+          },
+          "panels": []
+        },
+        {
+          "type": "text",
+          "title": "",
+          "transparent": true,
+          "options": {
+            "mode": "markdown",
+            "content": "#### Plex"
+          },
+          "id": 2,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 0,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Runs on",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Proxmox host of the Plex container (guest 115).",
+          "targets": [
+            {
+              "expr": "count by (host) (node_network_info{platform=\"proxmox\", device=\"veth115i0\"})",
+              "refId": "A",
+              "legendFormat": "{{host}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "unknown",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "name",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "id": 3,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 3,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Answering",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "plex_up",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": {
+                      "text": "up",
+                      "color": "transparent"
+                    },
+                    "0": {
+                      "text": "DOWN",
+                      "color": "red"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 4,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 6,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Streams now",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "count(plex_session_info{video_decision!=\"transcode\"}) or 0 * max(plex_up)",
+              "refId": "A",
+              "legendFormat": "video not converted",
+              "instant": true,
+              "range": false
+            },
+            {
+              "expr": "count(plex_session_info{video_decision=\"transcode\", hw_encode=\"true\"}) or 0 * max(plex_up)",
+              "refId": "B",
+              "legendFormat": "GPU transcode",
+              "instant": true,
+              "range": false
+            },
+            {
+              "expr": "count(plex_session_info{video_decision=\"transcode\", hw_encode=\"false\"}) or 0 * max(plex_up)",
+              "refId": "C",
+              "legendFormat": "software transcode",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 5,
+          "gridPos": {
+            "h": 3,
+            "w": 6,
+            "x": 9,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Buffering",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Plex can report playing while a player on a weak network is stalled, so 0 does not rule out a stall.",
+          "targets": [
+            {
+              "expr": "sum(plex_session_state{state=\"buffering\"}) or 0 * max(plex_up)",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 6,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 15,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "/transcode",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "RAM disk. Live TV fills it.",
+          "targets": [
+            {
+              "expr": "1 - sum(node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/transcode\"}) / sum(node_filesystem_size_bytes{platform=\"plex\", mountpoint=\"/transcode\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.6
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.8
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 7,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 18,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "CPU pressure",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time Plex waited for CPU. It does not say who had it: the host's load is not Plex's.",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"plex\"}[5m])",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 8,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 21,
+            "y": 1
+          }
+        },
+        {
+          "type": "text",
+          "title": "",
+          "transparent": true,
+          "options": {
+            "mode": "markdown",
+            "content": "#### NFS storage"
+          },
+          "id": 9,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 0,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Runs on",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Proxmox host of the VM that serves the media over NFS (guest 114).",
+          "targets": [
+            {
+              "expr": "count by (host) (node_network_info{platform=\"proxmox\", device=\"tap114i0\"})",
+              "refId": "A",
+              "legendFormat": "{{host}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "unknown",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "name",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "id": 10,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 3,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Mounts",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Three NFS mounts are expected.",
+          "targets": [
+            {
+              "expr": "count(node_filesystem_size_bytes{platform=\"plex\", fstype=\"nfs4\"}) or 0 * count(node_uname_info{platform=\"plex\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "transparent",
+                    "value": 3
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 11,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 6,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "NFS service",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "node_systemd_unit_state{platform=\"nas\", name=\"nfs-server.service\", state=\"active\"}",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "storage silent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": {
+                      "text": "up",
+                      "color": "transparent"
+                    },
+                    "0": {
+                      "text": "DOWN",
+                      "color": "red"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 12,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 9,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Read latency",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "sum(rate(node_mountstats_nfs_operations_request_time_seconds_total{platform=\"plex\", operation=\"READ\"}[5m])) / (sum(rate(node_mountstats_nfs_operations_requests_total{platform=\"plex\", operation=\"READ\"}[5m])) > 0)",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "no reads",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.02
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.05
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 13,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 12,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "CPU pressure",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time something on the storage VM waited for CPU.",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 14,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 15,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Mem pressure",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time something on the storage VM waited for memory.",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_memory_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.05
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.2
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 15,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 18,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Memory used",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "1 - sum(node_memory_MemAvailable_bytes{platform=\"nas\"}) / sum(node_memory_MemTotal_bytes{platform=\"nas\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.85
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.95
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 16,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 21,
+            "y": 4
+          }
+        },
+        {
+          "type": "text",
+          "title": "",
+          "transparent": true,
+          "options": {
+            "mode": "markdown",
+            "content": "#### Disks"
+          },
+          "id": 17,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 0,
+            "y": 7
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Worst",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Disks of the Plex hosts and the storage hosts.",
+          "targets": [
+            {
+              "expr": "max(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "unknown",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "2": {
+                      "text": "failing",
+                      "color": "red"
+                    },
+                    "1": {
+                      "text": "degraded",
+                      "color": "orange"
+                    },
+                    "0": {
+                      "text": "healthy",
+                      "color": "transparent"
+                    },
+                    "-1": {
+                      "text": "unknown",
+                      "color": "#808080"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "links": [
+            {
+              "title": "Storage health",
+              "url": "/d/storage-health/storage-health"
+            }
+          ],
+          "id": 18,
+          "gridPos": {
+            "h": 3,
+            "w": 7,
+            "x": 3,
+            "y": 7
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Unknown",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "count(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"} == -1) or 0 * count(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "#808080",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "links": [
+            {
+              "title": "Storage health",
+              "url": "/d/storage-health/storage-health"
+            }
+          ],
+          "id": 19,
+          "gridPos": {
+            "h": 3,
+            "w": 7,
+            "x": 10,
+            "y": 7
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Pools not online",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "sum(node_zfs_zpool_state{host=~\"vm01|vm03|vm05|vm06\", state!=\"online\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "links": [
+            {
+              "title": "Storage health",
+              "url": "/d/storage-health/storage-health"
+            }
+          ],
+          "id": 20,
+          "gridPos": {
+            "h": 3,
+            "w": 7,
+            "x": 17,
+            "y": 7
+          }
+        },
+        {
+          "type": "table",
+          "title": "Firing alerts",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Plex, its NFS storage, and the hosts they run on or fail over to. Alerts for other hosts are not listed.",
+          "targets": [
+            {
+              "expr": "max by (alertname, host) (ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d])))",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true
+                },
+                "renameByName": {
+                  "alertname": "Alert",
+                  "host": "Host"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "no alerts firing"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true
+          },
+          "id": 21,
+          "gridPos": {
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 10
+          }
+        },
+        {
+          "id": 22,
+          "type": "row",
+          "title": "Playing now",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 15
+          },
+          "panels": []
+        },
+        {
+          "type": "table",
+          "title": "Sessions",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Speed below 1 matters only when not throttled. A throttled transcode is far enough ahead and can show 0.",
+          "targets": [
+            {
+              "expr": "sum by (session, user, title, player, player_platform, product, location, live, decision, video_decision, audio_decision, hw_decode, hw_encode) (plex_session_info)",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "expr": "sum by (session, state) (plex_session_state == 1)",
+              "refId": "B",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "expr": "sum by (session) (plex_session_transcode_speed_ratio)",
+              "refId": "C",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "expr": "sum by (session) (plex_session_transcode_throttled)",
+              "refId": "D",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "expr": "sum by (session) (plex_session_bandwidth_bytes_per_second)",
+              "refId": "E",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "joinByField",
+              "options": {
+                "byField": "session",
+                "mode": "outer"
+              }
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "names": [
+                    "session",
+                    "title",
+                    "user",
+                    "player",
+                    "player_platform",
+                    "product",
+                    "location",
+                    "decision",
+                    "video_decision",
+                    "audio_decision",
+                    "hw_decode",
+                    "hw_encode",
+                    "Value #C",
+                    "Value #D",
+                    "state",
+                    "Value #E",
+                    "live"
+                  ]
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "renameByName": {
+                  "session": "Session",
+                  "title": "Title",
+                  "user": "User",
+                  "player": "Player",
+                  "player_platform": "Platform",
+                  "product": "App",
+                  "location": "Network",
+                  "decision": "Decision",
+                  "video_decision": "Video",
+                  "audio_decision": "Audio",
+                  "hw_decode": "GPU decode",
+                  "hw_encode": "GPU encode",
+                  "Value #C": "Speed",
+                  "Value #D": "Throttled",
+                  "state": "State",
+                  "Value #E": "Bandwidth",
+                  "live": "Live"
+                },
+                "indexByName": {
+                  "title": 0,
+                  "state": 1,
+                  "decision": 2,
+                  "Value #C": 3,
+                  "Value #D": 4,
+                  "hw_decode": 5,
+                  "hw_encode": 6,
+                  "player": 7,
+                  "player_platform": 8,
+                  "video_decision": 9,
+                  "audio_decision": 10,
+                  "Value #E": 11,
+                  "user": 12,
+                  "product": 13,
+                  "live": 14,
+                  "location": 15,
+                  "session": 16
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "no one is playing",
+              "custom": {
+                "align": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Speed"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "none"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Throttled"
+                },
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "1": {
+                            "text": "yes",
+                            "color": "text"
+                          },
+                          "0": {
+                            "text": "no",
+                            "color": "text"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Bandwidth"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "Bps"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true
+          },
+          "id": 23,
+          "gridPos": {
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 16
+          }
+        },
+        {
+          "type": "logs",
+          "title": "Playback history (empty when nothing played in this time range)",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "description": "Empty means nothing was played in the chosen time range.",
+          "targets": [
+            {
+              "expr": "{platform=\"plex\", job=\"systemd-journal\"} |= `plex_session` | json | event=\"plex_session\" | line_format `{{.type}} | {{.title}} | {{.user}} on {{.player}} ({{.player_platform}}) | {{.decision}}, {{.state}}{{if .duration_seconds}} | {{.duration_seconds}} s{{end}}`",
+              "refId": "A"
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending",
+            "enableLogDetails": true
+          },
+          "id": 24,
+          "gridPos": {
+            "h": 6,
+            "w": 24,
+            "x": 0,
+            "y": 21
+          }
+        },
+        {
+          "id": 25,
+          "type": "row",
+          "title": "Playback detail (graphs per session)",
+          "collapsed": true,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 27
+          },
+          "panels": [
+            {
+              "type": "timeseries",
+              "title": "Streams by decision",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "count by (decision) (plex_session_info)",
+                  "refId": "A",
+                  "legendFormat": "{{decision}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "noValue": "no one is playing",
+                  "custom": {
+                    "fillOpacity": 20,
+                    "stacking": {
+                      "mode": "normal"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 26,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 0,
+                "y": 28
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Streams by player platform",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "count by (player_platform) (plex_session_info)",
+                  "refId": "A",
+                  "legendFormat": "{{player_platform}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "noValue": "no one is playing",
+                  "custom": {
+                    "fillOpacity": 20,
+                    "stacking": {
+                      "mode": "normal"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 27,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 12,
+                "y": 28
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Transcode speed",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Live TV cannot run far ahead of the broadcast, so about 1 is normal there.",
+              "targets": [
+                {
+                  "expr": "plex_session_transcode_speed_ratio",
+                  "refId": "A",
+                  "legendFormat": "session {{session}}"
+                },
+                {
+                  "expr": "plex_session_transcode_throttled == 1",
+                  "refId": "B",
+                  "legendFormat": "throttled {{session}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "noValue": "nothing is being converted",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "stacking": {
+                      "mode": "none"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 28,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 0,
+                "y": 35
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Bandwidth by session",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "plex_session_bandwidth_bytes_per_second",
+                  "refId": "A",
+                  "legendFormat": "session {{session}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "Bps",
+                  "noValue": "no one is playing",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "stacking": {
+                      "mode": "none"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 29,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 12,
+                "y": 35
+              }
+            }
+          ]
+        },
+        {
+          "id": 30,
+          "type": "row",
+          "title": "Plex container",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 28
+          },
+          "panels": []
+        },
+        {
+          "type": "timeseries",
+          "title": "Pressure (Plex's own)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"plex\"}[5m])",
+              "refId": "A",
+              "legendFormat": "CPU"
+            },
+            {
+              "expr": "rate(node_pressure_memory_waiting_seconds_total{platform=\"plex\"}[5m])",
+              "refId": "B",
+              "legendFormat": "memory"
+            },
+            {
+              "expr": "rate(node_pressure_io_waiting_seconds_total{platform=\"plex\"}[5m])",
+              "refId": "C",
+              "legendFormat": "I/O"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 31,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 0,
+            "y": 29
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Memory",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "node_memory_MemTotal_bytes{platform=\"plex\"} - node_memory_MemAvailable_bytes{platform=\"plex\"}",
+              "refId": "A",
+              "legendFormat": "used"
+            },
+            {
+              "expr": "node_memory_Shmem_bytes{platform=\"plex\"}",
+              "refId": "B",
+              "legendFormat": "RAM disks"
+            },
+            {
+              "expr": "node_memory_MemTotal_bytes{platform=\"plex\"}",
+              "refId": "C",
+              "legendFormat": "total"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 32,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 8,
+            "y": 29
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "/transcode",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "node_filesystem_size_bytes{platform=\"plex\", mountpoint=\"/transcode\"} - node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/transcode\"}",
+              "refId": "A",
+              "legendFormat": "used"
+            },
+            {
+              "expr": "node_filesystem_size_bytes{platform=\"plex\", mountpoint=\"/transcode\"}",
+              "refId": "B",
+              "legendFormat": "size"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 33,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 16,
+            "y": 29
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Plex data volume, free",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/var/lib/plexmediaserver\"}",
+              "refId": "A",
+              "legendFormat": "free"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 34,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 0,
+            "y": 36
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Plex service active",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "node_systemd_unit_state{platform=\"plex\", name=\"plexmediaserver.service\", state=\"active\"}",
+              "refId": "A",
+              "legendFormat": "plexmediaserver"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 35,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 8,
+            "y": 36
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Network",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "rate(node_network_receive_bytes_total{platform=\"plex\", device!=\"lo\"}[5m])",
+              "refId": "A",
+              "legendFormat": "in"
+            },
+            {
+              "expr": "rate(node_network_transmit_bytes_total{platform=\"plex\", device!=\"lo\"}[5m])",
+              "refId": "B",
+              "legendFormat": "out"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 36,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 16,
+            "y": 36
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Background activities",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "plex_activities",
+              "refId": "A",
+              "legendFormat": "{{type}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 37,
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 43
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Plex processes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Transcoders, scanners, commercial skip and fingerprinting.",
+          "targets": [
+            {
+              "expr": "plex_processes",
+              "refId": "A",
+              "legendFormat": "{{kind}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                },
+                "axisSoftMax": 4
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 38,
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 43
+          }
+        },
+        {
+          "id": 39,
+          "type": "row",
+          "title": "NFS storage",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 50
+          },
+          "panels": []
+        },
+        {
+          "type": "timeseries",
+          "title": "NFS latency seen by Plex",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Empty while nothing reads the mounts. The two media-big mounts share counters, so their lines overlap.",
+          "targets": [
+            {
+              "expr": "label_replace(sum by (export, operation) (rate(node_mountstats_nfs_operations_request_time_seconds_total{platform=\"plex\", operation=~\"READ|WRITE|GETATTR\"}[5m])) / (sum by (export, operation) (rate(node_mountstats_nfs_operations_requests_total{platform=\"plex\", operation=~\"READ|WRITE|GETATTR\"}[5m])) > 0), \"export\", \"$$1\", \"export\", \"[^:]+:(.*)\")",
+              "refId": "A",
+              "legendFormat": "{{operation}} {{export}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "no traffic",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 40,
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 51
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "NFS retransmits and timeouts",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "The worst mount per operation: mounts of one filesystem share their counters, so adding them would count twice.",
+          "targets": [
+            {
+              "expr": "sum(max by (operation) (rate(node_mountstats_nfs_operations_transmissions_total{platform=\"plex\"}[5m]) - rate(node_mountstats_nfs_operations_requests_total{platform=\"plex\"}[5m])))",
+              "refId": "A",
+              "legendFormat": "retransmits/s"
+            },
+            {
+              "expr": "sum(max by (operation) (rate(node_mountstats_nfs_operations_major_timeouts_total{platform=\"plex\"}[5m])))",
+              "refId": "B",
+              "legendFormat": "major timeouts/s"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 41,
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 51
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "NFS server operations",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "topk(6, sum by (method) (rate(node_nfsd_requests_total{platform=\"nas\", proto=\"4\"}[5m])))",
+              "refId": "A",
+              "legendFormat": "{{method}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 42,
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 58
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "NFS server CPU and memory",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "1 - avg(rate(node_cpu_seconds_total{platform=\"nas\", mode=\"idle\"}[5m]))",
+              "refId": "A",
+              "legendFormat": "CPU busy"
+            },
+            {
+              "expr": "1 - sum(node_memory_MemAvailable_bytes{platform=\"nas\"}) / sum(node_memory_MemTotal_bytes{platform=\"nas\"})",
+              "refId": "B",
+              "legendFormat": "memory used"
+            },
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "C",
+              "legendFormat": "CPU pressure"
+            },
+            {
+              "expr": "rate(node_pressure_memory_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "D",
+              "legendFormat": "memory pressure"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 43,
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 58
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Storage disk latency",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "rate(node_disk_read_time_seconds_total{platform=\"nas\", device=~\"sd[a-z]+\"}[5m]) / rate(node_disk_reads_completed_total{platform=\"nas\", device=~\"sd[a-z]+\"}[5m])",
+              "refId": "A",
+              "legendFormat": "read {{device}}"
+            },
+            {
+              "expr": "rate(node_disk_write_time_seconds_total{platform=\"nas\", device=~\"sd[a-z]+\"}[5m]) / rate(node_disk_writes_completed_total{platform=\"nas\", device=~\"sd[a-z]+\"}[5m])",
+              "refId": "B",
+              "legendFormat": "write {{device}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "no disk activity",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 44,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 0,
+            "y": 65
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Storage disk busy",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "rate(node_disk_io_time_seconds_total{platform=\"nas\", device=~\"sd[a-z]+\"}[5m])",
+              "refId": "A",
+              "legendFormat": "{{device}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 45,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 8,
+            "y": 65
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Media filesystems, free",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "node_filesystem_avail_bytes{platform=\"nas\", mountpoint=~\"/srv/media.*\"}",
+              "refId": "A",
+              "legendFormat": "{{mountpoint}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "noValue": "no data",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 46,
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 16,
+            "y": 65
+          }
+        },
+        {
+          "id": 47,
+          "type": "row",
+          "title": "Disk and pool state",
+          "collapsed": true,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 72
+          },
+          "panels": [
+            {
+              "type": "table",
+              "title": "Disks (click a disk for the reason)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "USB virtual disks are left out: they cannot report SMART data.",
+              "targets": [
+                {
+                  "expr": "max by (host, disk_id, media_type) (host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true
+                    },
+                    "renameByName": {
+                      "host": "Host",
+                      "disk_id": "Disk",
+                      "media_type": "Type",
+                      "Value": "State"
+                    }
+                  }
+                },
+                {
+                  "id": "sortBy",
+                  "options": {
+                    "sort": [
+                      {
+                        "field": "State",
+                        "desc": true
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "unknown"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "State"
+                    },
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "2": {
+                                "text": "failing",
+                                "color": "red"
+                              },
+                              "1": {
+                                "text": "degraded",
+                                "color": "orange"
+                              },
+                              "0": {
+                                "text": "healthy",
+                                "color": "transparent"
+                              },
+                              "-1": {
+                                "text": "unknown",
+                                "color": "#808080"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-background"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Disk"
+                    },
+                    "properties": [
+                      {
+                        "id": "links",
+                        "value": [
+                          {
+                            "title": "Storage health",
+                            "url": "/d/storage-health/storage-health?var-host=$${__data.fields.Host}&var-disk=$${__value.raw}&$${__url_time_range}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "showHeader": true
+              },
+              "id": 48,
+              "gridPos": {
+                "h": 9,
+                "w": 16,
+                "x": 0,
+                "y": 73
+              }
+            },
+            {
+              "type": "table",
+              "title": "ZFS pools",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "targets": [
+                {
+                  "expr": "max by (host, zpool) (node_zfs_zpool_state{host=~\"vm01|vm03|vm05|vm06\", state=\"online\"})",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true
+                    },
+                    "renameByName": {
+                      "host": "Host",
+                      "zpool": "Pool",
+                      "Value": "State"
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "unknown"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "State"
+                    },
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "1": {
+                                "text": "online",
+                                "color": "green"
+                              },
+                              "0": {
+                                "text": "NOT online",
+                                "color": "red"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-background"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "showHeader": true
+              },
+              "id": 49,
+              "gridPos": {
+                "h": 9,
+                "w": 8,
+                "x": 16,
+                "y": 73
+              }
+            }
+          ]
+        },
+        {
+          "id": 50,
+          "type": "row",
+          "title": "TV tuner",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 73
+          },
+          "panels": []
+        },
+        {
+          "type": "stat",
+          "title": "Tuner answering",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "plex_tuner_up",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": {
+                      "text": "up",
+                      "color": "transparent"
+                    },
+                    "0": {
+                      "text": "DOWN",
+                      "color": "red"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 51,
+          "gridPos": {
+            "h": 3,
+            "w": 4,
+            "x": 0,
+            "y": 74
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Tuners in use",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "The tuner has two.",
+          "targets": [
+            {
+              "expr": "sum(plex_tuner_in_use)",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 2
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 52,
+          "gridPos": {
+            "h": 3,
+            "w": 4,
+            "x": 4,
+            "y": 74
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Signal",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Poor reception: symbol quality below 100% or quality below 60%.",
+          "targets": [
+            {
+              "expr": "plex_tuner_signal_strength_ratio",
+              "refId": "A",
+              "legendFormat": "strength {{tuner}}"
+            },
+            {
+              "expr": "plex_tuner_signal_quality_ratio",
+              "refId": "B",
+              "legendFormat": "quality {{tuner}}"
+            },
+            {
+              "expr": "plex_tuner_symbol_quality_ratio",
+              "refId": "C",
+              "legendFormat": "symbol quality {{tuner}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "tuner idle",
+              "custom": {
+                "fillOpacity": 0,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "id": 53,
+          "gridPos": {
+            "h": 7,
+            "w": 16,
+            "x": 8,
+            "y": 74
+          }
+        },
+        {
+          "id": 54,
+          "type": "row",
+          "title": "Logs",
+          "collapsed": true,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 81
+          },
+          "panels": [
+            {
+              "type": "logs",
+              "title": "Plex errors and warnings",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "description": "Debug lines are not sent. Plex's own files on the container have them.",
+              "targets": [
+                {
+                  "expr": "{job=\"plex\", level=~\"ERROR|WARN\"}",
+                  "refId": "A"
+                }
+              ],
+              "options": {
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+              },
+              "id": 55,
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 82
+              }
+            },
+            {
+              "type": "logs",
+              "title": "Journal errors: guests and their hosts",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "{platform=~\"plex|nas|proxmox\", job=\"systemd-journal\", priority=~\"emerg|alert|crit|error\", host!~\"vm02|vm07|vm08\"}",
+                  "refId": "A"
+                }
+              ],
+              "options": {
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+              },
+              "id": 56,
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 90
+              }
+            },
+            {
+              "type": "logs",
+              "title": "NFS, ZFS, HA and SMART messages",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "{platform=~\"plex|nas|proxmox\", job=\"systemd-journal\", host!~\"vm02|vm07|vm08\"} |~ `(?i)(\\bnfs|\\bzfs\\b|\\bzed\\b|pve-ha|smartd|not responding)`",
+                  "refId": "A"
+                }
+              ],
+              "options": {
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+              },
+              "id": 57,
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 98
+              }
+            }
+          ]
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": [
+        "plex"
+      ],
+      "templating": {
+        "list": []
+      },
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "title": "Plex",
+      "uid": "plex"
+    }
