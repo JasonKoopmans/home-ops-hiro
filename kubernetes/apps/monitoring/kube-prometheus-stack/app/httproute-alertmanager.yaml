@@ -10,6 +10,9 @@ metadata:
     gethomepage.dev/icon: "mdi-bell-alert-#e57373"
     gethomepage.dev/name: Alertmanager
     gethomepage.dev/description: "Active alerts and silences"
+    # The tile opens Grafana: this route wants an API key in a header, which a
+    # browser cannot send, so the native UI answers 401.
+    gethomepage.dev/href: "https://grafana.${SECRET_DOMAIN}/alerting/groups?alertmanager=Alertmanager"
     gethomepage.dev/group: "Monitoring"
     gethomepage.dev/pod-selector: "app.kubernetes.io/name=alertmanager"
 spec:
