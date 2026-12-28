@@ -115,17 +115,22 @@ worked on n8n 3.7.5 (checked 2026-12-26).
 
 Not tried: the `ollama` provider, which 3.7.5 includes and which also uses chat completions (read from the source).
 
-One turn (a question, one tool call with a list of about 35 names, the answer), from the `llama-server` log:
+One turn (a question, one tool call with a list of about 35 names, the answer), from the `llama-server` log. The two runs differ in
+cache state, so their times do not compare directly.
 
-| Measure | Result |
-|---|---|
-| Tokens before the tool result | about 6,000, with instructions of under 100 |
-| Context at the end of the turn | 8,172 (the limit was then 16k) |
-| Time | about 42 s, with those first 6,000 tokens already cached |
-| Generation | about 17 tokens/s |
+| Measure | 2026-12-26, 16k | 2026-12-28, 32k |
+|---|---|---|
+| Tokens before the tool result | about 6,000, already cached | 6,111, read from cold in 39 s |
+| Context at the end of the turn | 8,172 | 8,316 |
+| After the first call: read the tool result and answer | about 38 s, 312 tokens out | about 31 s, 169 tokens out |
+| Whole turn | about 42 s | about 74 s |
+| Generation | about 17 tokens/s | 17 tokens/s |
 
-- **One small tool call reaches the 8K guideline.** Tools that return article text will not fit.
-- **Uncached, expect about 1.5 minutes per turn** (an estimate from the prompt speeds above, not measured).
+- **One small tool call reaches the 8K guideline.** At 32k a longer tool result fits, but reading it is slow (the second run read the
+  list at about 96 tokens/s). Tools that return article text have not been tried.
+- **With nothing cached, a turn like this takes about 75 seconds** (one run).
+- VRAM peaked at 4.7 to 4.8 of 6 GiB per card during the 32k run.
+- The instructions are under 100 tokens, so nearly all of the first 6,000 come from elsewhere.
 - **Not measured:** what makes up the 6,000 tokens, including whether tools blocked in `toolPermissions` still count.
 - The model ignored an instruction to answer in three lines.
 - **Observation memory starts compacting at 50,000 tokens** by default (n8n 3.4.5 source), past this context. Lower the threshold before turning memory on.
