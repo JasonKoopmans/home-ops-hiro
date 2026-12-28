@@ -1,6 +1,6 @@
 ---
 # Plex: is it working, and if not, where to look. Design: docs/plan-plex-dashboard.md (H1).
-# Stage 1: Plex, the TV tuner, the NAS as seen from both ends, and logs. Proxmox guest and GPU
+# Stage 1: Plex, the TV tuner, the NFS storage as seen from both ends, and logs. Proxmox guest and GPU
 # rows come with stage 2. CPU, load and disk I/O of the Plex container are its host's, so none
 # of them are shown as Plex's. Flux substitutes variables here: every dollar sign is doubled.
 apiVersion: v1
@@ -22,7 +22,7 @@ data:
         {
           "id": 1,
           "type": "row",
-          "title": "1. Where and whether",
+          "title": "Where and whether",
           "collapsed": false,
           "gridPos": {
             "h": 1,
@@ -38,13 +38,63 @@ data:
           "transparent": true,
           "options": {
             "mode": "markdown",
-            "content": "### Plex"
+            "content": "#### Plex"
           },
           "id": 2,
           "gridPos": {
             "h": 3,
-            "w": 2,
+            "w": 3,
             "x": 0,
+            "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Runs on",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Proxmox host of the Plex container (guest 115).",
+          "targets": [
+            {
+              "expr": "count by (host) (node_network_info{platform=\"proxmox\", device=\"veth115i0\"})",
+              "refId": "A",
+              "legendFormat": "{{host}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "unknown",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "name",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "id": 3,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 3,
             "y": 1
           }
         },
@@ -106,11 +156,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 3,
+          "id": 4,
           "gridPos": {
             "h": 3,
             "w": 3,
-            "x": 2,
+            "x": 6,
             "y": 1
           }
         },
@@ -171,11 +221,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 4,
+          "id": 5,
           "gridPos": {
             "h": 3,
-            "w": 9,
-            "x": 5,
+            "w": 6,
+            "x": 9,
             "y": 1
           }
         },
@@ -226,11 +276,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 5,
+          "id": 6,
           "gridPos": {
             "h": 3,
             "w": 3,
-            "x": 14,
+            "x": 15,
             "y": 1
           }
         },
@@ -285,11 +335,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 6,
+          "id": 7,
           "gridPos": {
             "h": 3,
-            "w": 4,
-            "x": 17,
+            "w": 3,
+            "x": 18,
             "y": 1
           }
         },
@@ -344,7 +394,7 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 7,
+          "id": 8,
           "gridPos": {
             "h": 3,
             "w": 3,
@@ -358,13 +408,63 @@ data:
           "transparent": true,
           "options": {
             "mode": "markdown",
-            "content": "### NAS"
+            "content": "#### NFS storage"
           },
-          "id": 8,
+          "id": 9,
           "gridPos": {
             "h": 3,
-            "w": 2,
+            "w": 3,
             "x": 0,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Runs on",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Proxmox host of the VM that serves the media over NFS (guest 114).",
+          "targets": [
+            {
+              "expr": "count by (host) (node_network_info{platform=\"proxmox\", device=\"tap114i0\"})",
+              "refId": "A",
+              "legendFormat": "{{host}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "unknown",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "name",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "id": 10,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 3,
             "y": 4
           }
         },
@@ -415,17 +515,17 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 9,
+          "id": 11,
           "gridPos": {
             "h": 3,
             "w": 3,
-            "x": 2,
+            "x": 6,
             "y": 4
           }
         },
         {
           "type": "stat",
-          "title": "NFS server",
+          "title": "NFS service",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -443,7 +543,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "unit": "short",
-              "noValue": "NAS silent",
+              "noValue": "storage silent",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -481,17 +581,17 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 10,
+          "id": 12,
           "gridPos": {
             "h": 3,
             "w": 3,
-            "x": 5,
+            "x": 9,
             "y": 4
           }
         },
         {
           "type": "stat",
-          "title": "NFS read latency",
+          "title": "Read latency",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -540,11 +640,188 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 11,
+          "id": 13,
           "gridPos": {
             "h": 3,
-            "w": 4,
-            "x": 8,
+            "w": 3,
+            "x": 12,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "CPU pressure",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time something on the storage VM waited for CPU.",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 14,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 15,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Mem pressure",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time something on the storage VM waited for memory.",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_memory_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.05
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.2
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 15,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 18,
+            "y": 4
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Memory used",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "1 - sum(node_memory_MemAvailable_bytes{platform=\"nas\"}) / sum(node_memory_MemTotal_bytes{platform=\"nas\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.85
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.95
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 16,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 21,
             "y": 4
           }
         },
@@ -554,14 +831,14 @@ data:
           "transparent": true,
           "options": {
             "mode": "markdown",
-            "content": "### Disks"
+            "content": "#### Disks"
           },
-          "id": 12,
+          "id": 17,
           "gridPos": {
             "h": 3,
-            "w": 2,
-            "x": 12,
-            "y": 4
+            "w": 3,
+            "x": 0,
+            "y": 7
           }
         },
         {
@@ -571,7 +848,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "Disks of the two Plex hosts and the two NAS hosts.",
+          "description": "Disks of the Plex hosts and the storage hosts.",
           "targets": [
             {
               "expr": "max(host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
@@ -636,12 +913,12 @@ data:
               "url": "/d/storage-health/storage-health"
             }
           ],
-          "id": 13,
+          "id": 18,
           "gridPos": {
             "h": 3,
-            "w": 3,
-            "x": 14,
-            "y": 4
+            "w": 7,
+            "x": 3,
+            "y": 7
           }
         },
         {
@@ -697,12 +974,12 @@ data:
               "url": "/d/storage-health/storage-health"
             }
           ],
-          "id": 14,
+          "id": 19,
           "gridPos": {
             "h": 3,
-            "w": 3,
-            "x": 17,
-            "y": 4
+            "w": 7,
+            "x": 10,
+            "y": 7
           }
         },
         {
@@ -758,12 +1035,12 @@ data:
               "url": "/d/storage-health/storage-health"
             }
           ],
-          "id": 15,
+          "id": 20,
           "gridPos": {
             "h": 3,
-            "w": 4,
-            "x": 20,
-            "y": 4
+            "w": 7,
+            "x": 17,
+            "y": 7
           }
         },
         {
@@ -773,7 +1050,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "Plex, the NAS, and the hosts they run on or fail over to. Alerts for other hosts are not listed.",
+          "description": "Plex, its NFS storage, and the hosts they run on or fail over to. Alerts for other hosts are not listed.",
           "targets": [
             {
               "expr": "max by (alertname, host) (ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d])))",
@@ -808,24 +1085,24 @@ data:
           "options": {
             "showHeader": true
           },
-          "id": 16,
+          "id": 21,
           "gridPos": {
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 7
+            "y": 10
           }
         },
         {
-          "id": 17,
+          "id": 22,
           "type": "row",
-          "title": "2. Playing now",
+          "title": "Playing now",
           "collapsed": false,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 12
+            "y": 15
           },
           "panels": []
         },
@@ -1024,12 +1301,12 @@ data:
           "options": {
             "showHeader": true
           },
-          "id": 18,
+          "id": 23,
           "gridPos": {
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 13
+            "y": 16
           }
         },
         {
@@ -1052,16 +1329,16 @@ data:
             "sortOrder": "Descending",
             "enableLogDetails": true
           },
-          "id": 19,
+          "id": 24,
           "gridPos": {
             "h": 6,
             "w": 24,
             "x": 0,
-            "y": 18
+            "y": 21
           }
         },
         {
-          "id": 20,
+          "id": 25,
           "type": "row",
           "title": "Playback detail (graphs per session)",
           "collapsed": true,
@@ -1069,7 +1346,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 24
+            "y": 27
           },
           "panels": [
             {
@@ -1110,12 +1387,12 @@ data:
                   "mode": "multi"
                 }
               },
-              "id": 21,
+              "id": 26,
               "gridPos": {
                 "h": 7,
                 "w": 12,
                 "x": 0,
-                "y": 25
+                "y": 28
               }
             },
             {
@@ -1156,12 +1433,12 @@ data:
                   "mode": "multi"
                 }
               },
-              "id": 22,
+              "id": 27,
               "gridPos": {
                 "h": 7,
                 "w": 12,
                 "x": 12,
-                "y": 25
+                "y": 28
               }
             },
             {
@@ -1207,12 +1484,12 @@ data:
                   "mode": "multi"
                 }
               },
-              "id": 23,
+              "id": 28,
               "gridPos": {
                 "h": 7,
                 "w": 12,
                 "x": 0,
-                "y": 32
+                "y": 35
               }
             },
             {
@@ -1253,26 +1530,26 @@ data:
                   "mode": "multi"
                 }
               },
-              "id": 24,
+              "id": 29,
               "gridPos": {
                 "h": 7,
                 "w": 12,
                 "x": 12,
-                "y": 32
+                "y": 35
               }
             }
           ]
         },
         {
-          "id": 25,
+          "id": 30,
           "type": "row",
-          "title": "3. Plex container",
+          "title": "Plex container",
           "collapsed": false,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 25
+            "y": 28
           },
           "panels": []
         },
@@ -1324,12 +1601,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 26,
+          "id": 31,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 26
+            "y": 29
           }
         },
         {
@@ -1380,12 +1657,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 27,
+          "id": 32,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 26
+            "y": 29
           }
         },
         {
@@ -1431,12 +1708,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 28,
+          "id": 33,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 26
+            "y": 29
           }
         },
         {
@@ -1477,12 +1754,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 29,
+          "id": 34,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 33
+            "y": 36
           }
         },
         {
@@ -1524,12 +1801,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 30,
+          "id": 35,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 33
+            "y": 36
           }
         },
         {
@@ -1575,12 +1852,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 31,
+          "id": 36,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 33
+            "y": 36
           }
         },
         {
@@ -1621,12 +1898,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 32,
+          "id": 37,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 40
+            "y": 43
           }
         },
         {
@@ -1668,24 +1945,24 @@ data:
               "mode": "multi"
             }
           },
-          "id": 33,
+          "id": 38,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 40
+            "y": 43
           }
         },
         {
-          "id": 34,
+          "id": 39,
           "type": "row",
-          "title": "5. NAS and NFS",
+          "title": "NFS storage",
           "collapsed": false,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 47
+            "y": 50
           },
           "panels": []
         },
@@ -1727,12 +2004,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 35,
+          "id": 40,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 48
+            "y": 51
           }
         },
         {
@@ -1742,7 +2019,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "The worst mount per operation: mounts of one NAS filesystem share their counters, so adding them would count twice.",
+          "description": "The worst mount per operation: mounts of one filesystem share their counters, so adding them would count twice.",
           "targets": [
             {
               "expr": "sum(max by (operation) (rate(node_mountstats_nfs_operations_transmissions_total{platform=\"plex\"}[5m]) - rate(node_mountstats_nfs_operations_requests_total{platform=\"plex\"}[5m])))",
@@ -1778,12 +2055,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 36,
+          "id": 41,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 48
+            "y": 51
           }
         },
         {
@@ -1824,17 +2101,17 @@ data:
               "mode": "multi"
             }
           },
-          "id": 37,
+          "id": 42,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 55
+            "y": 58
           }
         },
         {
           "type": "timeseries",
-          "title": "NAS CPU and memory",
+          "title": "NFS server CPU and memory",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -1850,6 +2127,16 @@ data:
               "expr": "1 - sum(node_memory_MemAvailable_bytes{platform=\"nas\"}) / sum(node_memory_MemTotal_bytes{platform=\"nas\"})",
               "refId": "B",
               "legendFormat": "memory used"
+            },
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "C",
+              "legendFormat": "CPU pressure"
+            },
+            {
+              "expr": "rate(node_pressure_memory_waiting_seconds_total{platform=\"nas\"}[5m])",
+              "refId": "D",
+              "legendFormat": "memory pressure"
             }
           ],
           "fieldConfig": {
@@ -1875,17 +2162,17 @@ data:
               "mode": "multi"
             }
           },
-          "id": 38,
+          "id": 43,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 55
+            "y": 58
           }
         },
         {
           "type": "timeseries",
-          "title": "NAS disk latency",
+          "title": "Storage disk latency",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -1926,17 +2213,17 @@ data:
               "mode": "multi"
             }
           },
-          "id": 39,
+          "id": 44,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 62
+            "y": 65
           }
         },
         {
           "type": "timeseries",
-          "title": "NAS disk busy",
+          "title": "Storage disk busy",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -1972,12 +2259,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 40,
+          "id": 45,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 62
+            "y": 65
           }
         },
         {
@@ -2018,24 +2305,24 @@ data:
               "mode": "multi"
             }
           },
-          "id": 41,
+          "id": 46,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 62
+            "y": 65
           }
         },
         {
-          "id": 42,
+          "id": 47,
           "type": "row",
-          "title": "7. Disk and pool state",
+          "title": "Disk and pool state",
           "collapsed": true,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 69
+            "y": 72
           },
           "panels": [
             {
@@ -2150,12 +2437,12 @@ data:
               "options": {
                 "showHeader": true
               },
-              "id": 43,
+              "id": 48,
               "gridPos": {
                 "h": 9,
                 "w": 16,
                 "x": 0,
-                "y": 70
+                "y": 73
               }
             },
             {
@@ -2232,26 +2519,26 @@ data:
               "options": {
                 "showHeader": true
               },
-              "id": 44,
+              "id": 49,
               "gridPos": {
                 "h": 9,
                 "w": 8,
                 "x": 16,
-                "y": 70
+                "y": 73
               }
             }
           ]
         },
         {
-          "id": 45,
+          "id": 50,
           "type": "row",
-          "title": "9. TV tuner",
+          "title": "TV tuner",
           "collapsed": false,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 70
+            "y": 73
           },
           "panels": []
         },
@@ -2313,12 +2600,12 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 46,
+          "id": 51,
           "gridPos": {
             "h": 3,
             "w": 4,
             "x": 0,
-            "y": 71
+            "y": 74
           }
         },
         {
@@ -2368,12 +2655,12 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 47,
+          "id": 52,
           "gridPos": {
             "h": 3,
             "w": 4,
             "x": 4,
-            "y": 71
+            "y": 74
           }
         },
         {
@@ -2425,24 +2712,24 @@ data:
               "mode": "multi"
             }
           },
-          "id": 48,
+          "id": 53,
           "gridPos": {
             "h": 7,
             "w": 16,
             "x": 8,
-            "y": 71
+            "y": 74
           }
         },
         {
-          "id": 49,
+          "id": 54,
           "type": "row",
-          "title": "10. Logs",
+          "title": "Logs",
           "collapsed": true,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 78
+            "y": 81
           },
           "panels": [
             {
@@ -2465,12 +2752,12 @@ data:
                 "sortOrder": "Descending",
                 "enableLogDetails": true
               },
-              "id": 50,
+              "id": 55,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 79
+                "y": 82
               }
             },
             {
@@ -2493,12 +2780,12 @@ data:
                 "sortOrder": "Descending",
                 "enableLogDetails": true
               },
-              "id": 51,
+              "id": 56,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 87
+                "y": 90
               }
             },
             {
@@ -2521,12 +2808,12 @@ data:
                 "sortOrder": "Descending",
                 "enableLogDetails": true
               },
-              "id": 52,
+              "id": 57,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 95
+                "y": 98
               }
             }
           ]
