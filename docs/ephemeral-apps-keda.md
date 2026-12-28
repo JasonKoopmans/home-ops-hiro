@@ -371,6 +371,13 @@ their four pages starts all three; they stop 30 minutes after the last activity.
 Torrent traffic cannot wake them and does not need to: a person opens a page first. An open browser tab counts as activity (qBittorrent
 polls, the other two hold a connection).
 
+**If the stack never sleeps**, look for an unfinished torrent first: a permanently stalled or queued one counts as downloading. Stop or
+remove it in qBittorrent.
+
+**If it sleeps during a download**, check the state names in `http_qbittorrent_downloading`. They are those of qBittorrent 5.3.2; if a
+later version renames one, the check silently reads 0. Renovate automerges qBittorrent minor and patch updates (checked 2026-12-28), so
+such a change can arrive without anyone reading its release notes.
+
 | Piece | Where |
 |---|---|
 | Four `HTTPRoute`s to the interceptor | `app/httproute.yaml` in each app |
