@@ -303,7 +303,7 @@ data:
           "type": "table",
           "title": "Disks (click a disk id to drill down)",
           "gridPos": {
-            "h": 14,
+            "h": 27,
             "w": 24,
             "x": 0,
             "y": 3
@@ -632,7 +632,7 @@ data:
             "h": 9,
             "w": 10,
             "x": 0,
-            "y": 17
+            "y": 30
           },
           "targets": [
             {
@@ -734,7 +734,7 @@ data:
             "h": 9,
             "w": 14,
             "x": 10,
-            "y": 17
+            "y": 30
           },
           "targets": [
             {
@@ -786,7 +786,7 @@ data:
             "sizing": "manual",
             "maxVizHeight": 28,
             "minVizHeight": 16,
-            "namePlacement": "left",
+            "namePlacement": "top",
             "text": {
               "titleSize": 13,
               "valueSize": 14
@@ -806,7 +806,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 26
+            "y": 39
           },
           "collapsed": false
         },
@@ -818,7 +818,7 @@ data:
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 27
+            "y": 40
           },
           "targets": [
             {
@@ -896,7 +896,7 @@ data:
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 31
+            "y": 44
           },
           "targets": [
             {
@@ -969,7 +969,7 @@ data:
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 31
+            "y": 44
           },
           "targets": [
             {
@@ -997,7 +997,7 @@ data:
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 39
+            "y": 52
           },
           "targets": [
             {
@@ -1030,7 +1030,7 @@ data:
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 39
+            "y": 52
           },
           "targets": [
             {
@@ -1073,7 +1073,7 @@ data:
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 39
+            "y": 52
           },
           "targets": [
             {
