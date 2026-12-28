@@ -252,9 +252,8 @@ Steps, seed and other settings go inside the prompt text. The server removes the
 ## Traps
 
 - **A 401 from Envoy reads `Client authentication failed.`** Any other 401 comes from llama-server and means `llm-gateway-key` is wrong.
-- **A router host override for `llm` sends LAN callers past the gateway.** OPNsense had one pointing at the VM, 192.168.1.33, where port 443
-  is closed, so HTTPS calls from the LAN failed while pods worked (fixed 2026-12-21). Check with `dig @192.168.1.1 llm.<domain>`: it
-  must return the `envoy-internal` address, 192.168.25.101. A TTL that never counts down means an override. Press Apply after editing one.
+- **HTTPS from the LAN fails while pods work:** the router may hold the name `llm` itself and send callers past the gateway, to the VM,
+  where port 443 is closed. See [k8s-gateway](k8s-gateway.md) (*A name the router holds beats the forward*).
 - **The gateway does not serve `/health`.** It returns 404 there; test with `/v1/models` and a client key.
 - **The VM address is fixed in Git.** It needs a DHCP reservation on the router.
 - **Do not run other GPU work while the service is up.** It holds most of the VRAM, and overcommitting VRAM has crashed this machine.

@@ -7,10 +7,18 @@ addresses) and annotated Services. If it is down or wrong, every internal
 hostname stops resolving, including names that exist only here and are never
 published to Cloudflare (see `mcp-onboarding.md`).
 
-**A host entry on the router beats the forward.** OPNsense answers a name it holds itself and never asks k8s-gateway, so an
-HTTPRoute for that name has no effect on the LAN. `ha` had one pointing at the Home Assistant VM (found 2026-12-27). To move such a
-name behind the gateway, merge the route first, then remove the router entry. Compare the two answers with
-`dig +short @192.168.1.1 <name>` and `dig +short @192.168.25.100 <name>`.
+## A name the router holds beats the forward
+
+OPNsense answers a name it holds itself and never asks k8s-gateway, so an HTTPRoute for that name has no effect on the LAN. It has
+happened twice: `llm` (host override, fixed 2026-12-21) and `ha` (DHCP reservation, fixed 2026-12-28).
+
+- **Symptom:** `dig @192.168.1.1 <name>` returns the machine's own address, with the `aa` flag and a TTL that never counts down.
+  `dig @192.168.25.100 <name>` returns the gateway's. A forwarded name has no `aa` flag and a TTL that counts down.
+- **Two places can hold it:** Services > Unbound DNS > Overrides, and the **hostname of the machine's DHCP reservation**, which Unbound
+  publishes by itself. If it is not under Overrides, look at the reservation.
+- **Fix:** delete the override, or rename the reservation's hostname (`ha` became `haos`) and keep the reservation, so the address stays
+  fixed. Press Apply, then restart Unbound if the old answer remains.
+- Clients keep the old answer for up to its TTL (3600 s). On a Mac: `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`.
 
 ## Upstream lives on Codeberg
 

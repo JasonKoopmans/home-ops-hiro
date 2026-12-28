@@ -53,3 +53,28 @@ Copy a similar existing app rather than writing one from scratch: `default/echo`
    ```
 
 7. **If creating a new namespace group**, create `namespace.yaml` (with `kustomize.toolkit.fluxcd.io/prune: disabled` annotation) and a group `kustomization.yaml` that sets `namespace:`, includes `components: [../../components/sops]`, and lists `./namespace.yaml` plus the app `ks.yaml` files. **No registration in `kubernetes/flux/` is needed** — discovery is automatic.
+
+## Routing a server outside the cluster
+
+For a VM or device on the LAN that should get an HTTPS hostname. Copy `default/home-assistant` (plain) or `default/llm` (adds per-app
+keys). There is no HelmRelease: the app is a Service, a hand-written `EndpointSlice` and an HTTPRoute on `envoy-internal`. Envoy Gateway
+cannot resolve `ExternalName` backends.
+
+Do it in this order, so nothing breaks before the route is proven:
+
+1. **Fix the address.** It is written in Git, so the machine needs a DHCP reservation on the router.
+2. **Check that the server accepts a proxy, from a pod.** It sees the address of the node the Envoy pod runs on, not the client's. Some
+   apps refuse `X-Forwarded-For` from an address they do not trust; Home Assistant answers 400. A test from a LAN machine misleads: on
+   2026-12-27 it got 400 while pods on all five nodes got 200, so nothing needed changing.
+   ```sh
+   kubectl -n <ns> exec <pod> -- wget -S -O /dev/null --header 'X-Forwarded-For: 192.168.1.50' \
+     --header 'X-Forwarded-Proto: https' http://<server>:<port>/
+   ```
+3. **Merge the route.** If the router already holds the name, LAN clients see no change yet.
+4. **Test through the gateway before DNS moves:** `curl --resolve <name>:443:192.168.25.101 https://<name>/`, and a WebSocket if the app
+   uses one.
+5. **Move DNS last,** if the router holds the name: [k8s-gateway](k8s-gateway.md) (*A name the router holds beats the forward*). The
+   gateway does not listen on the server's own port, so `<name>:<port>` stops working. Give the machine a second name for direct access
+   (`haos` for `ha`) and move whatever used the old URL first.
+
+**Why not link to the port instead** (Home Assistant, 2026-12-27): no HTTPS, and the plain hostname stays broken.
