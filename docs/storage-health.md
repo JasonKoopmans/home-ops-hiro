@@ -15,6 +15,8 @@ A replacement for running Scrutiny: the metrics are already in Prometheus, so th
 
 `host_disk:smart_state` (labels `host`, `disk_id`, `disk_type`, `media_type`): 2 failing, 1 degraded, 0 healthy, -1 unknown.
 
+`host_disk:smart_reason` (label `why`) holds the first matching reason for every disk that is not healthy. The dashboard shows it in the Why column. Change the two rules together.
+
 | State | In plain words |
 |---|---|
 | Failing | The drive itself says it is bad. Replace it |

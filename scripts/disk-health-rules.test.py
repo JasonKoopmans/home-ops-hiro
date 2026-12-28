@@ -152,6 +152,16 @@ for k, t, typ in [("sas55", 55, "scsi"), ("sas61", 61, "scsi"), ("sata55", 55, "
 tests.append({"interval": "1m", "input_series": s,
     "promql_expr_test": [state("10m", [(lab("a", "sas55", typ="scsi"), 0), (lab("a", "sas61", typ="scsi"), 1), (lab("a", "sata55"), 1)])],
     "alert_rule_test": [al("40m", "HostDiskHot", [A("warning", "a", "sas61"), A("warning", "a", "sata55")])]})
+# 13. every disk that is not healthy has one reason, the most severe
+def why(at, k, text):
+    items = [] if text is None else [{"labels": f'host_disk:smart_reason{{host="a",disk_id="{k}",why="{text}"}}', "value": 1}]
+    return {"expr": f'host_disk:smart_reason{{disk_id="{k}"}}', "eval_time": at, "exp_samples": items}
+s = [up("a")] + disk("a", "ok") + disk("a", "bad", "failed") + disk("a", "blind", None)
+s += disk("a", "two") + [d("proxmox_disk_smart_current_pending_sectors", "a", "two", C(8)), d("proxmox_disk_temperature_celsius", "a", "two", C(55))]
+s += disk("a", "hot") + [d("proxmox_disk_temperature_celsius", "a", "hot", C(55))]
+tests.append({"interval": "1m", "input_series": s, "promql_expr_test": [
+    why("10m", "ok", None), why("10m", "bad", "drive says it is failing"), why("10m", "blind", "no SMART data"),
+    why("10m", "two", "pending sectors"), why("10m", "hot", "too hot")]})
 # 8. zfs
 def z(h,p,st,v,plat="proxmox"): return {"series":f'node_zfs_zpool_state{{host="{h}",instance="{h}",zpool="{p}",state="{st}",platform="{plat}"}}',"values":v}
 s = [up("a"), z("a","deg","degraded",C(1)), z("a","deg","online",C(0)), z("a","ok","online",C(1)), z("a","ok","degraded",C(0)),
