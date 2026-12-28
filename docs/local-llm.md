@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | URL, for pods and LAN clients | `https://llm.${SECRET_DOMAIN}/v1` (OpenAI-compatible) |
-| Model name | `qwen3-8b` (Qwen3-8B Q4_K_M, 16k context, one request at a time) |
+| Model name | `qwen3-8b` (Qwen3-8B Q4_K_M, 32k context, one request at a time) |
 | Auth | `Authorization: Bearer <that app's own key>` |
 | Backend | `llama-server.service` in VM 113 `trashcan-ai` on `vm08`, port 8080, on two FirePro D700s through Vulkan. Address 192.168.1.33 |
 | Rebuild or add a machine | [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) |
@@ -48,7 +48,10 @@ k8s-gateway is then authoritative for pods: names that exist only in Cloudflare 
 Not tried on this hardware: `-np 2` and router mode. The 4B model at long context was measured (below). Flags are from the upstream `llama-server` README (2026-12-19); check `--help` on the installed build.
 
 - The model is split by layer across both cards, so one request uses both cards in turn.
-- `-np 2 -c 32768` would serve two requests at once with 16k context each. Estimated VRAM is about 10 of 12 GB. Measure before keeping it.
+- **Context is 32,768** (`-c`, raised from 16,384 on 2026-12-28; set as `ai_server_llama_ctx` in the private repo). Measured after the change:
+  4.7 of 6 GiB VRAM used on each card (3.5 and 3.6 GiB at 16k), 20 tokens/s in the role's speed check, no `amdgpu` errors. A long prompt that
+  fills the context has not been run.
+- `-np 2` would serve two requests at once, splitting that context into 16k each. Not tried.
 - One 8B copy per card leaves room for only a small context. Separate servers suit smaller models.
 - Router mode (`--models-preset`, `--models-max 1`) lets one server swap models by the request's `model` field. URL and keys stay the same.
 
@@ -92,6 +95,40 @@ Researched 2026-12-19. Nothing in this section is built unless it says so.
   Image work on the GPUs cannot run while `llama-server` holds the VRAM.
 - **Almost nothing calls a local model yet.** Ollama's logs held one generation request in the 14 days to 2026-12-19, and it was a benchmark. The
   n8n workflow that uses it, "Readwise Flows", is inactive.
+
+## n8n Agents
+
+n8n's Agents (not the AI Agent workflow node) can run on this endpoint for short jobs. One test agent with one read-only tool
+worked on n8n 3.7.5 (checked 2026-12-26).
+
+| Setting | Value |
+|---|---|
+| Credential type | **NVIDIA Nemotron** (`nvidiaApi`), Base URL `https://llm.${SECRET_DOMAIN}/v1`, API key: the `n8n` client key |
+| Model | `nvidia/qwen3-8b`. The editor's model picker cannot enter it; set it through the Agent API (`config.patch` on `/model`) |
+| Memory | off |
+
+- **The name is only a label.** The `nvidia` provider speaks chat completions only and its credential has an editable Base URL, so nothing goes to NVIDIA.
+- **The `openai` provider does not work here.** With a custom Base URL it tries `/v1/responses` first. `llama-server` answers it, but the reply fails n8n's
+  validation (`Type validation failed`, on the `response.created` event). From the source, n8n falls back to chat completions only when the route is reported missing.
+- **Check the model and memory after saving in the editor.** It replaced the model twice and turned memory back on.
+- **A Bearer Auth credential, as the HTTP Request node uses, is the wrong type** for an Agent's model.
+
+Not tried: the `ollama` provider, which 3.7.5 includes and which also uses chat completions (read from the source).
+
+One turn (a question, one tool call with a list of about 35 names, the answer), from the `llama-server` log:
+
+| Measure | Result |
+|---|---|
+| Tokens before the tool result | about 6,000, with instructions of under 100 |
+| Context at the end of the turn | 8,172 (the limit was then 16k) |
+| Time | about 42 s, with those first 6,000 tokens already cached |
+| Generation | about 17 tokens/s |
+
+- **One small tool call reaches the 8K guideline.** Tools that return article text will not fit.
+- **Uncached, expect about 1.5 minutes per turn** (an estimate from the prompt speeds above, not measured).
+- **Not measured:** what makes up the 6,000 tokens, including whether tools blocked in `toolPermissions` still count.
+- The model ignored an instruction to answer in three lines.
+- **Observation memory starts compacting at 50,000 tokens** by default (n8n 3.4.5 source), past this context. Lower the threshold before turning memory on.
 
 ## Limits
 
