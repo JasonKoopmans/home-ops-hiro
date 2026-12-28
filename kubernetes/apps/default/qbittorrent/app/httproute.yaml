@@ -1,0 +1,56 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: qbittorrent-main
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/icon: qbittorrent
+    gethomepage.dev/name: qBittorrent
+    gethomepage.dev/weight: "500"
+    gethomepage.dev/description: "qBittorrent Download Manager"
+    gethomepage.dev/group: "Downloads"
+    gethomepage.dev/pod-selector: "app.kubernetes.io/name=qbittorrent"
+spec:
+  hostnames: ["qbittorrent.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    # The KEDA interceptor, not the app's own Service (./interceptorroute.yaml).
+    # The ReferenceGrant is in kubernetes/apps/keda/keda-http-add-on/app/.
+    # Set no `timeouts:` here; see docs/ephemeral-apps-keda.md, "Timeout knobs".
+    - backendRefs:
+        - name: keda-add-ons-http-interceptor-proxy
+          namespace: keda
+          port: 8080
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: qbittorrent-browser
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/icon: mdi-folder-download
+    gethomepage.dev/name: Download Files
+    gethomepage.dev/weight: "600"
+    gethomepage.dev/description: "Download File Browser"
+    gethomepage.dev/group: "Downloads"
+    gethomepage.dev/pod-selector: "app.kubernetes.io/name=qbittorrent"
+spec:
+  hostnames: ["downloads.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    # The KEDA interceptor, not the app's own Service (./interceptorroute.yaml).
+    # The ReferenceGrant is in kubernetes/apps/keda/keda-http-add-on/app/.
+    # Set no `timeouts:` here; see docs/ephemeral-apps-keda.md, "Timeout knobs".
+    - backendRefs:
+        - name: keda-add-ons-http-interceptor-proxy
+          namespace: keda
+          port: 8080

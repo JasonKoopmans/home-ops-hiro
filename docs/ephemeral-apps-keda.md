@@ -45,8 +45,9 @@ browser → envoy-internal Gateway → HTTPRoute (in `default`)
 ```
 
 The interceptor matches on the `Host` header, which Envoy passes through unchanged.
-Each app declares an `HTTPScaledObject` naming its own Deployment and Service; the
-interceptor learns the hostname→workload mapping from that CR.
+Each app declares an `HTTPScaledObject` naming its own Deployment and Service (the book
+download stack declares `InterceptorRoute`s instead, *below*); the
+interceptor learns the hostname→Service mapping from that CR.
 
 The cross-namespace `backendRef` requires a Gateway API **`ReferenceGrant`**
 (`kubernetes/apps/keda/keda-http-add-on/app/referencegrant.yaml`), scoped to
@@ -92,8 +93,8 @@ independent counts, any one of which would be disqualifying:
 - **No `strategy: Recreate` equivalent** — every revision gets a fresh Deployment,
   fighting the "never two pods at once" intent two apps here rely on.
 
-These are limits of Knative, not of KEDA, which scales the ordinary Deployment. qBittorrent is being wired to KEDA now: see
-*In progress: the book download stack*.
+These are limits of Knative, not of KEDA, which scales the ordinary Deployment. qBittorrent is on KEDA: see
+*The book download stack*.
 
 Schedule-only tools (kube-downscaler, kube-green) handle policy windows well but have
 no request-triggered wake, which does not fit "I want to open FreeCAD right now."
@@ -152,7 +153,8 @@ To pin an app awake — a long session, a batch job, debugging:
 kubectl annotate httpscaledobject/<app> -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
 ```
 
-**metube is different:** annotate `scaledobject/metube` instead. For the other apps the add-on copies the annotation from the
+**metube and the book download stack are different:** annotate `scaledobject/<app>` instead (for the stack, all three: *The book
+download stack*). For the other apps the add-on copies the annotation from the
 `HTTPScaledObject` to the `ScaledObject` it creates; metube's `ScaledObject` is its own, so nothing copies it (read in the add-on 0.15.0
 source on 2026-12-24, not run). The same goes for any app with `skip-scaledobject-creation`.
 
@@ -346,7 +348,9 @@ For the next app, copy `kroki` (hostname only), `gotenberg` (in-cluster callers)
 has a route, because Flux applies only the tip of `main`: the first adds the probe and drops the chart's `route:`, the second adds
 the KEDA wiring once the probe has passed live and the old HTTPRoute is gone.
 
-**What keeps an app awake:** requests in flight through the interceptor (an open websocket counts), not an open browser tab. Work
+**What keeps an app awake:** requests in flight through the interceptor (an open websocket counts), not an open browser tab. A short
+request is in flight too briefly to be sure the scaler sees it; a route that should count every request needs `requestRate` as well
+(*The book download stack*). Work
 that outlives the request needs a second signal: our own `ScaledObject` (annotate the `HTTPScaledObject` with
 `httpscaledobject.keda.sh/skip-scaledobject-creation: "true"`) with an `external-push` trigger
 (`scalerAddress: keda-add-ons-http-external-scaler.keda:9090`) plus a `metrics-api` or `prometheus` trigger. The workload stays
@@ -360,16 +364,64 @@ up while **any** trigger is active (proven on `metube`, below).
 | 4 | `tika-ner` | **done 2026-12-24** | none needed | callers use `tika-ner-wake`; results below; image pulls have taken 20 minutes; each wake downloads its models; `responseHeader: 15m` |
 | 5 | `metube` | **done 2026-12-24** | `metrics-api`, through blackbox-exporter (below) | two hostnames on one Deployment: one `ScaledObject` with a trigger per `HTTPScaledObject`; results below |
 
-### In progress: the book download stack
+### The book download stack
 
-`bookshelf`, `prowlarr` and `qbittorrent` (gluetun and the file browser are in its pod) will wake and sleep together: a request to any of
-their four pages starts all three. Torrent traffic cannot wake them, and does not need to: a person opens a page first. An unfinished
-torrent then keeps them up, read through the blackbox-exporter module `http_qbittorrent_downloading`. Seeding does not count.
+`bookshelf`, `prowlarr` and `qbittorrent` (gluetun and the file browser are in its pod) wake and sleep as one stack. A request to any of
+their four pages starts all three; they stop 30 minutes after the last activity. An unfinished torrent keeps them up, seeding does not.
+Torrent traffic cannot wake them and does not need to: a person opens a page first. An open browser tab counts as activity (qBittorrent
+polls, the other two hold a connection).
 
-- **Phase 1 (#1481):** readiness probes, the blackbox module, no routes, one replica each. **The four pages are offline until phase 2.**
-- **Phase 2:** routes through the interceptor, the scalers, `replicas: null`.
-- **If phase 2 stalls, revert #1481.** That brings back the routes and `replicas: 0`, so start the apps by hand
-  (`kubectl -n default scale deploy/qbittorrent deploy/prowlarr deploy/bookshelf --replicas=1`). Do not add routes by hand.
+| Piece | Where |
+|---|---|
+| Four `HTTPRoute`s to the interceptor | `app/httproute.yaml` in each app |
+| Four `InterceptorRoute`s (hostname to Service, starting page) | `app/interceptorroute.yaml` in each app |
+| Three `ScaledObject`s, each with the same five triggers | `app/scaledobject.yaml` in each app |
+| The unfinished-download check | blackbox-exporter module `http_qbittorrent_downloading` |
+
+The first use of `InterceptorRoute` here. Differences from the other apps, read in the add-on 0.15.0 and KEDA 2.20.2 source on
+2026-12-28:
+
+- A trigger names a route with `interceptorRoute: <name>`, looked up in the `ScaledObject`'s namespace, so several `ScaledObject`s can
+  share a route.
+- **A starting page needs `scalingMetric.requestRate`.** The interceptor counts the request, answers it at once and is done; the scaler
+  samples requests in flight every 500ms, so with `concurrency` alone it would practically never see one and the app would never wake.
+  `requestRate` counts every request in a one-minute window.
+- The page is served to any client, API clients included, as `503` with `Retry-After`, while the Service has no ready pod. The request
+  is not held. So a route with a page needs no `timeouts.readiness`.
+- `initialCooldownPeriod` is set, because KEDA's default of 0 stops a workload as soon as a new `ScaledObject` sees no activity.
+- A trigger naming a route that does not exist (yet) errors. KEDA then still wakes on the other triggers but does not scale to zero.
+
+`bookshelf` has a required affinity to the qBittorrent pod, so on a cold wake it stays `Pending` until qBittorrent is scheduled, and must
+then fit on that node.
+
+**Hold the stack awake, or asleep.** All three, or they drift apart. `1` holds it awake, `0` asleep (the pages then show "Starting up"
+for good):
+
+```bash
+kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbittorrent -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
+```
+
+Release:
+
+```bash
+kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbittorrent -n default autoscaling.keda.sh/paused-replicas-
+```
+
+**Back out**, in two merges, because the second brings back chart routes with the same names as the standalone ones:
+
+1. Revert phase 2. The pages go offline, the scalers are removed and each app is back to one replica. Check that
+   `kubectl -n default get httproute` no longer lists the four.
+2. Revert phase 1 (#1481). The chart routes return, with `replicas: 0`, so start the apps by hand:
+   `kubectl -n default scale deploy/qbittorrent deploy/prowlarr deploy/bookshelf --replicas=1`.
+
+**Still to check after the merge of phase 2** (none of it could be run before):
+
+1. The four `HTTPRoute`s are `Accepted` with `ResolvedRefs`, and the three `ScaledObject`s are `Ready`.
+2. With no activity for about 31 minutes, all three Deployments reach 0.
+3. One request to one page starts all three (the shared triggers), Bookshelf included; note the time to ready.
+4. The starting page gives way to the app on its own, and qBittorrent's login and actions work through the interceptor.
+5. An unfinished torrent holds all three up past 30 minutes with every tab closed; they stop about 30 minutes after it finishes.
+6. A forced Helm upgrade at 0 leaves each at 0.
 
 ### Rules for any app
 

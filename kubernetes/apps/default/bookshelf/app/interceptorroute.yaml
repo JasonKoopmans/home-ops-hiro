@@ -1,0 +1,42 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/http.keda.sh/interceptorroute_v1beta1.json
+apiVersion: http.keda.sh/v1beta1
+kind: InterceptorRoute
+metadata:
+  name: bookshelf
+spec:
+  rules:
+    - hosts: ["bookshelf.${SECRET_DOMAIN}"]
+  target:
+    service: bookshelf
+    port: 8787
+  # Keep both. The starting page is answered at once, too fast for the scaler to ever see it
+  # as a request in flight, so only requestRate (any request in the last minute) lets it
+  # wake the apps. concurrency covers a connection held open longer than that.
+  scalingMetric:
+    concurrency:
+      targetValue: 100
+    requestRate:
+      targetValue: 100
+  # Served, to any client, while the Service has no ready pod.
+  coldStart:
+    placeholder:
+      response:
+        statusCode: 503
+        headers:
+          Content-Type: text/html; charset=utf-8
+          Cache-Control: no-store
+          Retry-After: "5"
+        body: |
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta http-equiv="refresh" content="5">
+          <title>Starting Bookshelf</title>
+          <body style="font-family: sans-serif; text-align: center; margin-top: 20vh">
+          <h1>Starting up</h1>
+          <p>Bookshelf was asleep. This page reloads every 5 seconds until it is ready.</p>
+  # No `timeouts:` on purpose. `readiness` never applies, because the page above answers
+  # before the interceptor would wait. A `request` deadline would cut off large file
+  # downloads and live connections. The default `responseHeader` of 300s is enough.
