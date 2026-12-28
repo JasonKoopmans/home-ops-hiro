@@ -178,6 +178,15 @@ template had not changed since 2026-12-06. A retry succeeded once the node objec
   are both in the rendered diff and the stored release, but an upgrade that patches an existing object merges them by number
   alone and keeps one. Removing the lost one from values later deletes the survivor too. Put the second protocol in its own
   Service outside the chart, and read the live object. Case: `docs/minecraft.md` (*Why UDP has its own Service*).
+  - **A fresh install hides it.** In a simulation, an object *created* with both ports keeps them through an unchanged upgrade;
+    only adding the second protocol to an existing object loses it. Removing one deletes both in either case. `kube-dns` has 53 on
+    both protocols and is fine. Objects applied by Flux itself are server-side applied, which keys on port *and* protocol.
+  - **Find it by comparing the release with the live object**, because the rendered diff looks right:
+    `helm -n <ns> get manifest <release>` against `kubectl -n <ns> get svc <name> -o yaml`. All 94 Services in the
+    deployed releases were compared on 2026-12-28; only `minecraft` differed.
+- **A working client does not prove a route works.** Bedrock joins succeeded while the UDPRoute had no backend from 2026-04-12 to
+  2026-12-28, and the docs recorded the UDP path as verified. Read the route's own conditions as well as testing the client:
+  `Accepted=True` only means the listener took it, `ResolvedRefs=True` means its backend exists.
 - **An immutable field of a chart-owned object cannot be fixed by editing Git.** Helm cannot patch `storageClassName`, so the
   upgrade fails and rolls back. With an empty or disposable PVC, do it in this order: `flux suspend helmrelease <app>`, scale the
   Deployment to 0, delete the PVC, merge the fix, `flux resume`, then check the Deployment is back at 1 replica (Helm leaves the

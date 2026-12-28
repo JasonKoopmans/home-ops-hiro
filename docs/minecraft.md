@@ -28,14 +28,22 @@ same way, which is harmless (the field is informational) except that a `targetPo
 
 - `UDPRoute minecraft-bedrock` had been `ResolvedRefs=False` (`PortNotFound`) since it was created on 2026-04-12, so UDP
   never worked through the gateway, not even on 2026-10-31.
-- Bedrock clients joined anyway, last on 2026-12-22 for 33 minutes. Signaling is TCP; the likely reason gameplay worked is
-  that the pod opens the UDP path to the client itself, which works on a LAN. That is an inference, not something captured.
+- Bedrock clients joined anyway, last on 2026-12-22 for 33 minutes. Signaling is TCP. Gameplay UDP bypasses the
+  gateway (counter below); most likely the pod opens the path to the client itself, which works on a LAN. Not captured.
 - `app/service-bedrock-gameplay.yaml` therefore carries UDP alone, applied by Flux and not by Helm, with a numeric `targetPort`.
 
 **Do not remove `bedrock-udp` from `minecraftServer.extraPorts`, although it does nothing.** Helm would see a removed port,
 send `$patch: delete` for number 19132, and take the working TCP entry with it, in the Service and the Deployment
 (simulated 2026-12-27 with the Kubernetes `strategicpatch` library, which also reproduces the lost port). It would restart the
 pod too. If it must go, plan a restart and check 19132/TCP on the live Service afterwards.
+
+Live since 2026-12-28 (#1474): the route reports `ResolvedRefs=True`, the Service has an endpoint and the server did not restart.
+A Bedrock client on the LAN joined the same day (22 seconds in the log; the owner confirmed it works).
+
+**LAN gameplay still does not use the UDP route.** After that join `envoy_cluster_udp_sess_tx_datagrams` for
+`udproute/default/minecraft-bedrock` was 0 on all three `envoy-internal` pods, while the syslog UDP route counted normally. So the
+route is correct but no client has exercised it. It matters for a client the pod cannot reach directly (a VPN, another
+subnet): test that case and read this counter before relying on it.
 
 Check: `kubectl -n default get svc,endpointslices | grep minecraft` and
 `kubectl -n default get udproute minecraft-bedrock -o jsonpath='{.status.parents[0].conditions}'`.
@@ -55,7 +63,8 @@ World PVC 2Gi (raised from 1Gi on 2026-12-25), backup PVC 5Gi. To grow the world
   retention did not remove that one.
 
 Tailscale is the planned next step for remote play: operator in its own `tailscale` namespace, a
-second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132, and
+second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132 (a manifest in `app/` that Flux applies, never the
+chart's `extraPorts`: *Why UDP has its own Service*), and
 `geyserAdvertiseAddresses` pointed at the tailnet name. The LAN gateway path stays until then.
 
 ## Verified live (2026-10-31)
@@ -65,7 +74,8 @@ second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132, and
   `JVM_DD_OPTS` splits on **spaces**, so a comma list reached Geyser as one value and it stayed on RakNet.
 - `envoy-internal` accepts the TCP and UDP listeners on 19132 together (`Programmed`, no `ProtocolConflict`).
 - A Bedrock client on the LAN joins end to end. Signaling goes through the Envoy TCP route. This page used to say gameplay
-  went through the UDP route too; it cannot have, because that route had no backend (*Why UDP has its own Service*). The `juice: Send failed, errno=101` warnings are failed ICE candidates and are harmless.
+  went through the UDP route too; it cannot have, because that route had no backend (*Why UDP has its own Service*).
+  The `juice: Send failed, errno=101` warnings are failed ICE candidates and are harmless.
 - ViaVersion loads. It came from Spiget until 2026-12-19, when Spiget's download redirected to a GitHub page and the server
   could not start. It now comes from Modrinth (`MODRINTH_PROJECTS=viaversion`). A Modrinth outage can still block startup.
 - The backup PVC's `storageClass` must sit at `mcbackup.persistence.storageClass`, not under `backupDir`
@@ -75,10 +85,10 @@ Still unproven: restore test (below).
 
 ## Open items
 
-- **Allowlist survives restarts only if it is in Git.** Bedrock UUIDs and hand-added Java names (`MicroGachou`) are lost
-  on a pod restart. Check that the chart's `whitelist` value accepts Floodgate UUIDs before relying on it.
+- **Hand-added allowlist entries are not in Git.** They survive a restart but not a new world volume (*Allowlist*). Check that
+  the chart's `whitelist` value accepts Floodgate UUIDs before relying on it.
 - **Tailscale** for remote play (above); not started. Public access and a DDNS or relay option are undecided.
-- **Resources are guesses.** Heap 3G, memory request 4Gi and limit 5Gi, CPU request 500m, view distance 9, 20 players. Revisit
+- **Resources are guesses.** Heap 3G, memory request 3632Mi and limit 5Gi, CPU request 200m (checked 2026-12-28), view distance 9, 20 players. Revisit
   with `max_over_time(container_memory_working_set_bytes{pod=~"minecraft-.*"}[14d])` (limit near 2x the peak) after a
   week of real play with several players online, and watch CPU on `hiro-cmp-03`.
 - **Startup is close to the Helm limit.** It took 3m20s from pod start to Ready on `hiro-cmp-03` (2026-12-19), against a 5 minute upgrade timeout.
@@ -89,9 +99,10 @@ Still unproven: restore test (below).
 
 ## Allowlist
 
-`ENFORCE_WHITELIST=TRUE`. Java names live in `minecraftServer.whitelist`; the list in Git is the
-starting point after a pod restart. Anything added by hand below is **lost on restart** unless it
-is also in Git.
+`ENFORCE_WHITELIST=TRUE`. Java names live in `minecraftServer.whitelist`. Entries added by hand are kept in
+`/data/whitelist.json` on the world PVC and **survive a pod restart**: `MicroGachou` and the Bedrock UUID below, neither in Git,
+were still listed after the 2026-12-26 restart (checked 2026-12-28; this page used to say they were lost). They are gone if
+the PVC is replaced, unless a backup is restored.
 
 Bedrock players appear to the server with a `.` prefix (`smileitsjake` is `.smileitsjake`); the dot is
 Floodgate's, not part of the gamertag.
@@ -122,8 +133,7 @@ Record who was added (UUIDs are not secret but are tied to a person):
 |---|---|---|---|
 | smileitsjake | Bedrock | `00000000-0000-0000-0009-01f38cdc5ceb` | 2026-10-31 |
 
-Open item: make the list survive restarts by putting Bedrock UUIDs in Git. `MicroGachou` is on the live
-list but not in `minecraftServer.whitelist`; it would be dropped on the next restart.
+Open item: put the Bedrock UUIDs and `MicroGachou` in Git, so that a new volume starts with the full list.
 
 ## Backups
 
