@@ -312,9 +312,11 @@ No hostname of the Plex container appears in the manifest: select `platform="ple
 | 0 | healthy | green |
 | -1, or no series | unknown | grey, never green |
 
-Labels used here: `host` and `disk_id`. The row links to dashboard `storage-health` with `var-disk=<disk_id>`. Which SMART value
-leads to which state is decided and documented there, not here. The name and values come from that session's draft
-(2026-12-28); the requirements were sent to it, so check them against the merged rule before building the row.
+Labels: `host`, `disk_id`, `disk_type`, `media_type`. Link each row to
+`/d/storage-health/storage-health?var-host=<host>&var-disk=<disk_id>`. Which SMART value leads to which state is decided and
+documented there (`docs/storage-health.md`, *Disk state*), not here. That session confirmed this contract on 2026-12-28; it is
+not merged yet. Still with the owner there: whether an old, steady error count keeps a disk degraded. Either answer leaves
+this row unchanged.
 
 ### H2. `prometheusrule-plex.yaml`
 
