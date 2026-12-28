@@ -38,6 +38,9 @@ Copy a similar existing app rather than writing one from scratch: `default/echo`
    **Routes go on `envoy-internal`.** `envoy-external` publishes the app to the internet and needs the owner's decision and an
    allowlist entry: [public-exposure](public-exposure.md).
 
+   **Has a web page?** Give its HTTPRoute the `gethomepage.dev/*` annotations so it shows on the dashboard: the list is in
+   `.github/copilot-instructions.md` (*Ingress & Networking*), ordering and stale-page behaviour in [homepage](homepage.md).
+
    **Used only now and then?** Let KEDA scale it to zero instead of parking it by hand: copy an app named in
    [ephemeral-apps-keda](ephemeral-apps-keda.md) (*Next candidates*). It needs a real readiness probe first.
 
