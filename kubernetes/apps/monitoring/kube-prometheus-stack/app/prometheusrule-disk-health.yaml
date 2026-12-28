@@ -1,0 +1,238 @@
+---
+# Disk, ZFS pool and LVM thin pool health of the Proxmox hosts. The metrics come from
+# a textfile collector (home-ops-private, role alloy, proxmox-disk-metrics.sh) and from
+# node_exporter's zfs collector. Dashboard: grafana-dashboard-storage-health.yaml.
+# Where each threshold comes from: docs/storage-health.md.
+#
+# Tests are not run by CI: see docs/storage-health.md (Testing).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: disk-health-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: disk-health.rules
+      rules:
+        # One state per physical disk: 2 failing, 1 degraded, 0 healthy, -1 unknown. Other
+        # dashboards read it, so keep the name, host, disk_id and the values. No device
+        # label: sdb can become sdc after a reboot.
+        # A collector that stopped leaves its last file in place, so a stale file is
+        # unknown, never healthy; a failing verdict in it still counts.
+        # `or` keeps the left-hand series when two terms match the same disk, so the
+        # order below is the priority. proxmox_disk_smart_health == 0 alone is NOT
+        # failing: it is also what an unreadable disk reports, so test status.
+        # zd* are zvols, not disks. Reallocated sectors and SAS grown defects count only
+        # while rising (3d is all Prometheus keeps); UDMA CRC and command timeouts are
+        # usually the cable, so they never change the state.
+        - record: host_disk:smart_state
+          expr: |
+            max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_health{status="failed"}) * 0 + 2
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_critical_warning > 0) * 0 + 2
+            or (
+              max by (host, disk_id, disk_type, media_type) (proxmox_disk_info{disk_id!~"zd.*"}) * 0 - 1
+              and on (host) (time() - max by (host) (node_textfile_mtime_seconds{file=~".*proxmox_disk.prom"}) > 1200)
+            )
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_current_pending_sectors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_offline_uncorrectable > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (delta(max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reallocated_sectors)[3d:5m]) > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reported_uncorrectable_errors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_hdd_spin_retry_count > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (delta(max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_grown_defect_list)[3d:5m]) > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_uncorrected_errors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_media_errors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_percentage_used >= 90) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_ssd_life_left_percent <= 10) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type!="scsi"} > 50) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type="scsi"} > 60) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="ssd"} > 70) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_health{status="passed"}) * 0
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_info{disk_id!~"zd.*"}) * 0 - 1
+
+        # The first reason, in the same order as the state above, for the dashboard. A
+        # healthy disk has no series. Change the two rules together.
+        - record: host_disk:smart_reason
+          expr: |
+            label_replace(max by (host, disk_id) (proxmox_disk_smart_health{status="failed"}) * 0 + 1, "why", "drive says it is failing", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_critical_warning > 0) * 0 + 1, "why", "NVMe critical warning", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_info{disk_id!~"zd.*"} and on (host) (time() - max by (host) (node_textfile_mtime_seconds{file=~".*proxmox_disk.prom"}) > 1200)) * 0 + 1, "why", "collector stopped", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_current_pending_sectors > 0) * 0 + 1, "why", "pending sectors", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_offline_uncorrectable > 0) * 0 + 1, "why", "uncorrectable sectors", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (delta(max by (host, disk_id) (proxmox_disk_smart_reallocated_sectors)[3d:5m]) > 0) * 0 + 1, "why", "reallocated sectors rising", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_reported_uncorrectable_errors > 0) * 0 + 1, "why", "uncorrectable errors", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_hdd_spin_retry_count > 0) * 0 + 1, "why", "spin retries", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (delta(max by (host, disk_id) (proxmox_disk_smart_scsi_grown_defect_list)[3d:5m]) > 0) * 0 + 1, "why", "grown defects rising", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_scsi_uncorrected_errors > 0) * 0 + 1, "why", "uncorrected errors", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_media_errors > 0) * 0 + 1, "why", "media errors", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_percentage_used >= 90) * 0 + 1, "why", "SSD worn", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_smart_ssd_life_left_percent <= 10) * 0 + 1, "why", "SSD worn", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type!="scsi"} > 50) * 0 + 1, "why", "too hot", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type="scsi"} > 60) * 0 + 1, "why", "too hot", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_temperature_celsius{media_type="ssd"} > 70) * 0 + 1, "why", "too hot", "", "")
+            or on (host, disk_id) label_replace(max by (host, disk_id) (proxmox_disk_info{disk_id!~"zd.*"} unless on (host, disk_id) proxmox_disk_smart_health{status="passed"}) * 0 + 1, "why", "no SMART data", "", "")
+
+        # The drive's own verdict is bad, or an NVMe drive raises a critical warning.
+        - alert: HostDiskSmartFailing
+          expr: |
+            max by (host, instance, disk_id) (proxmox_disk_smart_health{status="failed"}) == 0
+            or max by (host, instance, disk_id) (proxmox_disk_smart_critical_warning) > 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: Disk reports that it is failing
+            description: SMART on {{ $$labels.host }} says disk {{ $$labels.disk_id }} is failing (bad overall verdict, or an NVMe critical warning). Check the last replication and backup, then replace the drive.
+
+        # Data the drive could not read right now. The pending and uncorrectable counts
+        # can stay above zero for good on an old disk: silence that disk_id, not the rule.
+        - alert: HostDiskUnreadableSectors
+          expr: |
+            max by (host, instance, disk_id) (proxmox_disk_smart_current_pending_sectors) > 0
+            or max by (host, instance, disk_id) (proxmox_disk_smart_offline_uncorrectable) > 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Disk has sectors it cannot read
+            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} has pending or uncorrectable sectors. Run a ZFS scrub, check the pool and the last backup, and plan a replacement.'
+
+        # Lifetime counters that went up in the last day. A count that is high but
+        # steady does not alert; the dashboard shows it as warning. Each term is
+        # filtered before `or` and tagged, so one attribute cannot hide another.
+        # The window must stay inside Prometheus's 3d retention.
+        - alert: HostDiskDefectsGrowing
+          expr: |
+            label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_reallocated_sectors)[1d:5m]) > 0, "attribute", "reallocated_sectors", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_reported_uncorrectable_errors)[1d:5m]) > 0, "attribute", "reported_uncorrectable", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_scsi_grown_defect_list)[1d:5m]) > 0, "attribute", "grown_defect_list", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_scsi_uncorrected_errors)[1d:5m]) > 0, "attribute", "scsi_uncorrected_errors", "", "")
+            or label_replace(delta(max by (host, instance, disk_id) (proxmox_disk_smart_media_errors)[1d:5m]) > 0, "attribute", "media_errors", "", "")
+          labels:
+            severity: warning
+          annotations:
+            summary: Disk defect count is growing
+            description: '{{ $$labels.attribute }} on {{ $$labels.host }} disk {{ $$labels.disk_id }} went up in the last 24 hours, whatever its SMART verdict says. Check the pool and the last backup, and plan a replacement.'
+
+        - alert: HostDiskHot
+          expr: |
+            max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type!="scsi"}) > 50
+            or max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="hdd", disk_type="scsi"}) > 60
+            or max by (host, instance, disk_id) (proxmox_disk_temperature_celsius{media_type="ssd"}) > 70
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Disk is running hot
+            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} is at {{ $$value }} C. Check airflow and what is writing to it.'
+
+        - alert: HostDiskWornOut
+          expr: |
+            max by (host, instance, disk_id) (proxmox_disk_smart_percentage_used) >= 90
+            or max by (host, instance, disk_id) (proxmox_disk_smart_ssd_life_left_percent) <= 10
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: SSD is near the end of its rated write life
+            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} has used 90% or more of its rated endurance (or has 10% or less left). Plan a replacement.'
+
+        # A disk that reported in the last two days no longer does. Clears by itself
+        # after two days, so act on it when it fires. A host that is down is left out.
+        # A disk_id can change while the disk stays (NVMe did, 2026-12-28), so a host that
+        # still reports as many devices as before is left out.
+        - alert: HostDiskSmartMetricsMissing
+          expr: |
+            (
+              max by (host, instance, disk_id) (last_over_time((proxmox_disk_smart_collect_success == 1)[2d:5m]))
+              unless max by (host, instance, disk_id) (proxmox_disk_smart_collect_success == 1)
+            )
+            unless on (host) (
+              count by (host) (count by (host, device) (proxmox_disk_smart_collect_success == 1))
+              >= count by (host) (count by (host, device) (last_over_time((proxmox_disk_smart_collect_success == 1)[2d:5m])))
+            )
+            and on (host) node_uname_info{platform="proxmox"}
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: A disk stopped reporting SMART data
+            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} reported SMART data in the last two days and no longer does. The drive, its cable or the collector has a problem.'
+
+        # No disk of a host reports at all: the state found on 2026-12-28, when cron's
+        # PATH hid smartctl. The absent() branch covers every series being gone.
+        - alert: HostDiskSmartNoData
+          expr: |
+            (
+              count by (host) (proxmox_disk_smart_collect_success{disk_id!~"usb-.*|zd.*"})
+              unless count by (host) (proxmox_disk_smart_collect_success == 1)
+            )
+            or absent(proxmox_disk_smart_collect_success)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: No SMART data from a host
+            description: 'No disk on {{ $$labels.host }} returns SMART data, so a failing drive would go unnoticed. On the host, run /usr/local/bin/proxmox-disk-metrics.sh and check root''s crontab. An empty host name means no host reports at all.'
+
+        # One disk that never answered on a host where others do. USB bridges and
+        # virtual USB disks cannot answer.
+        - alert: HostDiskSmartUnreadable
+          expr: |
+            (max by (host, instance, disk_id) (proxmox_disk_smart_collect_success{disk_id!~"usb-.*|zd.*"}) == 0)
+            and on (host) (proxmox_disk_smart_collect_success == 1)
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: A disk returns no SMART data
+            description: '{{ $$labels.host }} disk {{ $$labels.disk_id }} has returned no SMART data for 6 hours, so its health is unknown.'
+
+        # A dead cron job leaves the last file in place, and every value stays frozen.
+        - alert: HostDiskSmartCollectorStale
+          expr: time() - max by (host, instance) (node_textfile_mtime_seconds{file=~".*proxmox_disk.prom"}) > 1200
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Disk metrics collector has stopped
+            description: The disk metrics file on {{ $$labels.host }} was last written {{ $$value | humanizeDuration }} ago (it is written every 5 minutes). Every disk value shown for this host is that old.
+
+    - name: storage-pools.rules
+      rules:
+        # platform="proxmox": a container on a host also reports its pools.
+        - alert: HostZfsPoolNotOnline
+          expr: max by (host, instance, zpool) (node_zfs_zpool_state{platform="proxmox", state!="online"}) == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: ZFS pool is not online
+            description: Pool {{ $$labels.zpool }} on {{ $$labels.host }} is not online. Run zpool status on the host.
+
+        - alert: HostZfsPoolMetricsMissing
+          expr: |
+            (
+              max by (host, instance, zpool) (last_over_time(node_zfs_zpool_state{platform="proxmox"}[2d]))
+              unless max by (host, instance, zpool) (node_zfs_zpool_state{platform="proxmox"})
+            )
+            and on (host) node_uname_info{platform="proxmox"}
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: A ZFS pool stopped reporting
+            description: Pool {{ $$labels.zpool }} on {{ $$labels.host }} was seen in the last two days and no longer is. It may be exported or not imported after a reboot.
+
+        # A full thin pool corrupts the guests on it. Limits are judgment, not data.
+        - alert: HostLvmThinPoolFilling
+          expr: |
+            label_replace(max by (host, instance, vg, lv) (proxmox_lvm_thinpool_data_percent) > 85, "space", "data", "", "")
+            or label_replace(max by (host, instance, vg, lv) (proxmox_lvm_thinpool_metadata_percent) > 80, "space", "metadata", "", "")
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: LVM thin pool is filling up
+            description: 'Thin pool {{ $$labels.vg }}/{{ $$labels.lv }} on {{ $$labels.host }} has used {{ $$value }}% of its {{ $$labels.space }} space. A full pool corrupts the guests on it.'
