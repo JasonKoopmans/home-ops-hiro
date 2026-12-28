@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ship an HDHomeRun tuner's system log to Loki and expose its status to Prometheus.
+"""Ship an HDHomeRun tuner's system log to Loki and expose its firmware state to Prometheus.
 
 The device has no remote syslog, so its log page is polled. Standard library only;
 it runs on the stock python image. Only GET requests are ever sent to the device:
@@ -20,16 +20,14 @@ CLOCK_WAIT_SECONDS; after that they are sent with the time they were first seen.
 /discover.json carries DeviceAuth, a device token. Only the fields named in
 parse_discover are read; never print or export the whole document.
 
+Tuner use and signal metrics are not here on purpose: the plex_tuner_* series from
+the collector on the Plex host (docs/plan-plex-dashboard.md) cover them.
+
 Metrics:
-  hdhomerun_up                                1 if status.json and discover.json were read
+  hdhomerun_up                                1 if the last read of discover.json worked
+  hdhomerun_last_success_timestamp_seconds    when it last did
   hdhomerun_info{model,firmware}              always 1
   hdhomerun_update_available                  1 if a firmware update is pending
-  hdhomerun_tuner_in_use{tuner}
-  hdhomerun_tuner_signal_strength_percent{tuner}   these four only while in use
-  hdhomerun_tuner_signal_quality_percent{tuner}
-  hdhomerun_tuner_symbol_quality_percent{tuner}
-  hdhomerun_tuner_network_rate_bits_per_second{tuner}
-  hdhomerun_boot_time_seconds                 from the log, once the clock was set
   hdhomerun_log_up                            1 if the log was read and every new line delivered
   hdhomerun_log_last_success_timestamp_seconds
   hdhomerun_log_lines_shipped_total
@@ -60,14 +58,6 @@ NS = 1000000000
 LINE_RE = re.compile(r"^(\d{8}-\d\d:\d\d:\d\d) ")
 CLOCK_SET_RE = re.compile(r" System: time changed from (.+ 1970) to (.+ \d{4})$")
 
-SIGNALS = (
-    ("SignalStrengthPercent", "hdhomerun_tuner_signal_strength_percent"),
-    ("SignalQualityPercent", "hdhomerun_tuner_signal_quality_percent"),
-    ("SymbolQualityPercent", "hdhomerun_tuner_symbol_quality_percent"),
-    ("NetworkRate", "hdhomerun_tuner_network_rate_bits_per_second"),
-)
-
-
 def fetch(url, data=None):
     headers = {"User-Agent": "hdhomerun-exporter"}
     if data is not None:
@@ -97,12 +87,12 @@ def ctime_epoch(text):
 
 
 def date_lines(lines):
-    """Return ([(timestamp_ns or None, line)], boot_time or None).
+    """Return [(timestamp_ns or None, line)].
 
     None means the clock was not set yet and the log does not say when it was.
     Lines sharing a second get increasing nanoseconds, which keeps their order in
     Loki and keeps two identical lines apart."""
-    seconds, unset, boot, previous = [], [], None, None
+    seconds, unset, previous = [], [], None
     for line in lines:
         m = LINE_RE.match(line)
         try:
@@ -120,7 +110,6 @@ def date_lines(lines):
                 offset = ctime_epoch(changed.group(2)) - ctime_epoch(changed.group(1))
             except ValueError:
                 continue
-            boot = offset
             for index, uptime in unset:
                 seconds[index] = offset + uptime
             unset = []
@@ -132,7 +121,7 @@ def date_lines(lines):
         n = used.get(when, 0)
         used[when] = n + 1
         dated.append((when * NS + n, line))
-    return dated, boot
+    return dated
 
 
 class Shipper:
@@ -215,41 +204,25 @@ def parse_discover(text):
     }
 
 
-def parse_status(text):
-    tuners = []
-    for t in json.loads(text):
-        resource = str(t.get("Resource", ""))
-        if not re.match(r"^tuner\d+$", resource):
-            continue
-        values = {name: t[key] for key, name in SIGNALS if isinstance(t.get(key), (int, float))}
-        # An idle tuner is only {"Resource": "tunerN"}.
-        tuners.append((resource, 1 if set(t) - {"Resource"} else 0, values))
-    return tuners
-
-
-state = {"up": 0, "info": None, "tuners": [], "boot": None, "log_up": 0, "log_success": 0.0,
-         "shipped": 0, "dropped": 0}
+state = {"up": 0, "last_success": 0.0, "info": None, "log_up": 0, "log_success": 0.0, "shipped": 0, "dropped": 0}
 lock = threading.Lock()
 
 
-def poll_status():
+def poll_status(now):
     try:
         info = parse_discover(device_get("/discover.json"))
-        tuners = parse_status(device_get("/status.json"))
-    except Exception as e:  # tuner values are dropped: stale signal readings mislead
+    except Exception as e:  # keep the last known firmware state and report up=0
         print("status poll failed: %s" % e, flush=True)
         with lock:
-            state.update(up=0, tuners=[])
+            state["up"] = 0
         return
     with lock:
-        state.update(up=1, info=info, tuners=tuners)
+        state.update(up=1, last_success=now, info=info)
 
 
 def poll_log(shipper, now):
-    boot = None
     try:
-        dated, boot = date_lines(parse_log(device_get("/log.html")))
-        shipper.ship(dated, now)
+        shipper.ship(date_lines(parse_log(device_get("/log.html"))), now)
         ok = 1
     except Exception as e:  # the lines stay in the device log until a later poll
         print("log poll failed: %s" % e, flush=True)
@@ -258,14 +231,12 @@ def poll_log(shipper, now):
         state.update(log_up=ok, shipped=shipper.total, dropped=shipper.dropped)
         if ok:
             state["log_success"] = now
-        if boot is not None:
-            state["boot"] = boot
 
 
 def poll_forever():
     shipper = Shipper()
     while True:
-        poll_status()
+        poll_status(time.time())
         poll_log(shipper, time.time())
         time.sleep(INTERVAL)
 
@@ -285,16 +256,12 @@ def render():
             out.extend("%s%s %d" % (name, labels, value) for labels, value in samples)
 
     metric("hdhomerun_up", "gauge", [("", s["up"])])
-    if s["up"]:
-        i = s["info"]
+    metric("hdhomerun_last_success_timestamp_seconds", "gauge", [("", s["last_success"])])
+    i = s["info"]
+    if i:
         metric("hdhomerun_info", "gauge",
                [('{model="%s",firmware="%s"}' % (label(i["model"]), label(i["firmware"])), 1)])
         metric("hdhomerun_update_available", "gauge", [("", i["update"])])
-        metric("hdhomerun_tuner_in_use", "gauge", [('{tuner="%s"}' % n, used) for n, used, _ in s["tuners"]])
-        for _, name in SIGNALS:
-            metric(name, "gauge", [('{tuner="%s"}' % n, v[name]) for n, _, v in s["tuners"] if name in v])
-    if s["boot"] is not None:
-        metric("hdhomerun_boot_time_seconds", "gauge", [("", s["boot"])])
     metric("hdhomerun_log_up", "gauge", [("", s["log_up"])])
     metric("hdhomerun_log_last_success_timestamp_seconds", "gauge", [("", s["log_success"])])
     metric("hdhomerun_log_lines_shipped_total", "counter", [("", s["shipped"])])

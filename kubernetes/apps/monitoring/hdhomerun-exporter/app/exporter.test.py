@@ -105,7 +105,6 @@ class Shipping(Base):
         self.poll(BOOT)
         first = min(self.net.stored)
         self.assertEqual(first, ((epoch("2030-01-02 11:59:33")) * ex.NS, BOOT_UNSET[0]))
-        self.assertEqual(ex.state["boot"], epoch("2030-01-02 11:59:30"))
 
     def test_1970_lines_are_held_until_the_clock_is_set(self):
         self.poll(BOOT_UNSET)
@@ -182,31 +181,24 @@ class Status(unittest.TestCase):
     def test_metrics_and_no_secrets(self):
         discover = json.dumps({"ModelNumber": "TEST-1", "FirmwareVersion": "1", "DeviceAuth": "made-up-secret",
                                "DeviceID": "FFFFFFFF", "UpgradeAvailable": "2"})
-        status = json.dumps([
-            {"Resource": "tuner0"},
-            {"Resource": "tuner1", "VctNumber": "9.9", "SignalStrengthPercent": 90, "SignalQualityPercent": 80,
-             "SymbolQualityPercent": 100, "TargetIP": "192.0.2.1", "NetworkRate": 1000},
-        ])
-        ex.device_get = {"/discover.json": discover, "/status.json": status}.__getitem__
-        ex.poll_status()
+        ex.device_get = {"/discover.json": discover}.__getitem__  # status.json is not read
+        ex.poll_status(NOW)
         out = ex.render()
         self.assertIn('hdhomerun_info{model="TEST-1",firmware="1"} 1', out)
         self.assertIn("hdhomerun_update_available 1", out)
-        self.assertIn('hdhomerun_tuner_in_use{tuner="tuner0"} 0', out)
-        self.assertIn('hdhomerun_tuner_in_use{tuner="tuner1"} 1', out)
-        self.assertIn('hdhomerun_tuner_signal_strength_percent{tuner="tuner1"} 90', out)
-        self.assertNotIn('signal_strength_percent{tuner="tuner0"}', out)
-        for secret in ("made-up-secret", "FFFFFFFF", "192.0.2.1", "9.9"):
+        self.assertIn("hdhomerun_up 1", out)
+        self.assertIn("hdhomerun_last_success_timestamp_seconds %d" % NOW, out)
+        for secret in ("made-up-secret", "FFFFFFFF"):
             self.assertNotIn(secret, out)
 
         def fail(path):
             raise urllib.error.URLError("unreachable")
 
         ex.device_get = fail
-        ex.poll_status()
+        ex.poll_status(NOW + 30)
         out = ex.render()
         self.assertIn("hdhomerun_up 0", out)
-        self.assertNotIn("hdhomerun_tuner_", out)
+        self.assertIn("hdhomerun_last_success_timestamp_seconds %d" % NOW, out)
 
 
 if __name__ == "__main__":

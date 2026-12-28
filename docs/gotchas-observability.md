@@ -106,7 +106,8 @@ about 37% real use):
 ## Loki and Alloy
 
 - **The HDHomeRun tuner's log is `{job="hdhomerun"}` (2026-12-28).** It has no remote syslog, so `monitoring/hdhomerun-exporter`
-  polls its log page and pushes to Loki itself, not through Alloy. Lines keep the device's UTC timestamp in the text. Lines the
+  polls its log page and pushes to Loki itself, not through Alloy. Its metrics are only firmware state and poll health;
+  tuner use and signal are the `plex_tuner_*` series ([plan-plex-dashboard](plan-plex-dashboard.md)). Lines keep the device's UTC timestamp in the text. Lines the
   device stamped 1970 (before its clock was set) are stored under the time worked out from its "time changed" line. Not covered:
   lines that leave the device log while the poller is down, and lines lost to a reboot between two polls.
 
