@@ -79,6 +79,7 @@ Checked 2026-12-28.
 | Row 1 | Plex placement, busiest guest, GPU, replication age and backup age wait for C3 and C5 |
 | Disks in rows 1 and 7 | USB virtual disks are left out: they cannot report SMART data |
 | Firing alerts | Disk and pool alerts count only for `vm01`, `vm03`, `vm05` and `vm06` |
+| Layout | Row 1 stats are coloured only when something is wrong, and firing alerts are a list, not a count. The per-session graphs, row 7 and row 10 start collapsed |
 | Row 3 | Plex's own CPU use waits for C3 |
 | Row 7 | Built in stage 1: its metric already existed. Rows 4, 6 and 8 wait for C3 |
 | Rule tests | `python3 scripts/plex-rules.test.py --mutate` |

@@ -33,8 +33,24 @@ data:
           "panels": []
         },
         {
+          "type": "text",
+          "title": "",
+          "transparent": true,
+          "options": {
+            "mode": "markdown",
+            "content": "### Plex"
+          },
+          "id": 2,
+          "gridPos": {
+            "h": 3,
+            "w": 2,
+            "x": 0,
+            "y": 1
+          }
+        },
+        {
           "type": "stat",
-          "title": "Plex answering",
+          "title": "Answering",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -57,7 +73,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "text",
+                    "color": "transparent",
                     "value": null
                   }
                 ]
@@ -68,7 +84,7 @@ data:
                   "options": {
                     "1": {
                       "text": "up",
-                      "color": "green"
+                      "color": "transparent"
                     },
                     "0": {
                       "text": "DOWN",
@@ -90,11 +106,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 2,
+          "id": 3,
           "gridPos": {
-            "h": 4,
+            "h": 3,
             "w": 3,
-            "x": 0,
+            "x": 2,
             "y": 1
           }
         },
@@ -137,7 +153,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "text",
+                    "color": "transparent",
                     "value": null
                   }
                 ]
@@ -155,11 +171,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 3,
+          "id": 4,
           "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 3,
+            "h": 3,
+            "w": 9,
+            "x": 5,
             "y": 1
           }
         },
@@ -188,7 +204,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "green",
+                    "color": "transparent",
                     "value": null
                   },
                   {
@@ -210,11 +226,11 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 4,
+          "id": 5,
           "gridPos": {
-            "h": 4,
+            "h": 3,
             "w": 3,
-            "x": 9,
+            "x": 14,
             "y": 1
           }
         },
@@ -243,7 +259,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "green",
+                    "color": "transparent",
                     "value": null
                   },
                   {
@@ -269,12 +285,87 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 5,
+          "id": 6,
           "gridPos": {
-            "h": 4,
-            "w": 3,
-            "x": 12,
+            "h": 3,
+            "w": 4,
+            "x": 17,
             "y": 1
+          }
+        },
+        {
+          "type": "stat",
+          "title": "CPU pressure",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time Plex waited for CPU. It does not say who had it: the host's load is not Plex's.",
+          "targets": [
+            {
+              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"plex\"}[5m])",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "id": 7,
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 21,
+            "y": 1
+          }
+        },
+        {
+          "type": "text",
+          "title": "",
+          "transparent": true,
+          "options": {
+            "mode": "markdown",
+            "content": "### NAS"
+          },
+          "id": 8,
+          "gridPos": {
+            "h": 3,
+            "w": 2,
+            "x": 0,
+            "y": 4
           }
         },
         {
@@ -306,7 +397,7 @@ data:
                     "value": null
                   },
                   {
-                    "color": "green",
+                    "color": "transparent",
                     "value": 3
                   }
                 ]
@@ -324,71 +415,12 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 6,
+          "id": 9,
           "gridPos": {
-            "h": 4,
+            "h": 3,
             "w": 3,
-            "x": 15,
-            "y": 1
-          }
-        },
-        {
-          "type": "stat",
-          "title": "CPU pressure",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "description": "Share of time Plex waited for CPU. It does not say who had it: the host's load is not Plex's.",
-          "targets": [
-            {
-              "expr": "rate(node_pressure_cpu_waiting_seconds_total{platform=\"plex\"}[5m])",
-              "refId": "A",
-              "legendFormat": "__auto",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "noValue": "no data: collector silent?",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 0.25
-                  },
-                  {
-                    "color": "red",
-                    "value": 0.5
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "background",
-            "graphMode": "none",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "textMode": "auto"
-          },
-          "id": 7,
-          "gridPos": {
-            "h": 4,
-            "w": 3,
-            "x": 18,
-            "y": 1
+            "x": 2,
+            "y": 4
           }
         },
         {
@@ -416,7 +448,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "text",
+                    "color": "transparent",
                     "value": null
                   }
                 ]
@@ -427,7 +459,7 @@ data:
                   "options": {
                     "1": {
                       "text": "up",
-                      "color": "green"
+                      "color": "transparent"
                     },
                     "0": {
                       "text": "DOWN",
@@ -449,12 +481,12 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 8,
+          "id": 10,
           "gridPos": {
-            "h": 4,
+            "h": 3,
             "w": 3,
-            "x": 21,
-            "y": 1
+            "x": 5,
+            "y": 4
           }
         },
         {
@@ -482,7 +514,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "green",
+                    "color": "transparent",
                     "value": null
                   },
                   {
@@ -508,17 +540,33 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 9,
+          "id": 11,
           "gridPos": {
-            "h": 4,
-            "w": 5,
-            "x": 0,
-            "y": 5
+            "h": 3,
+            "w": 4,
+            "x": 8,
+            "y": 4
+          }
+        },
+        {
+          "type": "text",
+          "title": "",
+          "transparent": true,
+          "options": {
+            "mode": "markdown",
+            "content": "### Disks"
+          },
+          "id": 12,
+          "gridPos": {
+            "h": 3,
+            "w": 2,
+            "x": 12,
+            "y": 4
           }
         },
         {
           "type": "stat",
-          "title": "Worst disk state",
+          "title": "Worst",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -541,7 +589,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "text",
+                    "color": "transparent",
                     "value": null
                   }
                 ]
@@ -560,7 +608,7 @@ data:
                     },
                     "0": {
                       "text": "healthy",
-                      "color": "green"
+                      "color": "transparent"
                     },
                     "-1": {
                       "text": "unknown",
@@ -588,17 +636,17 @@ data:
               "url": "/d/storage-health/storage-health"
             }
           ],
-          "id": 10,
+          "id": 13,
           "gridPos": {
-            "h": 4,
-            "w": 5,
-            "x": 5,
-            "y": 5
+            "h": 3,
+            "w": 3,
+            "x": 14,
+            "y": 4
           }
         },
         {
           "type": "stat",
-          "title": "Disks unknown",
+          "title": "Unknown",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
@@ -621,7 +669,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "green",
+                    "color": "transparent",
                     "value": null
                   },
                   {
@@ -649,12 +697,12 @@ data:
               "url": "/d/storage-health/storage-health"
             }
           ],
-          "id": 11,
+          "id": 14,
           "gridPos": {
-            "h": 4,
-            "w": 5,
-            "x": 10,
-            "y": 5
+            "h": 3,
+            "w": 3,
+            "x": 17,
+            "y": 4
           }
         },
         {
@@ -682,7 +730,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "green",
+                    "color": "transparent",
                     "value": null
                   },
                   {
@@ -710,71 +758,66 @@ data:
               "url": "/d/storage-health/storage-health"
             }
           ],
-          "id": 12,
+          "id": 15,
           "gridPos": {
-            "h": 4,
-            "w": 5,
-            "x": 15,
-            "y": 5
+            "h": 3,
+            "w": 4,
+            "x": 20,
+            "y": 4
           }
         },
         {
-          "type": "stat",
+          "type": "table",
           "title": "Firing alerts",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "Plex, the NAS, and the hosts they run on or fail over to. Alerts for other hosts are not counted.",
+          "description": "Plex, the NAS, and the hosts they run on or fail over to. Alerts for other hosts are not listed.",
           "targets": [
             {
-              "expr": "count(ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d]))) or vector(0)",
+              "expr": "max by (alertname, host) (ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d])))",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
-              "range": false
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true
+                },
+                "renameByName": {
+                  "alertname": "Alert",
+                  "host": "Host"
+                }
+              }
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
-              "noValue": "no data: collector silent?",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  }
-                ]
-              }
+              "noValue": "no alerts firing"
             },
             "overrides": []
           },
           "options": {
-            "colorMode": "background",
-            "graphMode": "none",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "textMode": "auto"
+            "showHeader": true
           },
-          "id": 13,
+          "id": 16,
           "gridPos": {
-            "h": 4,
-            "w": 4,
-            "x": 20,
-            "y": 5
+            "h": 5,
+            "w": 24,
+            "x": 0,
+            "y": 7
           }
         },
         {
-          "id": 14,
+          "id": 17,
           "type": "row",
           "title": "2. Playing now",
           "collapsed": false,
@@ -782,7 +825,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 9
+            "y": 12
           },
           "panels": []
         },
@@ -981,206 +1024,17 @@ data:
           "options": {
             "showHeader": true
           },
-          "id": 15,
-          "gridPos": {
-            "h": 7,
-            "w": 24,
-            "x": 0,
-            "y": 10
-          }
-        },
-        {
-          "type": "timeseries",
-          "title": "Streams by decision",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "description": "",
-          "targets": [
-            {
-              "expr": "count by (decision) (plex_session_info)",
-              "refId": "A",
-              "legendFormat": "{{decision}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "noValue": "no one is playing",
-              "custom": {
-                "fillOpacity": 20,
-                "stacking": {
-                  "mode": "normal"
-                }
-              },
-              "min": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          },
-          "id": 16,
-          "gridPos": {
-            "h": 7,
-            "w": 12,
-            "x": 0,
-            "y": 17
-          }
-        },
-        {
-          "type": "timeseries",
-          "title": "Streams by player platform",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "description": "",
-          "targets": [
-            {
-              "expr": "count by (player_platform) (plex_session_info)",
-              "refId": "A",
-              "legendFormat": "{{player_platform}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "noValue": "no one is playing",
-              "custom": {
-                "fillOpacity": 20,
-                "stacking": {
-                  "mode": "normal"
-                }
-              },
-              "min": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          },
-          "id": 17,
-          "gridPos": {
-            "h": 7,
-            "w": 12,
-            "x": 12,
-            "y": 17
-          }
-        },
-        {
-          "type": "timeseries",
-          "title": "Transcode speed",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "description": "Live TV cannot run far ahead of the broadcast, so about 1 is normal there.",
-          "targets": [
-            {
-              "expr": "plex_session_transcode_speed_ratio",
-              "refId": "A",
-              "legendFormat": "session {{session}}"
-            },
-            {
-              "expr": "plex_session_transcode_throttled == 1",
-              "refId": "B",
-              "legendFormat": "throttled {{session}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "noValue": "nothing is being converted",
-              "custom": {
-                "fillOpacity": 0,
-                "stacking": {
-                  "mode": "none"
-                }
-              },
-              "min": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          },
           "id": 18,
           "gridPos": {
-            "h": 7,
-            "w": 12,
+            "h": 5,
+            "w": 24,
             "x": 0,
-            "y": 24
-          }
-        },
-        {
-          "type": "timeseries",
-          "title": "Bandwidth by session",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "description": "",
-          "targets": [
-            {
-              "expr": "plex_session_bandwidth_bytes_per_second",
-              "refId": "A",
-              "legendFormat": "session {{session}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "Bps",
-              "noValue": "no one is playing",
-              "custom": {
-                "fillOpacity": 0,
-                "stacking": {
-                  "mode": "none"
-                }
-              },
-              "min": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          },
-          "id": 19,
-          "gridPos": {
-            "h": 7,
-            "w": 12,
-            "x": 12,
-            "y": 24
+            "y": 13
           }
         },
         {
           "type": "logs",
-          "title": "Playback history",
+          "title": "Playback history (empty when nothing played in this time range)",
           "datasource": {
             "type": "loki",
             "uid": "loki"
@@ -1198,16 +1052,219 @@ data:
             "sortOrder": "Descending",
             "enableLogDetails": true
           },
-          "id": 20,
+          "id": 19,
           "gridPos": {
-            "h": 8,
+            "h": 6,
             "w": 24,
             "x": 0,
-            "y": 31
+            "y": 18
           }
         },
         {
-          "id": 21,
+          "id": 20,
+          "type": "row",
+          "title": "Playback detail (graphs per session)",
+          "collapsed": true,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 24
+          },
+          "panels": [
+            {
+              "type": "timeseries",
+              "title": "Streams by decision",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "count by (decision) (plex_session_info)",
+                  "refId": "A",
+                  "legendFormat": "{{decision}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "noValue": "no one is playing",
+                  "custom": {
+                    "fillOpacity": 20,
+                    "stacking": {
+                      "mode": "normal"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 21,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 0,
+                "y": 25
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Streams by player platform",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "count by (player_platform) (plex_session_info)",
+                  "refId": "A",
+                  "legendFormat": "{{player_platform}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "noValue": "no one is playing",
+                  "custom": {
+                    "fillOpacity": 20,
+                    "stacking": {
+                      "mode": "normal"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 22,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 12,
+                "y": 25
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Transcode speed",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Live TV cannot run far ahead of the broadcast, so about 1 is normal there.",
+              "targets": [
+                {
+                  "expr": "plex_session_transcode_speed_ratio",
+                  "refId": "A",
+                  "legendFormat": "session {{session}}"
+                },
+                {
+                  "expr": "plex_session_transcode_throttled == 1",
+                  "refId": "B",
+                  "legendFormat": "throttled {{session}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "noValue": "nothing is being converted",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "stacking": {
+                      "mode": "none"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 23,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 0,
+                "y": 32
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Bandwidth by session",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "plex_session_bandwidth_bytes_per_second",
+                  "refId": "A",
+                  "legendFormat": "session {{session}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "Bps",
+                  "noValue": "no one is playing",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "stacking": {
+                      "mode": "none"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "id": 24,
+              "gridPos": {
+                "h": 7,
+                "w": 12,
+                "x": 12,
+                "y": 32
+              }
+            }
+          ]
+        },
+        {
+          "id": 25,
           "type": "row",
           "title": "3. Plex container",
           "collapsed": false,
@@ -1215,7 +1272,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 39
+            "y": 25
           },
           "panels": []
         },
@@ -1267,12 +1324,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 22,
+          "id": 26,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 40
+            "y": 26
           }
         },
         {
@@ -1323,12 +1380,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 23,
+          "id": 27,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 40
+            "y": 26
           }
         },
         {
@@ -1374,12 +1431,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 24,
+          "id": 28,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 40
+            "y": 26
           }
         },
         {
@@ -1420,12 +1477,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 25,
+          "id": 29,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 47
+            "y": 33
           }
         },
         {
@@ -1467,12 +1524,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 26,
+          "id": 30,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 47
+            "y": 33
           }
         },
         {
@@ -1518,12 +1575,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 27,
+          "id": 31,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 47
+            "y": 33
           }
         },
         {
@@ -1564,12 +1621,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 28,
+          "id": 32,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 54
+            "y": 40
           }
         },
         {
@@ -1595,7 +1652,8 @@ data:
                 "fillOpacity": 0,
                 "stacking": {
                   "mode": "none"
-                }
+                },
+                "axisSoftMax": 4
               },
               "min": 0
             },
@@ -1610,16 +1668,16 @@ data:
               "mode": "multi"
             }
           },
-          "id": 29,
+          "id": 33,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 54
+            "y": 40
           }
         },
         {
-          "id": 30,
+          "id": 34,
           "type": "row",
           "title": "5. NAS and NFS",
           "collapsed": false,
@@ -1627,7 +1685,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 61
+            "y": 47
           },
           "panels": []
         },
@@ -1669,12 +1727,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 31,
+          "id": 35,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 62
+            "y": 48
           }
         },
         {
@@ -1720,12 +1778,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 32,
+          "id": 36,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 62
+            "y": 48
           }
         },
         {
@@ -1766,12 +1824,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 33,
+          "id": 37,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 69
+            "y": 55
           }
         },
         {
@@ -1817,12 +1875,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 34,
+          "id": 38,
           "gridPos": {
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 69
+            "y": 55
           }
         },
         {
@@ -1868,12 +1926,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 35,
+          "id": 39,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 76
+            "y": 62
           }
         },
         {
@@ -1914,12 +1972,12 @@ data:
               "mode": "multi"
             }
           },
-          "id": 36,
+          "id": 40,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 76
+            "y": 62
           }
         },
         {
@@ -1960,231 +2018,232 @@ data:
               "mode": "multi"
             }
           },
-          "id": 37,
+          "id": 41,
           "gridPos": {
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 76
+            "y": 62
           }
         },
         {
-          "id": 38,
+          "id": 42,
           "type": "row",
           "title": "7. Disk and pool state",
-          "collapsed": false,
+          "collapsed": true,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 83
+            "y": 69
           },
-          "panels": []
-        },
-        {
-          "type": "table",
-          "title": "Disks (click a disk for the reason)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "description": "USB virtual disks are left out: they cannot report SMART data.",
-          "targets": [
+          "panels": [
             {
-              "expr": "max by (host, disk_id, media_type) (host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
-              "refId": "A",
-              "legendFormat": "__auto",
-              "instant": true,
-              "range": false,
-              "format": "table"
-            }
-          ],
-          "transformations": [
-            {
-              "id": "organize",
-              "options": {
-                "excludeByName": {
-                  "Time": true
-                },
-                "renameByName": {
-                  "host": "Host",
-                  "disk_id": "Disk",
-                  "media_type": "Type",
-                  "Value": "State"
+              "type": "table",
+              "title": "Disks (click a disk for the reason)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "USB virtual disks are left out: they cannot report SMART data.",
+              "targets": [
+                {
+                  "expr": "max by (host, disk_id, media_type) (host_disk:smart_state{host=~\"vm01|vm03|vm05|vm06\", disk_id!~\"usb-.*\"})",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
                 }
-              }
-            },
-            {
-              "id": "sortBy",
-              "options": {
-                "sort": [
-                  {
-                    "field": "State",
-                    "desc": true
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true
+                    },
+                    "renameByName": {
+                      "host": "Host",
+                      "disk_id": "Disk",
+                      "media_type": "Type",
+                      "Value": "State"
+                    }
                   }
-                ]
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "noValue": "unknown"
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "State"
                 },
-                "properties": [
-                  {
-                    "id": "mappings",
-                    "value": [
+                {
+                  "id": "sortBy",
+                  "options": {
+                    "sort": [
                       {
-                        "type": "value",
-                        "options": {
-                          "2": {
-                            "text": "failing",
-                            "color": "red"
-                          },
-                          "1": {
-                            "text": "degraded",
-                            "color": "orange"
-                          },
-                          "0": {
-                            "text": "healthy",
-                            "color": "green"
-                          },
-                          "-1": {
-                            "text": "unknown",
-                            "color": "#808080"
+                        "field": "State",
+                        "desc": true
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "unknown"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "State"
+                    },
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "2": {
+                                "text": "failing",
+                                "color": "red"
+                              },
+                              "1": {
+                                "text": "degraded",
+                                "color": "orange"
+                              },
+                              "0": {
+                                "text": "healthy",
+                                "color": "transparent"
+                              },
+                              "-1": {
+                                "text": "unknown",
+                                "color": "#808080"
+                              }
+                            }
                           }
+                        ]
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-background"
                         }
                       }
                     ]
                   },
                   {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-background"
-                    }
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Disk"
+                    },
+                    "properties": [
+                      {
+                        "id": "links",
+                        "value": [
+                          {
+                            "title": "Storage health",
+                            "url": "/d/storage-health/storage-health?var-host=$${__data.fields.Host}&var-disk=$${__value.raw}&$${__url_time_range}"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Disk"
-                },
-                "properties": [
-                  {
-                    "id": "links",
-                    "value": [
-                      {
-                        "title": "Storage health",
-                        "url": "/d/storage-health/storage-health?var-host=$${__data.fields.Host}&var-disk=$${__value.raw}&$${__url_time_range}"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          "options": {
-            "showHeader": true
-          },
-          "id": 39,
-          "gridPos": {
-            "h": 9,
-            "w": 16,
-            "x": 0,
-            "y": 84
-          }
-        },
-        {
-          "type": "table",
-          "title": "ZFS pools",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "thanos"
-          },
-          "targets": [
-            {
-              "expr": "max by (host, zpool) (node_zfs_zpool_state{host=~\"vm01|vm03|vm05|vm06\", state=\"online\"})",
-              "refId": "A",
-              "legendFormat": "__auto",
-              "instant": true,
-              "range": false,
-              "format": "table"
-            }
-          ],
-          "transformations": [
-            {
-              "id": "organize",
               "options": {
-                "excludeByName": {
-                  "Time": true
-                },
-                "renameByName": {
-                  "host": "Host",
-                  "zpool": "Pool",
-                  "Value": "State"
-                }
+                "showHeader": true
+              },
+              "id": 43,
+              "gridPos": {
+                "h": 9,
+                "w": 16,
+                "x": 0,
+                "y": 70
               }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "noValue": "unknown"
             },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "State"
+            {
+              "type": "table",
+              "title": "ZFS pools",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "targets": [
+                {
+                  "expr": "max by (host, zpool) (node_zfs_zpool_state{host=~\"vm01|vm03|vm05|vm06\", state=\"online\"})",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true
+                    },
+                    "renameByName": {
+                      "host": "Host",
+                      "zpool": "Pool",
+                      "Value": "State"
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "unknown"
                 },
-                "properties": [
+                "overrides": [
                   {
-                    "id": "mappings",
-                    "value": [
+                    "matcher": {
+                      "id": "byName",
+                      "options": "State"
+                    },
+                    "properties": [
                       {
-                        "type": "value",
-                        "options": {
-                          "1": {
-                            "text": "online",
-                            "color": "green"
-                          },
-                          "0": {
-                            "text": "NOT online",
-                            "color": "red"
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "1": {
+                                "text": "online",
+                                "color": "green"
+                              },
+                              "0": {
+                                "text": "NOT online",
+                                "color": "red"
+                              }
+                            }
                           }
+                        ]
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-background"
                         }
                       }
                     ]
-                  },
-                  {
-                    "id": "custom.cellOptions",
-                    "value": {
-                      "type": "color-background"
-                    }
                   }
                 ]
+              },
+              "options": {
+                "showHeader": true
+              },
+              "id": 44,
+              "gridPos": {
+                "h": 9,
+                "w": 8,
+                "x": 16,
+                "y": 70
               }
-            ]
-          },
-          "options": {
-            "showHeader": true
-          },
-          "id": 40,
-          "gridPos": {
-            "h": 9,
-            "w": 8,
-            "x": 16,
-            "y": 84
-          }
+            }
+          ]
         },
         {
-          "id": 41,
+          "id": 45,
           "type": "row",
           "title": "9. TV tuner",
           "collapsed": false,
@@ -2192,7 +2251,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 93
+            "y": 70
           },
           "panels": []
         },
@@ -2221,7 +2280,7 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "text",
+                    "color": "transparent",
                     "value": null
                   }
                 ]
@@ -2232,7 +2291,7 @@ data:
                   "options": {
                     "1": {
                       "text": "up",
-                      "color": "green"
+                      "color": "transparent"
                     },
                     "0": {
                       "text": "DOWN",
@@ -2254,12 +2313,12 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 42,
+          "id": 46,
           "gridPos": {
-            "h": 4,
+            "h": 3,
             "w": 4,
             "x": 0,
-            "y": 94
+            "y": 71
           }
         },
         {
@@ -2309,12 +2368,12 @@ data:
             },
             "textMode": "auto"
           },
-          "id": 43,
+          "id": 47,
           "gridPos": {
-            "h": 4,
+            "h": 3,
             "w": 4,
             "x": 4,
-            "y": 94
+            "y": 71
           }
         },
         {
@@ -2366,110 +2425,111 @@ data:
               "mode": "multi"
             }
           },
-          "id": 44,
+          "id": 48,
           "gridPos": {
             "h": 7,
             "w": 16,
             "x": 8,
-            "y": 94
+            "y": 71
           }
         },
         {
-          "id": 45,
+          "id": 49,
           "type": "row",
           "title": "10. Logs",
-          "collapsed": false,
+          "collapsed": true,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 101
+            "y": 78
           },
-          "panels": []
-        },
-        {
-          "type": "logs",
-          "title": "Plex errors and warnings",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "description": "Debug lines are not sent. Plex's own files on the container have them.",
-          "targets": [
+          "panels": [
             {
-              "expr": "{job=\"plex\", level=~\"ERROR|WARN\"}",
-              "refId": "A"
-            }
-          ],
-          "options": {
-            "showTime": true,
-            "wrapLogMessage": true,
-            "sortOrder": "Descending",
-            "enableLogDetails": true
-          },
-          "id": 46,
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 102
-          }
-        },
-        {
-          "type": "logs",
-          "title": "Journal errors: guests and their hosts",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "description": "",
-          "targets": [
+              "type": "logs",
+              "title": "Plex errors and warnings",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "description": "Debug lines are not sent. Plex's own files on the container have them.",
+              "targets": [
+                {
+                  "expr": "{job=\"plex\", level=~\"ERROR|WARN\"}",
+                  "refId": "A"
+                }
+              ],
+              "options": {
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+              },
+              "id": 50,
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 79
+              }
+            },
             {
-              "expr": "{platform=~\"plex|nas|proxmox\", job=\"systemd-journal\", priority=~\"emerg|alert|crit|error\", host!~\"vm02|vm07|vm08\"}",
-              "refId": "A"
-            }
-          ],
-          "options": {
-            "showTime": true,
-            "wrapLogMessage": true,
-            "sortOrder": "Descending",
-            "enableLogDetails": true
-          },
-          "id": 47,
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 110
-          }
-        },
-        {
-          "type": "logs",
-          "title": "NFS, ZFS, HA and SMART messages",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "description": "",
-          "targets": [
+              "type": "logs",
+              "title": "Journal errors: guests and their hosts",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "{platform=~\"plex|nas|proxmox\", job=\"systemd-journal\", priority=~\"emerg|alert|crit|error\", host!~\"vm02|vm07|vm08\"}",
+                  "refId": "A"
+                }
+              ],
+              "options": {
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+              },
+              "id": 51,
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 87
+              }
+            },
             {
-              "expr": "{platform=~\"plex|nas|proxmox\", job=\"systemd-journal\", host!~\"vm02|vm07|vm08\"} |~ `(?i)(\\bnfs|\\bzfs\\b|\\bzed\\b|pve-ha|smartd|not responding)`",
-              "refId": "A"
+              "type": "logs",
+              "title": "NFS, ZFS, HA and SMART messages",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "{platform=~\"plex|nas|proxmox\", job=\"systemd-journal\", host!~\"vm02|vm07|vm08\"} |~ `(?i)(\\bnfs|\\bzfs\\b|\\bzed\\b|pve-ha|smartd|not responding)`",
+                  "refId": "A"
+                }
+              ],
+              "options": {
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+              },
+              "id": 52,
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 95
+              }
             }
-          ],
-          "options": {
-            "showTime": true,
-            "wrapLogMessage": true,
-            "sortOrder": "Descending",
-            "enableLogDetails": true
-          },
-          "id": 48,
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 118
-          }
+          ]
         }
       ],
       "refresh": "30s",
