@@ -25,6 +25,39 @@ spec:
         replicas: 0
         annotations:
           reloader.stakater.com/auto: "true"
+        initContainers:
+          # gluetun's built-in NordVPN list dates from March 2024, and 74% of its OpenVPN
+          # IPs are gone from NordVPN's live list (checked 2026-12-27). Refresh it before
+          # the tunnel starts. UPDATER_PERIOD does not help here: it first fires after a
+          # full period of uptime, and this pod is usually parked. A failed refresh does
+          # not block the pod: gluetun then uses the built-in list.
+          update-servers:
+            image:
+              repository: ghcr.io/qdm12/gluetun
+              tag: v3.41.4
+            command:
+              - /bin/sh
+              - -c
+            args:
+              - >-
+                timeout 60 /gluetun-entrypoint update -enduser -providers nordvpn
+                || echo "server list refresh failed, gluetun will use its built-in list"
+            # A guess, not measured in the cluster: a local run peaked at about 90MB.
+            resources:
+              requests:
+                cpu: 10m
+                memory: 96Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              runAsGroup: 1001
+              runAsNonRoot: true
+              runAsUser: 1001
         containers:
           browser:
             image:
@@ -64,8 +97,13 @@ spec:
 
             env:
               FIREWALL_INPUT_PORTS: "8080,8081"
-              LOG_LEVEL: warn
+              # info names the VPN server in use; warn hides it.
+              LOG_LEVEL: info
               OPENVPN_VERBOSITY: "1"
+              # Without a filter gluetun can pick a Dedicated IP server, which answers
+              # AUTH_FAILED to an account without that add-on, and it then retries the
+              # same server forever.
+              SERVER_CATEGORIES: Standard VPN servers
               TZ: ${TIMEZONE}
             envFrom:
               - secretRef:
@@ -206,6 +244,16 @@ spec:
 
       tmp:
         type: emptyDir
+
+      # The server list, written by update-servers and read by gluetun.
+      gluetun-data:
+        type: emptyDir
+        advancedMounts:
+          main:
+            update-servers:
+              - path: /gluetun
+            gluetun:
+              - path: /gluetun
 
       browser-caddyfile:
         type: configMap
