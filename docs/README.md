@@ -56,7 +56,7 @@ End every new plan with a "retire this doc" step.
 | [public-exposure](public-exposure.md) | Making an app reachable from the internet, or a PR failing on the public hostname allowlist: choosing its protection, what the check cannot see | live |
 | [priority-classes](priority-classes.md) | Choosing a workload's priority class (every workload names one), who is in which class, where it is set and what keeps bootstrap safe | live |
 | [runbook-remove-app](runbook-remove-app.md) | Removing an application: the two-phase GitOps removal, PVC data, shared-resource watchouts | live |
-| [runbook-renovate-prs](runbook-renovate-prs.md) | Merging Renovate PRs around a maintenance window, paired chart PRs, the CRDs-first Prometheus upgrade order, the updates that never auto-merge | live |
+| [runbook-renovate-prs](runbook-renovate-prs.md) | Merging Renovate PRs around a maintenance window, paired chart PRs, the CRDs-first Prometheus upgrade order, the updates that never auto-merge, checking that Renovate tracks a chart | live |
 | [runbook-review-dependency-pr](runbook-review-dependency-pr.md) | Judging whether a version bump is safe to merge (bundled versions, upstream issues, testing with real values), then watching it land with `scripts/flux-rollout-check.sh` | live |
 | [runbook-prometheus-cardinality](runbook-prometheus-cardinality.md) | Trimming Prometheus metrics, or a query that comes back empty: what is unread, what was asked for and is not collected, what to cut and where the drop rule goes | live |
 | [runbook-local-render](runbook-local-render.md) | Rendering or schema-checking manifests with flux-local and kubeconform in Docker, including from a worktree; sizing memory requests and limits from data (rule, exceptions, queries) | live |

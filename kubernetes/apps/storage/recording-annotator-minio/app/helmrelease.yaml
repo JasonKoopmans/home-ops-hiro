@@ -55,10 +55,9 @@ spec:
     # docs/event-2026-10-31-silo-swap-recording-annotator.md.
     #
     # tag@digest below (multi-arch index digest): a community fork's tag is not a promise, the digest is. Keep
-    # `repository:` and `tag:` adjacent. Renovate does NOT track these two keys on `main` today: the
-    # `customManagers` rule that reads them (consecutive `repository:` / `tag:` lines) is added by the shared-instance
-    # PR (#900) and applies here only once that merges. Until then bump them by hand, tag and digest together
-    # (runbook, post-swap step 4).
+    # `repository:` and `tag:` adjacent. Renovate tracks both through a `customManagers` rule in .renovaterc.json5 that
+    # reads consecutive `repository:` / `tag:` lines and moves tag and digest together (checked 2026-12-28). It opens no PR
+    # until the box is ticked on the Dependency Dashboard. Procedure: docs/silo-operations.md.
     image:
       repository: docker.io/pgsty/silo
       tag: RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f

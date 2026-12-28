@@ -25,5 +25,8 @@ write-without-delete shape, no versioning, so no Object Lock), RustFS (five 2026
 ## Consequences
 
 - Silo moves are one-way: [decision-silo-bumps-one-way](decision-silo-bumps-one-way.md).
+- Silo now publishes its own chart, `oci://ghcr.io/pgsty/charts/silo` (checked 2026-12-28). We stay on the frozen `minio` 5.4.0: it works, and
+  only the image needs updates. Before any switch, read that chart's README on pinning the existing resource names, and add the chart to the
+  Silo rule in `.renovaterc.json5`: no rule holds it today, so its minors would auto-merge.
 - A copy of the old MinIO image is not kept; going back is a snapshot revert or backup restore only.
 - CVE-2026-33322 (OIDC) never applied here: no OIDC or LDAP is configured.
