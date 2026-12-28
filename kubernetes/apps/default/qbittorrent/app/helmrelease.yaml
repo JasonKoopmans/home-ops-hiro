@@ -20,9 +20,9 @@ spec:
   values:
     controllers:
       main:
-        # 1 only until phase 2 of the KEDA wiring, so that the new readiness checks can be
-        # seen working. It has no route meanwhile.
-        replicas: 1
+        # KEDA owns the replica count (./scaledobject.yaml). null leaves the field out of
+        # the Deployment; the chart's default of 1 would start it at every Helm upgrade.
+        replicas: null
         annotations:
           reloader.stakater.com/auto: "true"
         initContainers:
@@ -176,6 +176,10 @@ spec:
                 memory: 256Mi
 
           main:
+            # A version bump can rename torrent states, which the blackbox-exporter module
+            # http_qbittorrent_downloading matches by name to keep this stack awake. If one
+            # is renamed, the stack can sleep during a download. Minor and patch bumps
+            # automerge (checked 2026-12-28).
             image:
               repository: ghcr.io/home-operations/qbittorrent
               tag: 5.3.2
@@ -265,8 +269,8 @@ spec:
           http:
             port: *browserPort
 
-    # No `route:` block on purpose: the HTTPRoutes move to ./httproute.yaml so that they can
-    # point at the KEDA interceptor. See docs/ephemeral-apps-keda.md.
+    # No `route:` block on purpose: the HTTPRoutes in ./httproute.yaml point at the KEDA
+    # interceptor in the `keda` namespace. See docs/ephemeral-apps-keda.md.
 
     persistence:
       config:
