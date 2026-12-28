@@ -1,6 +1,6 @@
 # Storage health: disks, ZFS pools and LVM
 
-> **Status:** reference (written 2026-12-28, before any SMART value had been collected).
+> **Status:** reference (written 2026-12-28; rules run against the first real SMART values the same day).
 
 A replacement for running Scrutiny: the metrics are already in Prometheus, so this is a dashboard and rules only.
 
@@ -59,6 +59,12 @@ Across Backblaze's fleet 76.7% of failed drives had at least one of 5, 187, 188,
 2. Pinheiro, Weber, Barroso, FAST '07: <https://www.usenix.org/legacy/event/fast07/tech/full_papers/pinheiro/pinheiro_html/index.html>
 3. Observed rates shipped in Scrutiny: <https://github.com/AnalogJ/scrutiny/blob/master/webapp/backend/pkg/thresholds/ata_attribute_metadata.go>
 4. <https://www.backblaze.com/blog/hard-drive-temperature-does-it-matter/>
+
+What real drives showed on 2026-12-28:
+
+- Samsung SATA SSDs report no life-left value, only a raw wear-leveling count, so their wear is shown and never judged.
+- SAS disks have run at 49 to 55 C, so the 50 C limit (chosen for SATA) marks some of them degraded.
+- `disk_id` can change for one disk (NVMe did). Its history then splits in two.
 
 ## Alerts
 

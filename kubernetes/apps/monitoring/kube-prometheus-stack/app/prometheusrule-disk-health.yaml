@@ -116,11 +116,17 @@ spec:
 
         # A disk that reported in the last two days no longer does. Clears by itself
         # after two days, so act on it when it fires. A host that is down is left out.
+        # A disk_id can change while the disk stays (NVMe did, 2026-12-28), so a host that
+        # still reports as many devices as before is left out.
         - alert: HostDiskSmartMetricsMissing
           expr: |
             (
               max by (host, instance, disk_id) (last_over_time((proxmox_disk_smart_collect_success == 1)[2d:5m]))
               unless max by (host, instance, disk_id) (proxmox_disk_smart_collect_success == 1)
+            )
+            unless on (host) (
+              count by (host) (count by (host, device) (proxmox_disk_smart_collect_success == 1))
+              >= count by (host) (count by (host, device) (last_over_time((proxmox_disk_smart_collect_success == 1)[2d:5m])))
             )
             and on (host) node_uname_info{platform="proxmox"}
           for: 30m

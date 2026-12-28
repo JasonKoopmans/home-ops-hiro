@@ -138,6 +138,13 @@ tests.append({"interval": "1m", "input_series": s,
     "alert_rule_test": [al("2h", "HostDiskDefectsGrowing", [
         A("warning", "a", "rise", attribute="reallocated_sectors"), A("warning", "a", "sas", attribute="grown_defect_list"),
         A("warning", "a", "mv", attribute="reallocated_sectors")])]})
+# 11. a disk_id that changes on the same device is not a missing disk
+s = [up("a")] + disk("a", "stay") + cut(disk("a", "old"), 60)
+new = disk("a", "new")
+for x in new:
+    x["series"] = x["series"].replace("/dev/new", "/dev/old")
+    x["values"] = "_x61 " + x["values"].split("x")[0] + "x300"
+tests.append({"interval": "1m", "input_series": s + new, "alert_rule_test": [al("100m", "HostDiskSmartMetricsMissing", [])]})
 # 8. zfs
 def z(h,p,st,v,plat="proxmox"): return {"series":f'node_zfs_zpool_state{{host="{h}",instance="{h}",zpool="{p}",state="{st}",platform="{plat}"}}',"values":v}
 s = [up("a"), z("a","deg","degraded",C(1)), z("a","deg","online",C(0)), z("a","ok","online",C(1)), z("a","ok","degraded",C(0)),
