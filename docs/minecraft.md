@@ -28,8 +28,8 @@ same way, which is harmless (the field is informational) except that a `targetPo
 
 - `UDPRoute minecraft-bedrock` had been `ResolvedRefs=False` (`PortNotFound`) since it was created on 2026-04-12, so UDP
   never worked through the gateway, not even on 2026-10-31.
-- Bedrock clients joined anyway, last on 2026-12-22 for 33 minutes. Signaling is TCP; the likely reason gameplay worked is
-  that the pod opens the UDP path to the client itself, which works on a LAN. That is an inference, not something captured.
+- Bedrock clients joined anyway, last on 2026-12-22 for 33 minutes. Signaling is TCP. Gameplay UDP bypasses the
+  gateway (counter below); most likely the pod opens the path to the client itself, which works on a LAN. Not captured.
 - `app/service-bedrock-gameplay.yaml` therefore carries UDP alone, applied by Flux and not by Helm, with a numeric `targetPort`.
 
 **Do not remove `bedrock-udp` from `minecraftServer.extraPorts`, although it does nothing.** Helm would see a removed port,
@@ -38,8 +38,12 @@ send `$patch: delete` for number 19132, and take the working TCP entry with it, 
 pod too. If it must go, plan a restart and check 19132/TCP on the live Service afterwards.
 
 Live since 2026-12-28 (#1474): the route reports `ResolvedRefs=True`, the Service has an endpoint and the server did not restart.
-**Still untested:** a Bedrock join since then. Gameplay may now go through Envoy, a path it never used before; if play got
-worse, revert #1474.
+A Bedrock client on the LAN joined the same day (22 seconds in the log; the owner confirmed it works).
+
+**LAN gameplay still does not use the UDP route.** After that join `envoy_cluster_udp_sess_tx_datagrams` for
+`udproute/default/minecraft-bedrock` was 0 on all three `envoy-internal` pods, while the syslog UDP route counted normally. So the
+route is correct but no client has exercised it. It matters for a client the pod cannot reach directly (a VPN, another
+subnet): test that case and read this counter before relying on it.
 
 Check: `kubectl -n default get svc,endpointslices | grep minecraft` and
 `kubectl -n default get udproute minecraft-bedrock -o jsonpath='{.status.parents[0].conditions}'`.
