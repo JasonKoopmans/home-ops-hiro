@@ -1,6 +1,6 @@
 # Plan: a Grafana view for diagnosing Plex
 
-> **Status:** design, not built (2026-12-28). **Do not start until the owner says so.** Retire this doc when the dashboard and its collectors are live
+> **Status:** design, not built (2026-12-28). **Do not start until this plan is merged and the owner says go.** Retire this doc when the dashboard and its collectors are live
 > ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
@@ -405,22 +405,43 @@ Logs:
 {platform=~"plex|nas|proxmox", job="systemd-journal", priority=~"emerg|alert|crit|error"}
 ```
 
-## Order, with a check for each step
+## Order: two stages, with a check for each step
+
+Decided with the owner (2026-12-28): a useful dashboard first, without touching a Proxmox host; the hosts after that. Each
+stage ends with something the owner can use, and stage 2 may wait.
+
+**Stage 1: Plex, tuner, logs.** Dashboard rows 1, 2, 3, 5, 9 and 10, without the panels that need C3 or C5. Alerts
+`HostPushMetricsMissing`, `HostPlexDown`, `HostPlexCollectorStale`, `HostPlexMediaMountMissing`.
 
 | Step | Work | Done when |
 |---|---|---|
-| 0 | Owner's go. C1 applied and *Storage health* merged, by their own sessions. Only row 7 needs them: if they are late, build the rest and add row 7 after | `count(host_disk:smart_state >= 0) > 0` |
-| 1 | Fixtures | Saved and cleaned; field names in C2 and C3 corrected in this doc |
-| 2 | Private PR 1: shared pattern, C2, C4, C6 | Offline tests and lint pass; other hosts' rendered Alloy config is unchanged |
+| 0 | This plan is merged and the owner has said go | |
+| 1 | Plex and tuner fixtures | Saved and cleaned; field names in C2 corrected in this doc |
+| 2 | Private PR: shared pattern, C2, C4, C6 | Offline tests and lint pass; other hosts' rendered Alloy config is unchanged |
 | 3 | Owner applies to the two guests | `plex_up == 1`; `plex_tuner_up == 1`; `count(node_mountstats_nfs_operations_requests_total{platform="plex"}) > 0`; `{job="plex"}` has lines; the token count over it is 0 |
-| 4 | Private PR 2: C3, and the GPU package for C5 | As step 2 |
-| 5 | Owner applies to one Proxmox host, then the rest | Every Proxmox host has `proxmox_state_collector_last_success_timestamp_seconds`; `proxmox_guest_running{role=~"plex\|nas"} == 1` returns exactly two series; the sum of guest CPU is below host CPU. GPU sample pasted |
-| 5b | Private PR 3: the GPU service, then an apply to `vm03` and `vm01` | `proxmox_gpu_engine_busy_ratio` from both; above 0 during a hardware transcode |
-| 6 | Public PR: H1, H2, only now, because a rule on a metric that does not exist looks healthy | promtool tests pass and fail when a rule is broken on purpose; `kubectl apply --dry-run=server`; Flux Local green |
-| 7 | Acceptance with the owner, about 15 minutes: one direct play, one hardware transcode, one Live TV channel | Each shows correctly in rows 1, 2, 4 and 9, and the history lists all three |
-| 8 | Two weeks later: revisit thresholds, move the diagnosis guide to a runbook, retire this doc | |
+| 4 | Public PR: H1 and H2, stage 1 part | promtool tests pass, and fail when a rule is broken on purpose; `kubectl apply --dry-run=server`; Flux Local green |
+| 5 | Acceptance with the owner, about 15 minutes: one direct play, one hardware transcode, one Live TV channel | Each shows correctly in rows 1, 2 and 9, and the history lists all three. Layout changes noted for stage 2 |
 
-Steps 2 and 4 do not depend on each other. Budget the owner for three paste-ins, four applies, four merges and step 7.
+**Stage 2: Proxmox hosts and GPU.** Rows 4, 6 and 8, and the panels left out of rows 1 and 3. Alerts
+`HostProxmoxStateStale`, `HostReplicationStale`, `HostBackupStale`.
+
+| Step | Work | Done when |
+|---|---|---|
+| 6 | Proxmox fixtures, pasted by the owner | Saved and cleaned; C3 corrected in this doc |
+| 7 | Private PR: C3, and the GPU package for C5 | As step 2 |
+| 8 | Owner applies to one Proxmox host, then the rest | Every Proxmox host has `proxmox_state_collector_last_success_timestamp_seconds`; `proxmox_guest_running{role=~"plex\|nas"} == 1` returns exactly two series; the sum of guest CPU is below host CPU. GPU sample pasted |
+| 9 | Private PR: the GPU service, then an apply to `vm03` and `vm01` | `proxmox_gpu_engine_busy_ratio` from both; above 0 during a hardware transcode |
+| 10 | Public PR: the rest of H1 and H2 | As step 4; both hosts of each pair show, with the active one marked |
+| 11 | Two weeks later: revisit thresholds, move the diagnosis guide to a runbook, retire this doc | |
+
+- **A panel or rule ships only once its metric exists.** A rule on a missing metric looks healthy, and an empty panel looks
+  broken.
+- **Row 7 waits for C1 applied and *Storage health* merged**, both done by their own sessions. Add it in whichever public PR
+  comes after that: `count(host_disk:smart_state >= 0) > 0`.
+- **Alloy stays at 1.20.1 until step 3 is done** (a Renovate PR to 1.23.0 is open in the private repo, checked 2026-12-28). If the
+  version changes first, or whenever it changes later, rerun the C6 redaction test on the new version **before** applying it
+  to the Plex container.
+- Budget for the owner: three paste-ins, four applies, five merges and step 5.
 
 Token count for step 3 (it must return nothing):
 
@@ -431,7 +452,7 @@ sum(count_over_time({platform="plex"} |~ `(?i)(token|claim)[a-z]{0,2}["']?\s*(=|
 ## Known and accepted
 
 - All alert expressions and PromQL queries here parse with promtool. The rules that use metrics already collected return nothing
-  today, as they should. Those on new metrics cannot be tried until step 5 (2026-12-28).
+  today, as they should. Those on new metrics cannot be tried until their collector is applied (2026-12-28).
 - Prometheus remote write and Loki accept unauthenticated pushes on the LAN; playback data travels the same way.
 - Plex debug logging is still on (checked 2026-12-28). Its lines are dropped before sending, but they shorten how far back the
   files on the container reach.
