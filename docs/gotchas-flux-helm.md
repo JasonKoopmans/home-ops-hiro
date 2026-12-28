@@ -174,6 +174,10 @@ template had not changed since 2026-12-06. A retry succeeded once the node objec
   with the HelmRelease's `values:` and grep the rendered object for the exact field you meant to set; after merging, read the
   live object or the app's startup log. The rendered diff Flux Local posts on the PR shows the same thing if you read the
   Service, PVC and env lines, not only the values.
+- **Helm drops one of two ports that share a number.** TCP and UDP on the same port in one chart-owned Service or container
+  are both in the rendered diff and the stored release, but an upgrade that patches an existing object merges them by number
+  alone and keeps one. Removing the lost one from values later deletes the survivor too. Put the second protocol in its own
+  Service outside the chart, and read the live object. Case: `docs/minecraft.md` (*Why UDP has its own Service*).
 - **An immutable field of a chart-owned object cannot be fixed by editing Git.** Helm cannot patch `storageClassName`, so the
   upgrade fails and rolls back. With an empty or disposable PVC, do it in this order: `flux suspend helmrelease <app>`, scale the
   Deployment to 0, delete the PVC, merge the fix, `flux resume`, then check the Deployment is back at 1 replica (Helm leaves the

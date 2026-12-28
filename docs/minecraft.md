@@ -8,13 +8,37 @@ Geyser runs in the Paper pod with NetherNet (Bedrock 26.60 dropped RakNet). Buil
 needs **TCP and UDP on the same port, 19132**. Path today (LAN only):
 
 `envoy-internal` listeners `minecraft-bedrock-signaling` (TCP) and `minecraft-bedrock` (UDP)
--> `TCPRoute minecraft-bedrock-signaling` / `UDPRoute minecraft-bedrock` -> Service `minecraft` 19132.
+-> `TCPRoute minecraft-bedrock-signaling` -> Service `minecraft` 19132/TCP, and
+`UDPRoute minecraft-bedrock` -> Service `minecraft-bedrock-gameplay` 19132/UDP.
 
 Geyser tells clients to connect to `-DgeyserAdvertiseAddresses` = `${ENVOY_INTERNAL_ADDR}`.
 Port 25565 (Java) stays on its own TCPRoute; RCON (25575) is never routed.
 
 Root cause of the old outage-in-waiting: `extraPorts` sat at the HelmRelease top level, but
 the chart reads `minecraftServer.extraPorts`, so the Service had no 19132 and the UDPRoute had no backend.
+Moving it (#909) fixed TCP only; the next section is why.
+
+### Why UDP has its own Service
+
+The chart renders 19132/TCP and 19132/UDP into Service `minecraft`, and the stored Helm release holds both, but the live
+Service had only TCP (found 2026-12-27). Helm updates objects with a client-side three-way strategic merge patch, which
+identifies Service ports by `port` and container ports by `containerPort`, ignoring the protocol. Two entries with number
+19132 collapse into one, and TCP wins. Helm reports success. The live Deployment lost its `bedrock-udp` container port the
+same way, which is harmless (the field is informational) except that a `targetPort` *named* `bedrock-udp` finds nothing.
+
+- `UDPRoute minecraft-bedrock` had been `ResolvedRefs=False` (`PortNotFound`) since it was created on 2026-04-12, so UDP
+  never worked through the gateway, not even on 2026-10-31.
+- Bedrock clients joined anyway, last on 2026-12-22 for 33 minutes. Signaling is TCP; the likely reason gameplay worked is
+  that the pod opens the UDP path to the client itself, which works on a LAN. That is an inference, not something captured.
+- `app/service-bedrock-gameplay.yaml` therefore carries UDP alone, applied by Flux and not by Helm, with a numeric `targetPort`.
+
+**Do not remove `bedrock-udp` from `minecraftServer.extraPorts`, although it does nothing.** Helm would see a removed port,
+send `$patch: delete` for number 19132, and take the working TCP entry with it, in the Service and the Deployment
+(simulated 2026-12-27 with the Kubernetes `strategicpatch` library, which also reproduces the lost port). It would restart the
+pod too. If it must go, plan a restart and check 19132/TCP on the live Service afterwards.
+
+Check: `kubectl -n default get svc,endpointslices | grep minecraft` and
+`kubectl -n default get udproute minecraft-bedrock -o jsonpath='{.status.parents[0].conditions}'`.
 
 ## Sizing and later steps
 
@@ -40,8 +64,8 @@ second Service with `loadBalancerClass: tailscale` carrying TCP+UDP 19132, and
   built-in signaling on 19132). The flags are plain `-D` options in `jvmOpts` (`JVM_OPTS`): itzg's
   `JVM_DD_OPTS` splits on **spaces**, so a comma list reached Geyser as one value and it stayed on RakNet.
 - `envoy-internal` accepts the TCP and UDP listeners on 19132 together (`Programmed`, no `ProtocolConflict`).
-- A Bedrock client on the LAN joins end to end through the Envoy TCP and UDP routes; WebRTC gameplay
-  survives the proxy. The `juice: Send failed, errno=101` warnings are failed ICE candidates and are harmless.
+- A Bedrock client on the LAN joins end to end. Signaling goes through the Envoy TCP route. This page used to say gameplay
+  went through the UDP route too; it cannot have, because that route had no backend (*Why UDP has its own Service*). The `juice: Send failed, errno=101` warnings are failed ICE candidates and are harmless.
 - ViaVersion loads. It came from Spiget until 2026-12-19, when Spiget's download redirected to a GitHub page and the server
   could not start. It now comes from Modrinth (`MODRINTH_PROJECTS=viaversion`). A Modrinth outage can still block startup.
 - The backup PVC's `storageClass` must sit at `mcbackup.persistence.storageClass`, not under `backupDir`

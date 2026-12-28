@@ -10,5 +10,5 @@ spec:
       sectionName: minecraft-bedrock
   rules:
     - backendRefs:
-        - name: minecraft
+        - name: minecraft-bedrock-gameplay
           port: 19132
