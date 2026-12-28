@@ -26,6 +26,47 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         initContainers:
+          # Bind qBittorrent to the VPN interface at every start. With "all interfaces" it
+          # had 0 DHT nodes and 0 peers although tun0 was up, so magnet links stayed at
+          # "downloading metadata" (seen 2026-12-28). The image has no variable for this,
+          # and qBittorrent writes to this file itself, so only these two keys are set
+          # and a change made to them in the WebUI lasts until the next restart.
+          bind-vpn:
+            image:
+              repository: ghcr.io/home-operations/qbittorrent
+              tag: 5.3.2
+            command:
+              - /bin/sh
+              - -c
+            args:
+              - |
+                set -eu
+                mkdir -p /config/qBittorrent
+                cd /config/qBittorrent
+                # First install: the image copies its defaults only if the file is missing.
+                [ -f qBittorrent.conf ] || cp /defaults/qBittorrent.conf qBittorrent.conf
+                grep -q '^\[BitTorrent\]' qBittorrent.conf || printf '\n[BitTorrent]\n' >> qBittorrent.conf
+                sed -i \
+                  -e '/^Session\\Interface=/d' \
+                  -e '/^Session\\InterfaceName=/d' \
+                  -e '/^\[BitTorrent\]/a Session\\Interface=tun0\nSession\\InterfaceName=tun0' \
+                  qBittorrent.conf
+            # A guess, not measured: a few shell commands on a 2KB file.
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              runAsGroup: 1001
+              runAsNonRoot: true
+              runAsUser: 1001
           # gluetun's built-in NordVPN list dates from March 2024, and 74% of its OpenVPN
           # IPs are gone from NordVPN's live list (checked 2026-12-27). Refresh it before
           # the tunnel starts. UPDATER_PERIOD does not help here: it first fires after a
