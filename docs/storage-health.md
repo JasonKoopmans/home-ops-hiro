@@ -13,18 +13,26 @@ A replacement for running Scrutiny: the metrics are already in Prometheus, so th
 
 ## Disk state
 
-`host_disk:smart_state`: 2 failing, 1 warning, 0 healthy, -1 unknown.
+`host_disk:smart_state` (labels `host`, `disk_id`, `disk_type`, `media_type`): 2 failing, 1 degraded, 0 healthy, -1 unknown.
 
-| State | When |
+| State | In plain words |
 |---|---|
-| Failing | The drive's own verdict is bad, or NVMe `critical_warning` is not 0 |
-| Warning | Verdict passed, but a row of the threshold table below applies |
-| Healthy | Verdict passed and nothing below applies |
-| Unknown | No SMART data or no readable verdict. `proxmox_disk_smart_health` is 0 here too, so never read 0 alone as failing |
+| Failing | The drive itself says it is bad. Replace it |
+| Degraded | The drive says it is fine, but a number below is past its threshold. Look at it |
+| Healthy | The drive says it is fine and nothing is past a threshold. Not a promise (see below) |
+| Unknown | We cannot tell: no SMART data, no readable verdict, or the collector has not written for 20 minutes. `proxmox_disk_smart_health` is 0 here too, so never read 0 alone as failing |
+
+| Drive type | Failing | Degraded |
+|---|---|---|
+| SATA (ATA), hard disk or SSD | Overall self-assessment is not `PASSED` | Any reallocated, pending or uncorrectable sector; command timeouts above 100; a spin retry; too hot; SSD with 10% life or less left |
+| SAS | Health status is not `OK` | Any grown defect or uncorrected error; too hot |
+| NVMe | Any critical warning flag (spare low, too hot, reliability degraded, read-only) | Any media error; rated endurance used up; above 70 C |
+
+SATA drives behind a SAS controller count as whichever way `smartctl` reports them.
 
 ## Thresholds and where they come from
 
-| Signal (ATA id) | Warning at | Source |
+| Signal (ATA id) | Degraded at | Source |
 |---|---|---|
 | Reallocated sectors (5) | > 0 | Backblaze investigates any value above 0 [1]. Google: a drive is over 14 times more likely to fail within 60 days of its first reallocation [2]. Weak at small counts: Scrutiny's table has about the same annual failure rate at 1 to 4 (2.7%) as at 0 (2.5%) and 24% at 16 to 70 [3] |
 | Reported uncorrectable (187) | > 0 | [1]. Annual failure rate 2.8% at 0, 34% at 1 [3] |
@@ -49,7 +57,7 @@ Across Backblaze's fleet 76.7% of failed drives had at least one of 5, 187, 188,
 
 ## Alerts
 
-Growth alerts, not level alerts, for lifetime counters: an old disk with a steady reallocated count shows as warning on the
+Growth alerts, not level alerts, for lifetime counters: an old disk with a steady reallocated count shows as degraded on the
 dashboard and stays quiet. Only pending and uncorrectable sectors alert on level. A counter that is already high when
 collection starts therefore never alerts: **read the dashboard once after the first SMART values arrive.** All `for` clocks and
 the 1 day growth window run in Prometheus, which keeps 3 days.

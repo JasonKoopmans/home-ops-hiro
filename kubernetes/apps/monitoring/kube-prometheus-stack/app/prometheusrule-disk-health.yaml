@@ -16,30 +16,38 @@ spec:
   groups:
     - name: disk-health.rules
       rules:
-        # One state per physical disk: 2 failing, 1 warning, 0 healthy, -1 unknown.
+        # One state per physical disk: 2 failing, 1 degraded, 0 healthy, -1 unknown. Other
+        # dashboards read it, so keep the name, host, disk_id and the values. No device
+        # label: sdb can become sdc after a reboot.
+        # A collector that stopped leaves its last file in place, so a stale file is
+        # unknown, never healthy; a failing verdict in it still counts.
         # `or` keeps the left-hand series when two terms match the same disk, so the
         # order below is the priority. proxmox_disk_smart_health == 0 alone is NOT
         # failing: it is also what an unreadable disk reports, so test status.
         # zd* are zvols, not disks.
         - record: host_disk:smart_state
           expr: |
-            max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_health{status="failed"}) * 0 + 2
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_critical_warning > 0) * 0 + 2
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_current_pending_sectors > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_offline_uncorrectable > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_reallocated_sectors > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_reported_uncorrectable_errors > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_command_timeout > 100) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_hdd_spin_retry_count > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_scsi_grown_defect_list > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_scsi_uncorrected_errors > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_media_errors > 0) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_percentage_used >= 100) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_ssd_life_left_percent <= 10) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd"} > 50) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="ssd"} > 70) * 0 + 1
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_smart_health{status="passed"}) * 0
-            or max by (host, instance, disk_id, device, disk_type, media_type) (proxmox_disk_info{disk_id!~"zd.*"}) * 0 - 1
+            max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_health{status="failed"}) * 0 + 2
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_critical_warning > 0) * 0 + 2
+            or (
+              max by (host, disk_id, disk_type, media_type) (proxmox_disk_info{disk_id!~"zd.*"}) * 0 - 1
+              and on (host) (time() - max by (host) (node_textfile_mtime_seconds{file=~".*proxmox_disk.prom"}) > 1200)
+            )
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_current_pending_sectors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_offline_uncorrectable > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reallocated_sectors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_reported_uncorrectable_errors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_command_timeout > 100) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_hdd_spin_retry_count > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_grown_defect_list > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_scsi_uncorrected_errors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_media_errors > 0) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_percentage_used >= 100) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_ssd_life_left_percent <= 10) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="hdd"} > 50) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_temperature_celsius{media_type="ssd"} > 70) * 0 + 1
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_smart_health{status="passed"}) * 0
+            or max by (host, disk_id, disk_type, media_type) (proxmox_disk_info{disk_id!~"zd.*"}) * 0 - 1
 
         # The drive's own verdict is bad, or an NVMe drive raises a critical warning.
         - alert: HostDiskSmartFailing

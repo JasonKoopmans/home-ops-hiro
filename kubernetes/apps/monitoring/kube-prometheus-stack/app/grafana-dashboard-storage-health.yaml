@@ -63,7 +63,7 @@ data:
         {
           "id": 2,
           "type": "stat",
-          "title": "Warning disks",
+          "title": "Degraded disks",
           "gridPos": {
             "h": 4,
             "w": 4,
@@ -298,105 +298,112 @@ data:
           },
           "targets": [
             {
-              "expr": "max by (host, disk_id, device, disk_type, media_type) (host_disk:smart_state{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id, disk_type, media_type) (host_disk:smart_state{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "A"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_health{host=~\"$$host\", status=\"passed\"} or proxmox_disk_smart_health{host=~\"$$host\", status=\"failed\"})",
+              "expr": "max by (host, disk_id, device) (proxmox_disk_info{host=~\"$$host\", disk_id!~\"zd.*\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "B"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_temperature_celsius{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_health{host=~\"$$host\", status=\"passed\"} or proxmox_disk_smart_health{host=~\"$$host\", status=\"failed\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "C"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_power_on_hours{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_temperature_celsius{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "D"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_reallocated_sectors{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_power_on_hours{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "E"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_current_pending_sectors{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_reallocated_sectors{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "F"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_offline_uncorrectable{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_current_pending_sectors{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "G"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_reported_uncorrectable_errors{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_offline_uncorrectable{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "H"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_scsi_grown_defect_list{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_reported_uncorrectable_errors{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "I"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_scsi_uncorrected_errors{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_scsi_grown_defect_list{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "J"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_media_errors{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_scsi_uncorrected_errors{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "K"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_udma_crc_errors{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_media_errors{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "L"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_percentage_used{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_udma_crc_errors{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "M"
             },
             {
-              "expr": "max by (host, disk_id) (proxmox_disk_smart_ssd_life_left_percent{host=~\"$$host\"})",
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_percentage_used{host=~\"$$host\"})",
               "format": "table",
               "instant": true,
               "range": false,
               "refId": "N"
+            },
+            {
+              "expr": "max by (host, disk_id) (proxmox_disk_smart_ssd_life_left_percent{host=~\"$$host\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "O"
             }
           ],
-          "description": "State: Failing = the drive's own verdict is bad or NVMe critical warning. Warning = the drive says passed but a counter or temperature is past a threshold (docs/storage-health.md). Unknown = no SMART data, which is not the same as failing. A dash means the drive does not report that value (SAS has no ATA attributes).",
+          "description": "State: Failing = the drive's own verdict is bad or NVMe critical warning. Degraded = the drive says passed but a counter or temperature is past a threshold (docs/storage-health.md). Unknown = no SMART data, which is not the same as failing. A dash means the drive does not report that value (SAS has no ATA attributes).",
           "transformations": [
             {
               "id": "merge",
@@ -406,7 +413,8 @@ data:
               "id": "organize",
               "options": {
                 "excludeByName": {
-                  "Time": true
+                  "Time": true,
+                  "Value #B": true
                 },
                 "renameByName": {
                   "host": "Host",
@@ -415,19 +423,20 @@ data:
                   "disk_type": "Type",
                   "media_type": "Media",
                   "Value #A": "State",
-                  "Value #B": "Verdict",
-                  "Value #C": "Temp",
-                  "Value #D": "Power-on hours",
-                  "Value #E": "Reallocated",
-                  "Value #F": "Pending",
-                  "Value #G": "Offline uncorr.",
-                  "Value #H": "Reported uncorr.",
-                  "Value #I": "SAS grown defects",
-                  "Value #J": "SAS uncorr.",
-                  "Value #K": "NVMe media errors",
-                  "Value #L": "CRC (cable)",
-                  "Value #M": "NVMe used %",
-                  "Value #N": "SSD life left %"
+                  "Value #B": "Present",
+                  "Value #C": "Verdict",
+                  "Value #D": "Temp",
+                  "Value #E": "Power-on hours",
+                  "Value #F": "Reallocated",
+                  "Value #G": "Pending",
+                  "Value #H": "Offline uncorr.",
+                  "Value #I": "Reported uncorr.",
+                  "Value #J": "SAS grown defects",
+                  "Value #K": "SAS uncorr.",
+                  "Value #L": "NVMe media errors",
+                  "Value #M": "CRC (cable)",
+                  "Value #N": "NVMe used %",
+                  "Value #O": "SSD life left %"
                 },
                 "indexByName": {
                   "Value #A": 0,
@@ -436,19 +445,19 @@ data:
                   "disk_id": 3,
                   "disk_type": 4,
                   "media_type": 5,
-                  "Value #B": 6,
-                  "Value #C": 7,
-                  "Value #D": 8,
-                  "Value #E": 9,
-                  "Value #F": 10,
-                  "Value #G": 11,
-                  "Value #H": 12,
-                  "Value #I": 13,
-                  "Value #J": 14,
-                  "Value #K": 15,
-                  "Value #L": 16,
-                  "Value #M": 17,
-                  "Value #N": 18
+                  "Value #C": 6,
+                  "Value #D": 7,
+                  "Value #E": 8,
+                  "Value #F": 9,
+                  "Value #G": 10,
+                  "Value #H": 11,
+                  "Value #I": 12,
+                  "Value #J": 13,
+                  "Value #K": 14,
+                  "Value #L": 15,
+                  "Value #M": 16,
+                  "Value #N": 17,
+                  "Value #O": 18
                 }
               }
             },
@@ -493,7 +502,7 @@ data:
                             "color": "green"
                           },
                           "1": {
-                            "text": "Warning",
+                            "text": "Degraded",
                             "color": "orange"
                           },
                           "2": {
@@ -1199,7 +1208,7 @@ data:
                     "from": 1.0,
                     "to": 1.0,
                     "result": {
-                      "text": "Warning",
+                      "text": "Degraded",
                       "color": "orange"
                     }
                   }

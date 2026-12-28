@@ -28,7 +28,7 @@ def disk(h, k, health="passed", **kw):
         s.append(d("proxmox_disk_smart_health", h, k, C(0), **kw))
     return s
 def lab(h, k, media="hdd", typ="ata"):
-    return f'host_disk:smart_state{{host="{h}",instance="{h}",disk_id="{k}",device="/dev/{k}",disk_type="{typ}",media_type="{media}"}}'
+    return f'host_disk:smart_state{{host="{h}",disk_id="{k}",disk_type="{typ}",media_type="{media}"}}'
 def state(at, items):
     return {"expr": "host_disk:smart_state", "eval_time": at, "exp_samples": [{"labels": l, "value": v} for l, v in items]}
 def al(at, name, alerts):
@@ -105,6 +105,14 @@ tests.append({"interval":"1m","input_series":s,"promql_expr_test":[state("5m",[(
   al("2h","HostDiskSmartFailing",[]),
   al("2h","HostDiskHot",[]),
   al("40m","HostLvmThinPoolFilling",[{"severity":"warning","host":"a","instance":"a","vg":"pve","lv":"data","space":"data"},{"severity":"warning","host":"a","instance":"a","vg":"pve","lv":"data","space":"metadata"}])]})
+# 9. a stopped collector leaves its file behind: passed turns unknown, failing stays
+def mtime(h, values):
+    return {"series": f'node_textfile_mtime_seconds{{host="{h}",instance="{h}",file="/x/proxmox_disk.prom"}}', "values": values}
+s = [up("a"), up("b"), mtime("a", "0x200"), mtime("b", "0+60x200")]
+s += disk("a", "ok") + disk("a", "bad", "failed") + disk("b", "live")
+tests.append({"interval": "1m", "input_series": s, "promql_expr_test": [
+    state("10m", [(lab("a", "ok"), 0), (lab("a", "bad"), 2), (lab("b", "live"), 0)]),
+    state("40m", [(lab("a", "ok"), -1), (lab("a", "bad"), 2), (lab("b", "live"), 0)])]})
 # 8. zfs
 def z(h,p,st,v,plat="proxmox"): return {"series":f'node_zfs_zpool_state{{host="{h}",instance="{h}",zpool="{p}",state="{st}",platform="{plat}"}}',"values":v}
 s = [up("a"), z("a","deg","degraded",C(1)), z("a","deg","online",C(0)), z("a","ok","online",C(1)), z("a","ok","degraded",C(0)),
