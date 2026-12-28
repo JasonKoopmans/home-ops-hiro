@@ -52,7 +52,7 @@ End every new plan with a "retire this doc" step.
 
 | Doc | Use it when | Status |
 |---|---|---|
-| [runbook-add-app](runbook-add-app.md) | Adding an application: namespace group, chart source, `kustomization.yaml`, registering it | live |
+| [runbook-add-app](runbook-add-app.md) | Adding an application: namespace group, chart source, `kustomization.yaml`, registering it. Also routing a hostname to a VM or device outside the cluster | live |
 | [public-exposure](public-exposure.md) | Making an app reachable from the internet, or a PR failing on the public hostname allowlist: choosing its protection, what the check cannot see | live |
 | [priority-classes](priority-classes.md) | Choosing a workload's priority class (every workload names one), who is in which class, where it is set and what keeps bootstrap safe | live |
 | [runbook-remove-app](runbook-remove-app.md) | Removing an application: the two-phase GitOps removal, PVC data, shared-resource watchouts | live |
@@ -109,7 +109,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 
 | Doc | Read before | Status |
 |---|---|---|
-| [k8s-gateway](k8s-gateway.md) | Touching internal split-horizon DNS (its upstream moved to Codeberg; 4.x renders old values silently) | reference |
+| [k8s-gateway](k8s-gateway.md) | Touching internal split-horizon DNS, or a hostname that resolves to the wrong address on the LAN (its upstream moved to Codeberg; 4.x renders old values silently) | reference |
 | [crd-upgrade-check](crd-upgrade-check.md) | Bumping `helmrelease-crds.yaml` (kube-prometheus-stack, mariadb-operator); what the CI check does not verify | reference |
 | [kubescape-exceptions](kubescape-exceptions.md) | Editing `security/kubescape-exceptions.json` or reading Security Scan output | reference |
 | [crypto-posture](crypto-posture.md) | Reacting to a "cryptography is broken" headline, touching certificate key types or SOPS/age recipients, or weighing in-cluster encryption: what we use, what we decided, what would change it | reference |

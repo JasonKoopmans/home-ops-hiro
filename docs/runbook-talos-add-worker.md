@@ -209,6 +209,9 @@ kubectl get node hiro-cmp-06 --show-labels | tr ',' '\n' | grep -E 'control-plan
 - **Cluster.** `task cluster:health`, and the Prometheus stack's node-level alerts stay quiet for 15 minutes (`KubeNodeNotReady`,
   `LonghornNodeNotReady`, `NodeExporterDown`). Note the node is 3 vCPU / 16 GiB, unlike the others (about 11.8 GiB): allocatable CPU
   and memory change and the node request alerts are computed per node.
+- **Servers outside the cluster that check their proxy.** Envoy reaches them from the node's own address. From a pod on the new node, run
+  the check in [runbook-add-app](runbook-add-app.md) (*Routing a server outside the cluster*) against Home Assistant; a 400 means its
+  `trusted_proxies` lacks this node, and requests would fail only when they pass through it.
 
 ## 4. After it is up
 

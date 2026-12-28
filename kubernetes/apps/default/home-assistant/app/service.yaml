@@ -3,6 +3,9 @@
 # vm03). It speaks plain HTTP on 8123 only; the gateway adds HTTPS. A Service with
 # a hand-written EndpointSlice, as in default/llm, because Envoy Gateway cannot
 # resolve ExternalName backends.
+#
+# Pods should call http://home-assistant.default.svc.cluster.local:8123 (checked
+# 2026-12-28), not the hostname: they do not use the LAN's DNS.
 apiVersion: v1
 kind: Service
 metadata:
