@@ -8,6 +8,7 @@ The schedule, the rate limit and the rule about annotations are in the Renovate 
 - **Some updates are never auto-merged** — `automerge: false` rules in `.renovaterc.json5`, each with a comment saying why: Longhorn and LifeOS (one-way), the Prometheus CRD chart (one-way, merged first), the Flux Operator group (restarts the controllers), Talos and Kubernetes versions in `talos/topf.yaml` (applied by hand, so a merged bump only makes Git claim a version the nodes are not running), the topf version in `.mise.toml` (it decides which Talos defaults get rendered at the next apply), Cilium minor/major, Multus (part of pod networking), Bookshelf (parked at 0 replicas, so nobody would see a bad bump until its next start), KEDA and its HTTP add-on (a coming add-on release removes `HTTPScaledObject`, which the sleeping apps use), and KRR in both places it is pinned (the devcontainer tool can break its install, and the rightsizer job's image can change the numbers it proposes: [plan-rightsizing](plan-rightsizing.md), *Changing a script or bumping KRR*). Merge those by hand when you are ready to roll them. A new dependency of that kind needs its own rule.
 - **Every image under `kubernetes/apps/mcp/` is merged by hand too**, and `mcp-proxmox` waits for approval on the Dependency Dashboard. See *MCP images* below.
 - **The `minio` Helm chart is merged by hand** (the shared MinIO and the recording-annotator one). Upstream is archived and 5.4.0 is its last release, so a PR for it is a surprise to investigate, and it would restart Silo on its data volume. Silo's own images wait for approval on the Dependency Dashboard: [decision-silo-bumps-one-way](decision-silo-bumps-one-way.md).
+- **Alloy stays on auto-merge, on purpose** (owner's decision, 2026-12-28), although it is the only log shipper and Flux Local never runs it. It keeps no data that matters, so a rollback is safe, unlike Silo or Longhorn. The DaemonSet replaces one pod at a time, so a version that rejects the config should stall on the first node and be rolled back (not tried). The `Alloy*` alerts cover failed config loads, dropped entries and stopped shipping. Nothing automatic catches a version that stays healthy but parses logs differently: if that ever happens, hold the minors, and run the pipeline test in `kubernetes/apps/monitoring/alloy/AGENTS.md` before merging each one.
 
 ## Prometheus stack: CRDs first, stack later
 
@@ -71,3 +72,68 @@ An authenticated ghcr lookup gave the same result, so a token does not help. `ls
 **Ticking a box under *Pending Status Checks* is a merge, not a preview.** It creates the PR with `renovate/stability-days` still PENDING, and if a rule automerges that update, platform automerge merges it as soon as *Flux Local Success* passes. On 2026-12-19 seven PRs (#1286 to #1290, #1295, #1296) merged this way within minutes of their boxes being ticked, one of them a release less than two days old. So tick only what you would merge by hand right now, one box at a time. A pending check on a merged PR means someone forced it, not that `strict` failed.
 
 **Security fixes.** `vulnerabilityAlerts` has `minimumReleaseAge: null`, so a PR for a reported advisory skips the cooldown. It fires only for advisories GitHub reports for ecosystems Renovate can match, which does not include docker or Helm packages. For those, bump the pin by hand, or tick the update's box on the Dependency Dashboard to create it before it is aged (which may merge it at once, see above).
+
+## Is Renovate tracking this?
+
+Renovate skips a dependency it cannot resolve without a warning: no PR ever comes. Do this check after adding a classic Helm chart, or when an app has had no update for a long time.
+
+**The usual cause for a chart** is `skipReason: unknown-registry`. Renovate matches a HelmRelease to its HelmRepository by name **and** namespace in the raw files, before Kustomize adds a namespace. If `sourceRef.namespace` is set, `helmrepository.yaml` must state the same `metadata.namespace`. Both KEDA charts and the recording-annotator `minio` chart were skipped this way until #1483 and #1485.
+
+**Run it over the whole repo, never a few directories.** The HelmRepository can live in another app: `alloy` uses the `grafana` one in `loki/app/`, so a run without that directory reports `alloy` as skipped when it is not.
+
+From the repo root, on a scratch copy of the committed tree (checked 2026-12-28, Renovate 45.56.3):
+
+```sh
+D=$(mktemp -d); mkdir "$D/repo"; git archive HEAD | tar -x -C "$D/repo"
+python3 - "$D/repo/.renovaterc.json5" <<'EOF'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+# The GHCR token is a Mend secret and does not exist here.
+s = re.sub(r'\n\s+(username: "JasonKoopmans"|password: "\{\{ secrets\.GHCR_TOKEN \}\}"),', '', s)
+# Last rule wins: skip image lookups. Drop this line to check an image.
+i = s.rindex('  ],', 0, s.index('  customManagers: ['))
+s = s[:i] + '    {matchDatasources: ["docker"], enabled: false},\n' + s[i:]
+open(p, 'w').write(s)
+EOF
+git -C "$D/repo" init -q && git -C "$D/repo" add -A
+docker run --rm -v "$D/repo:/repo" -w /repo -e LOG_LEVEL=debug -e LOG_FORMAT=json \
+  -e RENOVATE_ENABLED_MANAGERS='["flux"]' -e GIT_CONFIG_COUNT=1 \
+  -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+  ghcr.io/renovatebot/renovate:latest renovate --platform=local --dry-run=lookup > "$D/log"
+python3 - "$D/log" <<'EOF'
+import json, sys
+for line in open(sys.argv[1]):
+    if 'packageFiles with updates' not in line: continue
+    for f in json.loads(line)['config'].get('flux', []):
+        for d in f['deps']:
+            if d.get('datasource') == 'helm' or d.get('skipReason') == 'unknown-registry':
+                print(f['packageFile'], d['depName'], d.get('currentValue'), d.get('skipReason') or 'ok',
+                      [u.get('newVersion') for u in d.get('updates', [])])
+EOF
+```
+
+- No output at all usually means Renovate saw no files: they must be added to Git in the copy, and `safe.directory` must be set.
+- Without the Docker line, two runs side by side had not finished after 6 minutes.
+- No update offered does not prove the lookup works. Set an older `version:` in the copy, run again, and expect the current one to be offered.
+
+**The dry run does not show whether an update would auto-merge.** Ask Renovate's own rule code, with the package you care about:
+
+```sh
+cat > "$D/automerge.mjs" <<'EOF'
+import fs from 'fs';
+const R = '/usr/local/renovate/';
+const JSON5 = (await import(R + 'node_modules/json5/lib/index.js')).default;
+const { applyPackageRules } = await import(R + 'dist/util/package-rules/index.js');
+const { packageRules } = JSON5.parse(fs.readFileSync('/c.json5', 'utf8'));
+const dep = { depName: 'minio', packageName: 'minio', datasource: 'helm', manager: 'flux',
+  currentValue: '1.0.0', packageFile: 'kubernetes/apps/storage/minio/app/helmrelease.yaml' };
+for (const updateType of ['patch', 'minor', 'major']) {
+  const r = await applyPackageRules({ packageRules, ...dep, updateType }, 'update');
+  console.log(updateType, 'automerge =', r.automerge ?? false);
+}
+EOF
+docker run --rm -v "$PWD/.renovaterc.json5:/c.json5:ro" -v "$D/automerge.mjs:/automerge.mjs:ro" \
+  ghcr.io/renovatebot/renovate:latest node /automerge.mjs
+```
+
+These are Renovate's internal paths, so a new release can move them. It reads only this file's `packageRules`, not the presets in `extends`. After any edit, also run `renovate-config-validator` from the same image; its *Config migration necessary* warning is not a failure (checked 2026-12-28).
