@@ -19,8 +19,12 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
 | Failover partners | Always show both hosts of each pair, and make clear which one runs the workload now |
 | How playback is collected | A small script on the Plex container reading Plex's session API. No Tautulli, no community exporter |
 | Alerts | Blind spots only, no performance alerts |
-| Plex log files | Server and scanner logs to Loki, debug lines dropped, tokens redacted before sending. The transcoder file is left out: open decision 2 |
+| Plex log files | Server and scanner logs to Loki, debug lines dropped, tokens redacted before sending. The transcoder file is left out: it is XML and may hold user and device details, and the collector records the same facts |
 | TV tuner | HDHomeRun, include its signal status |
+| Builder's access | SSH to the Plex container and the NAS **while this plan is being implemented, not after**: read-only checks, and test runs of the unreleased collector as the `plex` user, which reads the Plex token in memory. No other host |
+| Disk alerts | Four: drive failing, unreadable sectors, SMART stopped, no SMART data. Defined under H2 |
+| "Host gone silent" alert | All Proxmox hosts, the Plex container and the NAS |
+| When | During the migration soak (to 2027-01-10): the work restarts only Alloy. Still needs the owner's separate go |
 | GPU | Sample real engine load on the two possible Plex hosts, `vm03` and `vm01` |
 
 ## Two traps, for people and agents
@@ -99,7 +103,7 @@ N=$(hostname); for c in "pvesh get /nodes/$N/replication" "pvesh get /cluster/ha
 ```
 
 Plex session fixtures (one direct play, one hardware transcode, one Live TV) need the token, which stays on the container: a
-script there reads it, saves the response with user names and addresses replaced, and prints no header. See open decision 1.
+script there reads it, saves the response with user names and addresses replaced, and prints no header. The owner allowed this for the length of the build.
 
 ### C1. Fix the SMART collector
 
@@ -213,7 +217,7 @@ Facts from the container (checked 2026-12-28):
   session fills the RAM disk, and `/transcode` had under 5% free for 252 minutes in two days. The gauge already records that, so
   the repeated line is dropped.
 - Plex masks most tokens itself, but not all: 69 unmasked values were found, all in debug lines.
-- `Plex Transcoder Statistics.log` is multi-line XML session reports, not log lines. Left out (open decision 2).
+- `Plex Transcoder Statistics.log` is multi-line XML session reports, not log lines. Left out (decided).
 
 This block was run in Alloy v1.20.1 with 15 made-up token shapes, a debug line, a low-disk line and a rotated file: every
 token was redacted, the last three were not sent, and ordinary lines passed (2026-12-28). Keep those cases as the test.
@@ -314,14 +318,29 @@ notification when a replication or backup job **fails**; the two staleness rules
 | `HostZfsPoolNotOnline` | `node_zfs_zpool_state{platform="proxmox", state!="online"} == 1` | 5m |
 | `HostReplicationStale` | `time() - max by (replication_job, guest) (proxmox_replication_last_sync_timestamp_seconds) > 3600 or max by (replication_job, guest) (proxmox_replication_fail_count) >= 3` | 15m |
 | `HostBackupStale` | `time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds) > 36 * 3600` | 30m |
-| Disk health | From the table in the private `docs/runbooks/disk-health.md`, which owns these expressions: open decision 3 | |
+| `HostDiskFailing` | `proxmox_disk_smart_health{status="failed"} == 0 or proxmox_disk_smart_critical_warning > 0` | 10m |
+| `HostDiskUnreadableSectors` | `proxmox_disk_smart_current_pending_sectors > 0 or proxmox_disk_smart_offline_uncorrectable > 0 or delta(proxmox_disk_smart_scsi_uncorrected_errors[1d]) > 0 or delta(proxmox_disk_smart_media_errors[1d]) > 0` | 30m |
+| `HostDiskSmartStopped` | `(last_over_time((proxmox_disk_smart_collect_success == 1)[2d:5m]) unless (proxmox_disk_smart_collect_success == 1)) and on (host) node_uname_info{platform="proxmox"} or time() - node_textfile_mtime_seconds{file=~".*proxmox_disk.prom"} > 1200` | 30m |
+| `HostDiskNoSmartData` | `absent(proxmox_disk_smart_collect_success == 1)` | 30m |
+
+What the four disk alerts mean:
+
+| Alert | In plain words | What it does not say |
+|---|---|---|
+| Failing | **The drive's own verdict is bad.** SATA: the overall self-assessment is anything but `PASSED`. SAS: the health status is anything but `OK`. NVMe: any critical warning flag (spare space low, too hot, reliability degraded, read-only). Replace it now | Silence is not health: drives often die without ever reporting this |
+| Unreadable sectors | **The drive has data it could not read.** SATA: any sector pending or uncorrectable. SAS and NVMe: the error count grew in the last day, because those counters are for the life of the drive | Not proof that it is dying. Check the pool and the last backup, then plan a replacement |
+| SMART stopped | A disk that reported in the last two days no longer does, or the collector has not run for 20 minutes | May be the collector, a cable or the drive |
+| No SMART data | No disk on any host reports: the state found on 2026-12-28 | |
+
 
 Notes for whoever writes them:
 
 - `platform="proxmox"` on the ZFS rule matters: the Plex container also reports its host's pools and would double the alert.
-- SMART: test `status="failed"`, not health 0. The two USB virtual disks on `vm01` never return SMART data, so exclude
-  `disk_id=~"usb-.*"`. SAS disks have no pending or reallocated series, only `scsi_grown_defect_list` and
-  `scsi_uncorrected_errors`.
+- SMART: test `status="failed"`, not health 0, which also means "unknown". The two USB virtual disks on `vm01` never return SMART
+  data; these rules stay quiet about them because they never succeeded.
+- A pending sector can stay for good on an old disk. Silence that one `disk_id`, not the rule.
+- The other alerts proposed in the private `docs/runbooks/disk-health.md` are left out on purpose. Growth of reallocated
+  sectors is shown in row 7.
 - `HostPushMetricsMissing` clears by itself after two days, and also fires for a host switched off on purpose: silence it then.
 - These series carry `host`, not `namespace` or `node`; name the host in the summary.
 - A backup rule fires forever for a guest that was removed but still has backups. Limit it to guests that
@@ -393,7 +412,7 @@ Logs:
 
 | Step | Work | Done when |
 |---|---|---|
-| 0 | Owner's go. Open decisions answered. C1 applied by its own session | `count(proxmox_disk_smart_collect_success == 1) > 0` |
+| 0 | Owner's go. Open decision answered. C1 applied by its own session | `count(proxmox_disk_smart_collect_success == 1) > 0` |
 | 1 | Fixtures | Saved and cleaned; field names in C2 and C3 corrected in this doc |
 | 2 | Private PR 1: shared pattern, C2, C4, C6 | Offline tests and lint pass; other hosts' rendered Alloy config is unchanged |
 | 3 | Owner applies to the two guests | `plex_up == 1`; `plex_tuner_up == 1`; `count(node_mountstats_nfs_operations_requests_total{platform="plex"}) > 0`; `{job="plex"}` has lines; the token count over it is 0 |
@@ -416,11 +435,7 @@ sum(count_over_time({platform="plex"} |~ `(?i)(token|claim)[a-z]{0,2}["']?\s*(=|
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | May the builder use SSH on the Plex container and the NAS: read-only checks, plus running the unreleased collector by hand as the `plex` user, which reads the Plex token in memory? | Yes, for those two guests only. Without it every parser fix costs an owner round trip |
-| 2 | Leave `Plex Transcoder Statistics.log` out of Loki? It is XML, and may hold user and device details | Yes. The session collector records the same facts in a usable form |
-| 3 | Which disk health alerts? The SMART session proposes nine | Four fit "blind spots only": drive reports failure, unreadable sectors, SMART stopped, no SMART data at all |
-| 4 | Does "host gone silent" cover all Proxmox hosts, or only the four in the failover pairs? | All. The rule is the same and nothing covers the others today |
-| 5 | Build during the migration soak (to 2027-01-10), or after it? | During. It restarts only Alloy, and the soak's `nas01` move is a good test of the placement panels |
+| 1 | Add a disk temperature alert? Rows 4 and 7 show temperature, but nothing alerts on it today, except that an NVMe drive over its own limit counts as failing | Yes: `HostDiskHot`, `proxmox_disk_temperature_celsius{media_type="hdd"} > 50 or proxmox_disk_temperature_celsius{media_type="ssd"} > 70` for 30m. Both limits are guesses until C1 is applied, since no hard disk temperature is collected yet. Set them from the first two weeks |
 
 ## Known and accepted
 
