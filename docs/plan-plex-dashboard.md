@@ -1,8 +1,8 @@
 # Plan: a Grafana view for diagnosing Plex
 
-> **Status:** stage 1 built (2026-12-28): C2, C4, C6, and the parts of H1 and H2 that need only those. Acceptance with the owner
-> is still open. C3, C5 and the panels and alerts that need them are not built. Retire this doc when the dashboard and its
-> collectors are live ([README](README.md), *Retiring a finished plan*).
+> **Status:** stage 1 built and merged (2026-12-28): C1, C2, C4, C6, and the parts of H1 and H2 that need only those. The
+> playback test with the owner is still open. C3, C5 and the panels and alerts that need them are not built. Retire this doc when
+> the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
 querying the same signals.
@@ -35,12 +35,12 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
    in 360 of 360 minutes (checked 2026-12-28). **Its own are memory, filesystems and pressure**
    (`node_pressure_*`: 2740 s of CPU waiting in 24 hours, against 4758 s on the host). So pressure says that Plex is short of
    CPU, and nothing collected today says which guest is using it. C3 adds that. Never read host load as Plex load.
-2. **Disk health is blind** (checked 2026-12-28): `proxmox_disk_smart_collect_success` is 0 on every disk of every Proxmox
-   host, `proxmox_disk_smart_health` is therefore 0 everywhere, and no temperature, SMART attribute or `proxmox_lvm_*`
-   series exist. Probable cause: the collector runs from cron, whose `PATH` lacks `/usr/sbin`. Fix it before building the
-   disk panels. Until then 0 means "unknown", not "failing".
+2. **Disk health was blind when this was designed** and is fixed: 28 disks report SMART data and the two USB virtual disks
+   never can (checked 2026-12-28). Disk state comes from *Storage health* (below).
 
-## What is collected today, and the gaps
+## What was collected before stage 1, and the gaps
+
+The design's starting point. Stage 1 has closed the gaps marked C1, C2, C4, C6 and H2.
 
 | Item | Today (2026-12-28) | Gap | Closed by |
 |---|---|---|---|
@@ -51,7 +51,7 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
 | Proxmox host CPU, memory, disk I/O, pressure, NIC, temperature | `node_*` | none | |
 | NFS latency as Plex sees it | request counts only | no latency | C4 (`mountstats`) |
 | ZFS pool state | `node_zfs_zpool_state` | capacity, vdev errors, scrub age | C3 collects, *Storage health* shows |
-| Disk SMART | broken, see above | everything | C1 |
+| Disk SMART | broken at design time, fixed since | none | C1 |
 | GPU load | none | everything | C5 |
 | Plex up, sessions, transcodes, players | none | everything | C2 |
 | TV tuner | none | everything | C2 |
@@ -132,9 +132,9 @@ script there reads it, saves the response with user names and addresses replaced
 
 ### C1. Fix the SMART collector
 
-Set `PATH` in `proxmox-disk-metrics.sh.j2`, skip ZFS zvols (`zd*`), fail loudly without `smartctl`. In progress in its own
-session since 2026-12-28, not part of the builder's work. Done when
-`proxmox_disk_smart_collect_success == 1` for every disk except the two USB virtual disks on `vm01`.
+Set `PATH` in `proxmox-disk-metrics.sh.j2`, skip ZFS zvols (`zd*`), fail loudly without `smartctl`. Built in its own session, not part of the
+builder's work. Met (checked 2026-12-28): `proxmox_disk_smart_collect_success == 1` for every disk except the two USB
+virtual disks on `vm01`.
 
 ### C2. Plex and tuner collector, on the Plex container
 
@@ -303,7 +303,8 @@ where to look:
 - Copy the shape of `grafana-dashboard-llm.yaml` and add the file to the `kustomization.yaml` beside it. Flux substitutes
   variables in this directory, so write `$$` for every `$` in the JSON (`$$__rate_interval`, `$$var`).
 - Build it against live data before the PR: a throwaway Grafana container with Prometheus and Loki datasources pointed at the
-  in-house endpoints. After merge, look at every panel through the Grafana MCP (`get_panel_image`).
+  in-house endpoints (`kubernetes/apps/monitoring/kube-prometheus-stack/AGENTS.md`, *Dashboards*: this Grafana cannot render
+  panel images).
 - Session metrics are joined in the table on `session` (Grafana *Join by field*), not in PromQL.
 - An empty panel must say why ("no one is playing", "tuner idle"), so that it cannot be mistaken for a broken collector.
 

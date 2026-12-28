@@ -1,6 +1,6 @@
-# Alerting rules (kube-prometheus-stack)
+# Alerting rules and dashboards (kube-prometheus-stack)
 
-> Area rules for the PrometheusRules in this directory. Repo-wide rules are in `.github/copilot-instructions.md`.
+> Area rules for the PrometheusRules and Grafana dashboards in this directory. Repo-wide rules are in `.github/copilot-instructions.md`.
 
 Alert rules live with the Prometheus stack, not with the app they watch: `kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusrule-<area>.yaml`, listed in that directory's `kustomization.yaml`. Copy a recent one (`prometheusrule-flux.yaml`, `prometheusrule-thanos.yaml`).
 
@@ -23,6 +23,24 @@ Alert rules live with the Prometheus stack, not with the app they watch: `kubern
 **What already alerts, and where it routes,** needs no cluster credentials through the Grafana MCP (`grafana_api_request`, GET only): `/api/datasources/proxy/uid/prometheus/api/v1/rules?type=alert` lists every loaded rule with its state, and `/api/datasources/proxy/uid/alertmanager/api/v2/alerts` lists firing alerts with their `receivers` (`.../telegram-warnings` is the digest, `null` is a blackhole). Datasource uids: `thanos` (default; raw 7d, then 5m/1h), `prometheus` (3d), `alertmanager`. Range queries through the MCP return raw JSON and can exceed the token limit, so prefer instant queries built on `count_over_time` / `max_over_time`.
 
 The `jq` filters, the three post-merge checks and how to read raw (not downsampled) Thanos data are in the same runbook, [`docs/runbook-alert-rule-testing.md`](../../../../docs/runbook-alert-rule-testing.md).
+
+## Dashboards
+
+A dashboard is a ConfigMap, `grafana-dashboard-<name>.yaml`, with the label `grafana_dashboard: "1"`. Flux substitutes
+variables here, so write `$$` for every `$` in the JSON.
+
+- **`$__rate_interval` draws nothing for series that hosts outside the cluster push.** Alloy sends them once a minute, but
+  the `thanos` datasource sets no `timeInterval`, so Grafana assumes a 15s scrape and the window is about 1m at short time
+  ranges, which holds one sample (checked 2026-12-28: `rate(...[1m])` returns no series, `[5m]` does). Use a fixed `[5m]` for
+  `platform=~"plex|nas|proxmox"` series. The panel only says "no data", so it reads as a broken collector.
+- **This Grafana has no image renderer**, so a panel cannot be exported as a picture (`get_panel_image` returns HTTP 500,
+  checked 2026-12-28). Preview before the PR with a throwaway Grafana against live data:
+  1. Put the dashboard JSON (the `data` value, with `$$` turned back into `$`) in `dash/`, and in `prov/` a
+     `datasources/*.yaml` with uids `thanos` and `loki` pointing at the in-house `prometheus.` and `loki.` hostnames, plus a
+     `dashboards/*.yaml` file provider with `path: /dash`.
+  2. `docker run -d --name dash-preview -p 127.0.0.1:3999:3000 -e GF_AUTH_ANONYMOUS_ENABLED=true -v "$PWD/prov:/etc/grafana/provisioning:ro" -v "$PWD/dash:/dash:ro" grafana/grafana`
+  3. Open `http://localhost:3999/d/<uid>`, or screenshot it with a headless browser on the same machine.
+  4. `docker rm -f dash-preview`.
 
 ## Trimming metrics
 
