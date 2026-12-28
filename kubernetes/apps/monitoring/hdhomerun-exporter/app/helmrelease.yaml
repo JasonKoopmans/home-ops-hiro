@@ -44,10 +44,8 @@ spec:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
-            # Unmeasured guess for a new workload (a stdlib python HTTP server
-            # idles in the low tens of Mi); revisit against the 14d peak once it
-            # has run (checked 2026-12-28: never run in the cluster; see
-            # copilot-instructions.md, Resource Requests & Limits).
+            # Unmeasured guess for a new workload (checked 2026-12-28). When to
+            # revisit it: docs/gotchas-observability.md, the HDHomeRun bullet.
             resources:
               requests:
                 cpu: 5m
