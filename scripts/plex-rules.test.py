@@ -4,6 +4,7 @@
     python3 scripts/plex-rules.test.py             # the rules as committed must pass
     python3 scripts/plex-rules.test.py --mutate    # and each broken copy must fail
 """
+import json
 import pathlib
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusrule-plex.yaml"
+DASHBOARD = RULE.with_name("grafana-dashboard-plex.yaml")
 
 
 def series(name, values, **labels):
@@ -37,7 +39,10 @@ def alert(at, name, *labels):
     return {"eval_time": at, "alertname": name, "exp_alerts": [{"exp_labels": {"severity": "warning", **x}} for x in labels]}
 
 
-ALERTS = ("HostPushMetricsMissing", "HostPlexDown", "HostPlexCollectorStale", "HostPlexMediaMountMissing")
+ALERTS = (
+    "HostPushMetricsMissing", "HostPlexDown", "HostPlexCollectorStale", "HostPlexMediaMountMissing",
+    "HostProxmoxStateStale", "HostReplicationStale", "HostBackupStale", "HostPlexDataDiskLow",
+)
 
 
 def quiet(at):
@@ -51,7 +56,22 @@ def healthy():
         # 1m steps: the sample value is the time of the sample, so the age stays 0.
         series("plex_collector_last_success_timestamp_seconds", "0+60x200", host="p"),
         *mounts(),
+        uname("h", "proxmox", "1x200"),
+        state("h", "0+60x200"),
+        series("proxmox_replication_last_sync_timestamp_seconds", "0+60x200", replication_job="1-0", guest="g", host="h"),
+        series("proxmox_replication_fail_count", "0x200", replication_job="1-0", guest="g", host="h"),
+        series("proxmox_backup_last_timestamp_seconds", "0x200", vmid="1", guest="g", host="h"),
+        series("proxmox_guest_running", "1x200", vmid="1", guest="g", host="h"),
+        data_disk("20000000000x200"),
     ]
+
+
+def state(host, values):
+    return series("proxmox_state_collector_last_success_timestamp_seconds", values, host=host)
+
+
+def data_disk(values):
+    return series("node_filesystem_avail_bytes", values, host="p", platform="plex", mountpoint="/var/lib/plexmediaserver")
 
 
 def without(base, prefix):
@@ -120,6 +140,121 @@ TESTS = [
     ),
 ]
 
+JOB = {"replication_job": "1-0", "guest": "g"}
+BACKUP = {"vmid": "1", "guest": "g"}
+
+
+def replication(last_sync, fails="0x200", host="h"):
+    return [
+        series("proxmox_replication_last_sync_timestamp_seconds", last_sync, **JOB, host=host),
+        series("proxmox_replication_fail_count", fails, **JOB, host=host),
+    ]
+
+
+def backup(age_hours, running="1x3000", host="h"):
+    # The timestamp stays still while time passes, so the age at time t is t + age_hours.
+    return [
+        series("proxmox_backup_last_timestamp_seconds", f"{-age_hours * 3600}x3000", **BACKUP, host=host),
+        series("proxmox_guest_running", running, **BACKUP, host=host),
+    ]
+
+
+TESTS += [
+    # A host pushes but its collector is absent, or its last success stops moving.
+    case(
+        [uname("h", "proxmox", "1x200")],
+        alert("14m", "HostProxmoxStateStale"),
+        alert("16m", "HostProxmoxStateStale", {"host": "h"}),
+    ),
+    case(
+        [uname("h", "proxmox", "1x200"), state("h", "0+60x30 1800x100")],
+        # stops at 30m, 900s old at 45m, held for 15m
+        alert("59m", "HostProxmoxStateStale"),
+        alert("61m", "HostProxmoxStateStale", {"host": "h"}),
+    ),
+    # One healthy host does not hide another.
+    case(
+        [uname("h", "proxmox", "1x200"), state("h", "0+60x200"), uname("i", "proxmox", "1x200")],
+        alert("20m", "HostProxmoxStateStale", {"host": "i"}),
+    ),
+    # Replication stops at 30m: over an hour old after 90m, held 15m.
+    case(
+        replication("0+60x30 1800x200"),
+        alert("104m", "HostReplicationStale"),
+        alert("107m", "HostReplicationStale", JOB),
+    ),
+    case(
+        replication("0+60x200", "0x20 3x100"),
+        alert("34m", "HostReplicationStale"),
+        alert("37m", "HostReplicationStale", JOB),
+    ),
+    case(replication("0+60x200", "2x200"), alert("60m", "HostReplicationStale")),
+    # After a failover the old node's stale series is outvoted by the new one.
+    case(
+        [*replication("0x200", host="old"), *replication("0+60x200", host="new")],
+        alert("150m", "HostReplicationStale"),
+    ),
+    # 35 hours old at the start: past 36 hours after 60m, held 30m.
+    case(
+        backup(35),
+        alert("89m", "HostBackupStale"),
+        alert("92m", "HostBackupStale", BACKUP),
+    ),
+    # A stopped guest is left alone.
+    case(backup(100, running="0x3000"), alert("90m", "HostBackupStale")),
+    case(backup(1), alert("10h", "HostBackupStale")),
+    case(
+        [data_disk("20000000000x10 9000000000x100")],
+        alert("24m", "HostPlexDataDiskLow"),
+        alert("27m", "HostPlexDataDiskLow", {"host": "p", "platform": "plex", "mountpoint": "/var/lib/plexmediaserver"}),
+    ),
+    case([data_disk("11000000000x100")], alert("60m", "HostPlexDataDiskLow")),
+]
+
+
+def panel_query(title):
+    """The first query of a dashboard panel: its failure states are tested like a rule's."""
+    body = DASHBOARD.read_text().split("  plex.json: |\n")[1].replace("$$", "$")
+    def every(panels):
+        for panel in panels:
+            yield panel
+            yield from every(panel.get("panels", []))
+    return next(p for p in every(json.loads(body)["panels"]) if p["title"] == title)["targets"][0]["expr"]
+
+
+def query(expr, at, *samples):
+    return {"expr": expr, "eval_time": at, "exp_samples": [{"labels": labels, "value": value} for labels, value in samples]}
+
+
+def dashboard_tests():
+    tile = panel_query("vm03")
+    plex_runs = series("proxmox_guest_running", "1x200", vmid="1", guest="g", host="vm03", role="plex")
+    tiles = [
+        # running here, nothing here, collector stopped, collector stale
+        ([plex_runs, state("vm03", "0+60x200")], query(tile, "60m", ("{}", 1))),
+        ([state("vm03", "0+60x200")], query(tile, "60m", ("{}", 0))),
+        ([uname("vm03", "proxmox", "1x200")], query(tile, "60m")),
+        ([plex_runs, state("vm03", "0x200")], query(tile, "60m")),
+    ]
+    # Each of the new alerts must give the "Firing alerts" panel a row.
+    listed = f'count by (alertname, guest) ({panel_query("Firing alerts")})'
+    def row(name, guest=""):
+        extra = f', guest="{guest}"' if guest else ""
+        return (f'{{alertname="{name}"{extra}}}', 1)
+    # Keeps HostPlexCollectorStale out of the panel.
+    plex = [series("plex_up", "1x200", host="p"), series("plex_collector_last_success_timestamp_seconds", "0+60x200", host="p")]
+    alerts = [
+        ([uname("vm03", "proxmox", "1x200")], query(listed, "60m", row("HostProxmoxStateStale"))),
+        (replication("0x200"), query(listed, "150m", row("HostReplicationStale", "g"))),
+        ([*backup(100), series("proxmox_guest_running", "1x3000", **BACKUP, host="h2", role="plex")],
+         query(listed, "90m", row("HostBackupStale", "g"))),
+        # A stale backup of another guest is left off the Plex view.
+        (backup(100), query(listed, "90m")),
+    ]
+    return [{"interval": "1m", "input_series": inputs, "promql_expr_test": [check]}
+            for inputs, check in tiles + [([*inputs, *plex], check) for inputs, check in alerts]]
+
+
 def rules():
     spec = yaml.safe_load(RULE.read_text().replace("$$", "$"))["spec"]
     for group in spec["groups"]:
@@ -131,7 +266,7 @@ def rules():
 def run(spec, directory):
     (directory / "rules.yml").write_text(yaml.safe_dump(spec, width=10000))
     (directory / "tests.yml").write_text(yaml.safe_dump(
-        {"rule_files": ["rules.yml"], "evaluation_interval": "1m", "tests": TESTS}, width=10000))
+        {"rule_files": ["rules.yml"], "evaluation_interval": "1m", "tests": TESTS + dashboard_tests()}, width=10000))
     return subprocess.run(
         ["docker", "run", "--rm", "-v", f"{directory}:/t", "-w", "/t", "--entrypoint", "/bin/promtool",
          "prom/prometheus:latest", "test", "rules", "tests.yml"],
@@ -172,6 +307,16 @@ MUTATIONS = [
     ("HostPlexMediaMountMissing", replace(") < 3", ") < 2")),
     ("HostPlexMediaMountMissing", replace('or 0 * count by (host) (node_uname_info{platform="plex"})', "")),
     ("HostPlexMediaMountMissing", replace("== 1", "== 2")),
+    ("HostProxmoxStateStale", replace("< 900", "< 90000")),
+    ("HostProxmoxStateStale", hold("1m")),
+    ("HostReplicationStale", replace("> 3600", "> 36000")),
+    ("HostReplicationStale", replace(">= 3", ">= 2")),
+    ("HostReplicationStale", replace("time() - max by", "time() - min by")),
+    ("HostBackupStale", replace("36 * 3600", "360 * 3600")),
+    ("HostBackupStale", replace("== 1", ">= 0")),
+    ("HostBackupStale", hold("1m")),
+    ("HostPlexDataDiskLow", replace("10 * 1024 ^ 3", "1 * 1024 ^ 3")),
+    ("HostPlexDataDiskLow", replace("10 * 1024 ^ 3", "20 * 1024 ^ 3")),
 ]
 
 
