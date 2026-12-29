@@ -460,16 +460,25 @@ Also not watched (checked 2026-12-29): the other six apps stuck awake; a stack t
 download check that reads "nothing downloading" because qBittorrent changed (`probe_success` 0 is not an error); a wake path that
 breaks inside the HTTP add-on while its pods stay healthy.
 
-**Check after the merge** (nothing below has history before it):
+**Checked live 2026-12-29**, after the merge (#1503): the operator restarted once and `up{job="keda-operator"}` is 1; the error
+counter and latency gauge list all 10 `ScaledObject`s; the reconcile counter exists; no errors in the first 15 minutes; the latency
+value changed on every scrape for all 10 (`changes(...[10m])` was never 0), which is what `KedaScalingStalled` rests on; all five
+rules were healthy and quiet after an hour. About 136 `keda_` and `controller_runtime_` series.
 
-1. `kubectl -n keda get servicemonitor keda-operator`, the operator restarted once, and `up{job="keda-operator"}` is 1.
-2. `count by (scaledObject) (keda_scaled_object_errors_total)` lists every `ScaledObject`, with `exported_namespace`.
-3. `controller_runtime_reconcile_errors_total{controller="scaledobject"}` returns a series.
-4. `increase(keda_scaled_object_errors_total[1d])`: note anything above 0 on a healthy day.
-5. `changes(keda_scaler_metrics_latency_seconds[15m]) == 0` returns nothing. A series here on a healthy day means the stall rule's
-   assumption is wrong.
-6. The five rules show `health: ok`, and none is firing after 30 minutes.
-7. When `BookStackAwakeTooLong` first fires, its Alertmanager receiver is `monitoring/telegram/telegram`.
+**Still unproven:** no KEDA alert has fired, so Telegram delivery and the 24h repeat are untested. When `BookStackAwakeTooLong`
+first fires, check that its Alertmanager receiver is `monitoring/telegram/telegram`. `increase(keda_scaled_object_errors_total[1d])`
+has not been read over a full healthy day.
+
+**Before you change any of this:**
+
+- Run `python3 scripts/keda-rules.test.py --mutate` after editing a rule (CI does not run it).
+- A new KEDA metric must be added to the `keep` allowlist in the `keda-core` HelmRelease, or it is dropped at scrape.
+- A new app in the book stack must be added to the Deployment regex in `BookStackAwakeTooLong` (both copies).
+- Holding the stack awake by annotation raises that alert after 24h, as it should.
+- Do not set `advanced.horizontalPodAutoscalerConfig.name`: `KedaScalingStalled` would no longer see that object.
+- No alert reads the `Ready` condition because KEDA exports no metric for it. Getting it, and the app name on a failed
+  reconcile, needs kube-state-metrics custom resource state. That was left out on purpose: kube-state-metrics feeds most other
+  alerts.
 
 ### Rules for any app
 
