@@ -403,7 +403,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "How full the RAM disk for conversions and Live TV is. Climbing to about 97% and dropping is Plex removing old segments (seen 2026-12-29).",
+          "description": "How full the RAM disk for conversions and Live TV is. Plex removes old conversion segments only near 97%. With Live TV playing, a nearly full disk can end the stream (seen 2026-12-29).",
           "targets": [
             {
               "expr": "1 - sum(node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/transcode\"}) / sum(node_filesystem_size_bytes{platform=\"plex\", mountpoint=\"/transcode\"})",
@@ -426,7 +426,7 @@ data:
                   },
                   {
                     "color": "orange",
-                    "value": 0.98
+                    "value": 0.9
                   }
                 ]
               }
@@ -2412,7 +2412,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "RAM disk for conversions and Live TV. Plex removed old segments at 97% (seen 2026-12-29), so a sawtooth below the dashed line is normal. Staying above it is not.",
+          "description": "RAM disk for conversions and Live TV. A sawtooth up to 97% is normal for conversions. With Live TV, staying above the dashed line can end the stream (seen 2026-12-29).",
           "targets": [
             {
               "expr": "1 - node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/transcode\"} / node_filesystem_size_bytes{platform=\"plex\", mountpoint=\"/transcode\"}",
@@ -2444,7 +2444,7 @@ data:
                   },
                   {
                     "color": "orange",
-                    "value": 0.98
+                    "value": 0.9
                   }
                 ]
               },

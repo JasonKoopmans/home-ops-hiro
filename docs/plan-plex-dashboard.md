@@ -1,7 +1,7 @@
 # Plan: a Grafana view for diagnosing Plex
 
 > **Status:** stage 1 built and merged (2026-12-28): C1, C2, C4, C6, and the parts of H1 and H2 that need only those. The
-> playback test with the owner is still open. C3, C5 and the panels and alerts that need them are not built. Retire this doc when
+> playback test with the owner passed (2026-12-29). C3, C5 and the panels and alerts that need them are not built. Retire this doc when
 > the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
@@ -370,6 +370,23 @@ Notes for whoever writes them:
 
 The recording space alert already exists (`HostNasRecordingSpaceLow`). Test with promtool as in
 [runbook-alert-rule-testing](runbook-alert-rule-testing.md).
+
+## Playback test with the owner (2026-12-29)
+
+A direct play, a GPU transcode and a Live TV stream ran together. All three showed in the overview strip, the session table and
+the playback history, Live TV also on the tuner row, and stopping them wrote stop events.
+
+What it taught about `/transcode` (3 GiB RAM disk):
+
+| Seen | Detail |
+|---|---|
+| Growth | Live TV about 48 MB a minute, a GPU conversion of a recording about 65 MB a minute |
+| Cleanup waits for a nearly full disk | At 95 to 97% Plex removed old conversion segments (three times). Live TV segments stayed |
+| A new programme | Same session, folder and segment numbering. The player could not rewind past the programme start, but the earlier files stayed on disk |
+| Live TV as the only stream | Paused at 07:25. The disk reached 96% at 07:28, the session turned to buffering and the Live TV folder shrank while a second folder grew, total held at 96%. Scrubbing back did not work and the session ended at 07:31 |
+
+Not known: which end of the Live TV buffer was removed, what the second folder was, and whether the failure needed the pause.
+Plex's log showed no "no space" line. Recording during playback is not tested.
 
 ## Diagnosis guide (for agents and people)
 
