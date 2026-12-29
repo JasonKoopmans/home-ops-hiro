@@ -407,6 +407,8 @@ It runs unattended, so these are not faults by themselves; check `plex_processes
 
 ## Diagnosis guide (for agents and people)
 
+Still open while stage 2 is. When this doc is retired, this guide needs a lasting home.
+
 Seen on real sessions (checked 2026-12-28), so these are not faults by themselves:
 
 - Live TV can show `hw_decode="false"` with `hw_encode="true"`: the broadcast is MPEG-2.
@@ -429,7 +431,7 @@ Thresholds are starting values. Normal, for comparison (95th percentile over two
 | | same | another guest, or the host itself, on top | a neighbour: move or limit it; Plex settings will not help |
 | | `proxmox_gpu_engine_busy_ratio` | > 0.9 | GPU saturated |
 | Buffering on direct play | NFS read latency, NAS disk latency | > 50 ms sustained | NAS disks busy (shingled disks, replication, recording) or network |
-| Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 20% free | RAM disk full |
+| Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Conversions alone climb to about 97% and are trimmed |
 | | `plex_tuner_signal_quality_ratio`, `plex_tuner_symbol_quality_ratio` | symbol < 1, quality < 0.6 | reception |
 | Recording fails | NAS `/srv/media-big` free | < 50 GiB | disk full |
 | Slow to start | `decision`, `product`, `player_platform` | transcode where direct play was expected | player app setting |
