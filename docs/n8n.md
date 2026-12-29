@@ -196,6 +196,8 @@ project, writes a title and sends a Telegram summary. What someone working on th
 - **Every form is public.** Set *Authentication* on the Form Trigger; the default is none.
 - **Edit Image, version 2:** in *Multi Step* the font must be set on each text step. The node-level font option was ignored and the
   text came out in regular Arial (3.4.5, 2026-12-24).
+- **Edit Image crashes all of n8n on a node without AVX** (3.7.5, 2026-12-29). The run ends as `crashed` and the person's form page is never
+  told. n8n's node affinity prevents it: [gotchas-cluster](gotchas-cluster.md#two-nodes-hide-avx-from-their-pods).
 
 ## Calling Gotenberg and Tika NER from n8n
 
