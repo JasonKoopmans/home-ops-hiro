@@ -104,7 +104,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md) | Event log: the dedicated RecordingAnnotator instance swap, 2026-10-30/31, soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md) | Event log: the shared `storage/minio` (Thanos + Loki) swap, 2026-10-31 (#900), soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [incident-thanos-compactor-disk-pressure](incident-thanos-compactor-disk-pressure.md) | The July 2026 compactor eviction loop and MinIO ghost-block loop; resolved 2026-07-19 | historical |
-| [ephemeral-apps-keda](ephemeral-apps-keda.md) | Apps that sleep at 0 and wake on a request (audacity, gotenberg, kroki, metube, rsvp-reader, tika-ner): wiring another one, calling one from inside the cluster, keeping one awake, proving it live | design |
+| [ephemeral-apps-keda](ephemeral-apps-keda.md) | Apps that sleep at 0 and wake on a request (audacity, gotenberg, kroki, metube, rsvp-reader, tika-ner, and the bookshelf, prowlarr and qbittorrent stack): wiring another one, calling one from inside the cluster, keeping one awake, proving it live | design |
 
 ## Changing a platform component
 
