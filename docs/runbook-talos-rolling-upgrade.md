@@ -212,7 +212,8 @@ If the node you planned is now the etcd leader and is not the last one, either s
 zero-disruption PodDisruptionBudget covers the node, every attached Longhorn volume is healthy, and where the Postgres primary is.
 A `BLOCK` means stop. What it printed for each node on 2026-11-25 (read-only runs):
 
-- Every node: a `WARN` that the Longhorn instance-manager PDB reads 0 until the node is cordoned. Expected.
+- Every node: a `WARN` that the Longhorn instance-manager PDB reads 0. Expected: Longhorn removes it once the drain has detached
+  the node's volumes. Running the gate again after only a cordon still reports it, as a `BLOCK` (seen 2026-12-29 on the worker).
 - cmp-02, cmp-03, cmp-04 and cmp-05: a `WARN` that the node holds the only replica of a volume and "their pods stay down until
   the node is back". Expected: those are the single-replica volumes.
 - The etcd leader (cmp-03): `BLOCK ... is the etcd leader`. Use `forfeit=true` below.

@@ -261,6 +261,8 @@ pods are left behind, because they tolerate the eviction taints; on 2026-12-26 a
   ready address whose `nodeName` is the dead node.
 - **Planned shutdown of more than a few minutes:** do the fix below as soon as the node reads NotReady, before Flux trips over it.
   Untested this early: on 2026-12-22 it was done after the failures had started.
+- **A shorter outage can be enough:** on 2026-12-29 the drained worker was off for under 5 minutes, and one Kustomization with a PVC
+  failed its dry-run on the webhook. With the node back, `flux reconcile kustomization <name> -n <namespace>` cleared it.
 - **Fix:** delete that node's manager pod (`kubectl -n storage delete pod <longhorn-manager-pod>`). It sits `Terminating` while the
   node is off, but its endpoint turns `ready: false`; 30 server-side dry-run annotates of a PVC then had no failure. If the node is
   back, there is nothing to fix: the pod gets a new address. Kustomizations that failed stay red until their next attempt (see

@@ -150,12 +150,14 @@ while IFS='|' read -r ns name allowed selstate sel; do
     [[ "${selstate}" == "<nil>" ]] && continue   # null selector matches no pods
     pods="$(kubectl get pods -n "${ns}" -l "${sel%,}" --field-selector "spec.nodeName=${NODE}" --no-headers 2>/dev/null | awk '{print $1}' | paste -sd' ' -)"
     if [[ -n "${pods}" ]]; then
-        # Longhorn creates an instance-manager PDB per node and removes it itself
-        # once the node is cordoned and holds no last healthy replica
-        # (node-drain-policy: block-if-contains-last-replica). Before cordon it is
-        # expected to read 0; after cordon a lingering one is a real blocker.
+        # Longhorn creates an instance-manager PDB per node and removes it itself.
+        # Under our node-drain-policy (allow-if-replica-is-stopped, set in the
+        # HelmRelease) that happens once the drain's own evictions have detached
+        # the node's volumes. So it is expected to read 0 before a cordon, and
+        # still does after a cordon alone while volumes are attached (seen
+        # 2026-12-29): this run then blocks on it, and a drain clears it.
         if [[ "${ns}" == "${LONGHORN_NAMESPACE}" && "${name}" == instance-manager-* && "${cordoned}" != true ]]; then
-            warn "Longhorn PDB ${ns}/${name} reads 0 until the node is cordoned; re-run after cordon -- it must be gone"
+            warn "Longhorn PDB ${ns}/${name} reads 0 until a drain detaches this node's volumes -- expected (a re-run after only a cordon still blocks on it)"
             continue
         fi
         pdb_hit=1
