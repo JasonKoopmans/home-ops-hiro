@@ -41,7 +41,7 @@ spec:
           metricRelabelings:
             - action: keep
               sourceLabels: [__name__]
-              regex: keda_build_info|keda_scaled_object_errors_total|keda_scaled_object_paused|keda_scaler_active|keda_scaler_detail_errors_total|controller_runtime_reconcile_errors_total
+              regex: keda_build_info|keda_scaled_object_errors_total|keda_scaled_object_paused|keda_scaler_active|keda_scaler_detail_errors_total|keda_scaler_metrics_latency_seconds|controller_runtime_reconcile_errors_total
     # Chart defaults request 100m CPU and cap 1 CPU / 1000Mi on each of the three
     # components. This cluster is CPU-scarce (13.75 CPU allocatable total, two nodes
     # already >74% requested), and all three are idle-loop controllers. Per repo
