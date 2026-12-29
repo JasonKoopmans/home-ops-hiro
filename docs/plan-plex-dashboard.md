@@ -386,7 +386,20 @@ What it taught about `/transcode` (3 GiB RAM disk):
 | Live TV as the only stream | Paused at 07:25. The disk reached 96% at 07:28, the session turned to buffering and the Live TV folder shrank while a second folder grew, total held at 96%. Scrubbing back did not work and the session ended at 07:31 |
 
 Not known: which end of the Live TV buffer was removed, what the second folder was, and whether the failure needed the pause.
-Plex's log showed no "no space" line. Recording during playback is not tested.
+Plex's log showed no "no space" line.
+
+Recording a broadcast and watching it from the start, the same day (12 minutes):
+
+| Seen | Detail |
+|---|---|
+| Recording | Written to the NAS, not to `/transcode`, about 49 MB a minute |
+| Watching it (video copied, not converted) | Still uses `/transcode`: about 90 MB a minute over nine minutes, 38% full at the end |
+| NAS disk | Writes 0.8 to 1.1 MB/s, write latency 12 to 39 ms, at most 4% busy |
+| Plex's NFS write latency | Peaked at 143 ms (two-minute rate) with playback unaffected. The 50 ms line on the dashboard is for reads |
+| Player | A skip ahead resumed in under a second, a scrub back to the start almost at once |
+
+The NAS disk read almost nothing, presumably because the fresh recording was still cached, so reading one file from disk while
+recording another is not tested.
 
 ## Diagnosis guide (for agents and people)
 
