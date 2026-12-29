@@ -143,3 +143,54 @@ spec:
           annotations:
             summary: Pod container restarted after running near its memory limit
             description: Container {{ $$labels.container }} in pod {{ $$labels.namespace }}/{{ $$labels.pod }} restarted {{ $$value | printf "%.0f" }} time(s) in the last 30 minutes, and a previous instance of it had peaked above 85% of the memory limit before dying. Treat it as a memory-driven crash until shown otherwise. An in-process heap abort reports Error, not OOMKilled.
+
+    - name: kubernetes.pod-crash.rules
+      rules:
+        # Exit code 132 is SIGILL (128 + 4): the CPU refused an instruction. On
+        # 2026-12-29 n8n moved to hiro-cmp-06, whose VM hides AVX, and one Edit
+        # Image step killed it. n8n's own log blamed memory, and one restart is
+        # too few for the crash-loop and restart-count alerts.
+        #
+        # The exit code latches until the container dies again or the pod is
+        # replaced, so the crash time bounds it: the alert clears 30m after the
+        # last such crash. The timestamp is used rather than
+        # increase(restarts_total), which misses a crash before the first scrape
+        # and one that spans a kube-state-metrics restart.
+        #
+        # Init containers have their own metrics; native sidecars are among them.
+        #
+        # Gap: a pod with restartPolicy Never (most one-shot Jobs) is not covered.
+        # Its container never restarts, so there is no "last terminated" state,
+        # and kube-state-metrics exports no exit code for the current one.
+        # KubeJobFailed reports such a Job, without the cause. Job pods with
+        # OnFailure are covered while the pod exists.
+        #
+        # Critical because the warning digest prints neither node nor description,
+        # and without them this reads as an ordinary restart. The 30m window is
+        # shorter than the 1h critical repeat, so one crash is one message.
+        # Backtest 2026-12-29: the n8n crash was the only exit 132 in 45 days.
+        # Tests: scripts/pod-crash-rules.test.py.
+        - alert: ContainerIllegalInstruction
+          expr: |
+            max by (namespace, pod, container, node) (
+              (
+                (
+                  kube_pod_container_status_last_terminated_exitcode == 132
+                  and on (namespace, pod, uid, container, instance)
+                  (time() - kube_pod_container_status_last_terminated_timestamp < 1800)
+                )
+                or
+                (
+                  kube_pod_init_container_status_last_terminated_exitcode == 132
+                  and on (namespace, pod, uid, container, instance)
+                  (time() - kube_pod_init_container_status_last_terminated_timestamp < 1800)
+                )
+              )
+              * on (namespace, pod, uid, instance) group_left (node)
+              kube_pod_info
+            )
+          labels:
+            severity: critical
+          annotations:
+            summary: Container crashed on a CPU instruction its node does not offer
+            description: Container {{ $$labels.container }} in pod {{ $$labels.namespace }}/{{ $$labels.pod }} died with exit code 132 (illegal instruction) on {{ $$labels.node }}. The software needs CPU instructions this node hides, usually AVX; it is not a memory problem, whatever the app's log says. Keep it on nodes that show AVX, see docs/gotchas-cluster.md, "Two nodes hide AVX from their pods". If this node does show AVX, suspect a bug in the program instead.
