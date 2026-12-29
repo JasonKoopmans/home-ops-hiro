@@ -135,6 +135,23 @@ cache state, so their times do not compare directly.
 - The model ignored an instruction to answer in three lines.
 - **Observation memory starts compacting at 50,000 tokens** by default (n8n 3.4.5 source), past this context. Lower the threshold before turning memory on.
 
+### How well it does real tasks
+
+Tried 2026-12-29, through the Agent API, one or two runs each, so this says what can go wrong and not how often.
+
+| Asked | Result |
+|---|---|
+| "Summarize the latest release notes" (FreshRSS) | Versions and dates correct, but all from one product, although newer releases of others existed. It did not say so. Context 12,583 tokens, about 2 minutes |
+| "Summarize the latest Longhorn release notes", feed id in the instructions | First try put the feed id in the wrong argument and answered with advice on fixing the call. With an example call in the instructions: correct versions and dates, about 100 s, 10,321 tokens. It dropped a warning about rebooting nodes and listed dev builds as releases |
+| Free 5 PM slots, Tuesday to Thursday, "in about 4 weeks" (Google Calendar availability) | Wrong. It searched about 2 weeks ahead, gave wrong weekdays and offered times nobody asked for, despite today's date being in the instructions. About 70 s |
+| The same, with the three dates written out | Said all three were free. Not checked against the calendar |
+
+- **Do not leave date arithmetic to the model.** Compute the dates before the prompt, in a workflow.
+- **Give exact tool arguments** as an example in the instructions. Parameter descriptions alone were not enough.
+- **"Call the tool once" was not obeyed** in the first release-note run or the unaided calendar run.
+- **The calendar tool was the Google Calendar node** with the `availability` operation, which can only read busy periods.
+- **Listing every feed would not fit well.** With about 200 feeds that answer is too large to spend context on, so put the ids that matter in the instructions.
+
 ## Limits
 
 Set in `backendtrafficpolicy.yaml`, written 2026-12-19. The numbers are guesses until there is real traffic.
