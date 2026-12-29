@@ -1,8 +1,9 @@
 # Plan: a Grafana view for diagnosing Plex
 
-> **Status:** stage 1 built and merged (2026-12-28): C1, C2, C4, C6, and the parts of H1 and H2 that need only those. The
-> playback test with the owner passed (2026-12-29). C3, C5 and the panels and alerts that need them are not built. Retire this doc when
-> the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
+> **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2: C3 is live on every Proxmox host
+> and its panels and alerts are built (2026-12-29). Not done: the GPU figures (built, waiting for a check against a real
+> conversion), the download test and whatever it shows is needed. Retire this doc when the dashboard and its collectors are
+> live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
 querying the same signals.
@@ -85,6 +86,24 @@ Checked 2026-12-28.
 | Row 3 | Plex's own CPU use waits for C3 |
 | Row 7 | Built in stage 1: its metric already existed. Rows 4, 6 and 8 wait for C3 |
 | Rule tests | `python3 scripts/plex-rules.test.py --mutate` |
+
+## Stage 2 as built: what differs from the design
+
+Checked 2026-12-29. The owner started stage 2 that day: Proxmox hosts first, then a small GPU addition to the Plex collector,
+then a test of Plex downloads, then panels and alerts.
+
+| Topic | As built |
+|---|---|
+| Proxmox fields | Written against real output of two hosts. Replication jobs carry `id`, `guest`, `target`, `last_sync`, `duration`, `fail_count` |
+| `proxmox_state_collector_last_success_timestamp_seconds` | Goes stale when guests, HA, replication or storage cannot be read. A backup-server or `zpool` failure does not: one outage would alert on every host |
+| Backup times | Kept through a backup-server outage, so their age still grows |
+| Slow sources | Dropped once older than 15 minutes, never repeated as current |
+| Placement | Read from `proxmox_guest_running{role=...}`. The guest-number map lives in the private inventory, so a new number needs no dashboard edit |
+| `HostBackupStale` | Running guests only: a stopped guest keeps its old backups and would fire forever |
+| `HostPlexDataDiskLow` | New: under 10 GiB free for Plex data for 15 minutes. No existing rule covered it (`NodeFilesystem*` see cluster nodes only) |
+| Dashboard | NFS storage hosts and resilience rows start collapsed |
+| GPU (replaces C5) | No `intel-gpu-tools`, no new service, nothing on the hosts: the Plex collector reads the i915 sleep counter and the engine times of its own transcoders. Exported as `plex_gpu_idle_seconds_total{card}` and `plex_gpu_engine_busy_seconds_total{engine}`. Not live yet |
+| Pool scrubs | `zpool status` showed no scrub line on the pools read while building, so the scrub metric is absent for them |
 
 ## Collection work: `home-ops-private`
 
@@ -213,6 +232,8 @@ Every host reports HA and backups, and replication moves to the other host after
   name, `.service` included, or nothing matches and no error is reported.
 
 ### C5. GPU, on `vm03` and `vm01`
+
+**Replaced (2026-12-29):** see *Stage 2 as built*. The text below is the original design, kept until the replacement is live.
 
 Everything is installed by Ansible, nothing by hand: the `intel-gpu-tools` package, the sampling script, its systemd service
 and the textfile output. Put it in the `alloy` role beside the disk collector, behind a variable that is off by default and
@@ -356,7 +377,8 @@ notification when a replication or backup job **fails**; the two staleness rules
 | `HostProxmoxStateStale` | `count by (host) (node_uname_info{platform="proxmox"}) unless count by (host) (time() - proxmox_state_collector_last_success_timestamp_seconds < 900)` | 15m |
 | `HostPlexMediaMountMissing` | `(count by (host) (node_filesystem_size_bytes{platform="plex", fstype="nfs4"}) or 0 * count by (host) (node_uname_info{platform="plex"})) < 3 or max by (host) (node_filesystem_device_error{platform="plex", fstype="nfs4"}) == 1` | 10m |
 | `HostReplicationStale` | `time() - max by (replication_job, guest) (proxmox_replication_last_sync_timestamp_seconds) > 3600 or max by (replication_job, guest) (proxmox_replication_fail_count) >= 3` | 15m |
-| `HostBackupStale` | `time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds) > 36 * 3600` | 30m |
+| `HostBackupStale` | `time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds) > 36 * 3600`, running guests only | 30m |
+| `HostPlexDataDiskLow` | `node_filesystem_avail_bytes{platform="plex", mountpoint="/var/lib/plexmediaserver"} < 10 * 1024 ^ 3` | 15m |
 
 **No disk or pool alert is written here.** They belong to *Storage health* (`prometheusrule-disk-health.yaml`), as do temperature
 and wear.
@@ -429,7 +451,7 @@ Thresholds are starting values. Normal, for comparison (95th percentile over two
 | | `rate(node_pressure_cpu_waiting_seconds_total{platform="plex"}[5m])` | > 0.5 | Plex is waiting for CPU. This does not say who has it: next row |
 | | CPU by guest on Plex's host (query below) | Plex on top | Plex's own work: check `plex_activities`, `plex_processes`, software transcodes |
 | | same | another guest, or the host itself, on top | a neighbour: move or limit it; Plex settings will not help |
-| | `proxmox_gpu_engine_busy_ratio` | > 0.9 | GPU saturated |
+| | `rate(plex_gpu_engine_busy_seconds_total[5m])` (not live yet) | near 1 | GPU saturated |
 | Buffering on direct play | NFS read latency, NAS disk latency | > 50 ms sustained | NAS disks busy (shingled disks, replication, recording) or network |
 | Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Conversions alone climb to about 97% and are trimmed |
 | | `plex_tuner_signal_quality_ratio`, `plex_tuner_symbol_quality_ratio` | symbol < 1, quality < 0.6 | reception |
@@ -498,11 +520,11 @@ stage ends with something the owner can use, and stage 2 may wait.
 
 | Step | Work | Done when |
 |---|---|---|
-| 6 | Proxmox fixtures, pasted by the owner | Saved and cleaned; C3 corrected in this doc |
-| 7 | Private PR: C3, and the GPU package for C5 | As step 2 |
-| 8 | Owner applies to one Proxmox host, then the rest | Every Proxmox host has `proxmox_state_collector_last_success_timestamp_seconds`; `proxmox_guest_running{role=~"plex\|nas"} == 1` returns exactly two series; the sum of guest CPU is below host CPU. GPU sample pasted |
-| 9 | Private PR: the GPU service, then an apply to `vm03` and `vm01` | `proxmox_gpu_engine_busy_ratio` from both; above 0 during a hardware transcode |
-| 10 | Public PR: the rest of H1 and H2 | As step 4; both hosts of each pair show, with the active one marked |
+| 6 | Proxmox fixtures | Done 2026-12-29 |
+| 7 | Private PR: C3 | Done 2026-12-29 |
+| 8 | Done 2026-12-29: applied to one Proxmox host, then the rest | Every Proxmox host has `proxmox_state_collector_last_success_timestamp_seconds`; `proxmox_guest_running{role=~"plex\|nas"} == 1` returns exactly two series; the sum of guest CPU is below host CPU. GPU sample pasted |
+| 9 | Private PR: GPU figures in the Plex collector, then an apply to the Plex container | `plex_gpu_engine_busy_seconds_total` rises during a hardware transcode |
+| 10 | Public PRs: the rest of H1 and H2 (Proxmox part built; GPU and downloads to follow) | As step 4; both hosts of each pair show, with the active one marked |
 | 11 | Two weeks later: revisit thresholds, move the diagnosis guide to a runbook, retire this doc | |
 
 - **A panel or rule ships only once its metric exists.** A rule on a missing metric looks healthy, and an empty panel looks

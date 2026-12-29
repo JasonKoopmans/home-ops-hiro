@@ -65,3 +65,52 @@ spec:
           annotations:
             summary: A media mount is missing or failing on {{ $$labels.host }}
             description: Fewer than the three NFS media mounts answer on {{ $$labels.host }}. Check nas01 and nfs-server.service; Plex hangs on a mount whose server is gone.
+
+        # A Proxmox host that pushes metrics but no current guest state: the dashboard's
+        # placement and guest rows, and the two rules below, are blind on it.
+        - alert: HostProxmoxStateStale
+          expr: |
+            count by (host) (node_uname_info{platform="proxmox"})
+            unless count by (host) (time() - proxmox_state_collector_last_success_timestamp_seconds < 900)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: No current guest and replication state from {{ $$labels.host }}
+            description: proxmox-state-collector.service on {{ $$labels.host }} has reported nothing current for 15 minutes. Check the service and its journal.
+
+        # Proxmox reports a replication that fails; this also catches one that never runs.
+        # max over hosts: the job moves to the other node after a failover.
+        - alert: HostReplicationStale
+          expr: |
+            time() - max by (replication_job, guest) (proxmox_replication_last_sync_timestamp_seconds) > 3600
+            or max by (replication_job, guest) (proxmox_replication_fail_count) >= 3
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Replication {{ $$labels.replication_job }} of {{ $$labels.guest }} is behind
+            description: The job has not succeeded for over an hour, or has failed three times in a row. Run pvesr status on the source node.
+
+        # Running guests only: a stopped or removed guest keeps its old backups.
+        - alert: HostBackupStale
+          expr: |
+            (time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds) > 36 * 3600)
+            and on (vmid) (max by (vmid) (proxmox_guest_running) == 1)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: No backup of {{ $$labels.guest }} for over 36 hours
+            description: Guest {{ $$labels.vmid }} is running and its newest backup is over 36 hours old. Check the backup job and the PBS datastore.
+
+        # The data disk holds the library database and downloads queued for offline viewing.
+        # NodeFilesystem* rules cover cluster nodes only.
+        - alert: HostPlexDataDiskLow
+          expr: node_filesystem_avail_bytes{platform="plex", mountpoint="/var/lib/plexmediaserver"} < 10 * 1024 ^ 3
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Less than 10 GiB free for Plex data on {{ $$labels.host }}
+            description: Plex's data disk holds the library database. Check what filled it, downloads under Cache/Transcode first, before it reaches zero.

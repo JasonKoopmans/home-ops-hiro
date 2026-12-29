@@ -1,8 +1,8 @@
 ---
 # Plex: is it working, and if not, where to look. Design: docs/plan-plex-dashboard.md (H1).
-# Stage 1: Plex, the TV tuner, the NFS storage as seen from both ends, and logs. Proxmox guest and GPU
-# rows come with stage 2. CPU, load and disk I/O of the Plex container are its host's, so none
-# of them are shown as Plex's. Flux substitutes variables here: every dollar sign is doubled.
+# CPU, load and disk I/O of the Plex container are its host's, so none of them are shown as
+# Plex's: its own CPU comes from the Proxmox guest counters. Hosts of each failover pair are fixed
+# here; which one is active is read live. GPU panels are not built yet. Flux substitutes variables here: every dollar sign is doubled.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -55,10 +55,10 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "Proxmox host of the Plex container (guest 115).",
+          "description": "Proxmox host that runs the Plex container now.",
           "targets": [
             {
-              "expr": "count by (host) (node_network_info{platform=\"proxmox\", device=\"veth115i0\"})",
+              "expr": "max by (host) (proxmox_guest_running{role=\"plex\"} == 1)",
               "refId": "A",
               "legendFormat": "{{host}}",
               "instant": true,
@@ -474,10 +474,10 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "Proxmox host of the VM that serves the media over NFS (guest 114).",
+          "description": "Proxmox host that runs the VM that serves the media over NFS now. Amber when it is not on its usual host, vm06.",
           "targets": [
             {
-              "expr": "count by (host) (node_network_info{platform=\"proxmox\", device=\"tap114i0\"})",
+              "expr": "max by (host) (proxmox_guest_running{role=\"nas\", host=\"vm06\"} == 1) or 2 * max by (host) (proxmox_guest_running{role=\"nas\", host!=\"vm06\"} == 1)",
               "refId": "A",
               "legendFormat": "{{host}}",
               "instant": true,
@@ -493,6 +493,10 @@ data:
                   {
                     "color": "transparent",
                     "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 2
                   }
                 ]
               }
@@ -880,7 +884,7 @@ data:
           "transparent": true,
           "options": {
             "mode": "markdown",
-            "content": "#### Disks"
+            "content": "#### Disks and jobs"
           },
           "id": 18,
           "gridPos": {
@@ -965,7 +969,7 @@ data:
           "id": 19,
           "gridPos": {
             "h": 3,
-            "w": 7,
+            "w": 3,
             "x": 3,
             "y": 7
           }
@@ -1026,8 +1030,8 @@ data:
           "id": 20,
           "gridPos": {
             "h": 3,
-            "w": 7,
-            "x": 10,
+            "w": 3,
+            "x": 6,
             "y": 7
           }
         },
@@ -1087,8 +1091,169 @@ data:
           "id": 21,
           "gridPos": {
             "h": 3,
-            "w": 7,
-            "x": 17,
+            "w": 3,
+            "x": 9,
+            "y": 7
+          }
+        },
+        {
+          "id": 64,
+          "type": "stat",
+          "title": "Replication age",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Time since the oldest replication job last succeeded. The NAS replicates every 15 minutes.",
+          "targets": [
+            {
+              "expr": "max(time() - max by (replication_job, guest) (proxmox_replication_last_sync_timestamp_seconds))",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 3600
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 12,
+            "y": 7
+          }
+        },
+        {
+          "id": 65,
+          "type": "stat",
+          "title": "Oldest backup",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Age of the oldest newest-backup among running guests that have any backup.",
+          "targets": [
+            {
+              "expr": "max((time() - max by (vmid) (proxmox_backup_last_timestamp_seconds)) and on (vmid) (max by (vmid) (proxmox_guest_running) == 1))",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 129600
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 15,
+            "y": 7
+          }
+        },
+        {
+          "id": 66,
+          "type": "stat",
+          "title": "Busiest guest on Plex host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "The guest using the most CPU cores on the host that runs Plex. If it is not Plex, a neighbour is competing for CPU.",
+          "targets": [
+            {
+              "expr": "topk(1, sum by (host, guest) (rate(proxmox_guest_cpu_seconds_total[5m])) and on (host) (max by (host) (proxmox_guest_running{role=\"plex\"} == 1)))",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "value_and_name"
+          },
+          "gridPos": {
+            "h": 3,
+            "w": 6,
+            "x": 18,
             "y": 7
           }
         },
@@ -2466,7 +2631,7 @@ data:
           "id": 38,
           "gridPos": {
             "h": 7,
-            "w": 12,
+            "w": 8,
             "x": 0,
             "y": 50
           }
@@ -2512,8 +2677,63 @@ data:
           "id": 39,
           "gridPos": {
             "h": 7,
-            "w": 12,
-            "x": 12,
+            "w": 8,
+            "x": 8,
+            "y": 50
+          }
+        },
+        {
+          "id": 67,
+          "type": "timeseries",
+          "title": "Plex: CPU cores",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "The Plex container's own CPU use, and the time it wanted a core and had none, both in cores.",
+          "targets": [
+            {
+              "expr": "sum(rate(proxmox_guest_cpu_seconds_total[5m]) and on (host, vmid) (proxmox_guest_running{role=\"plex\"} == 1))",
+              "refId": "A",
+              "legendFormat": "used",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "sum(rate(proxmox_guest_cpu_waiting_seconds_total[5m]) and on (host, vmid) (proxmox_guest_running{role=\"plex\"} == 1))",
+              "refId": "B",
+              "legendFormat": "waiting",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 16,
             "y": 50
           }
         },
@@ -2611,6 +2831,997 @@ data:
           }
         },
         {
+          "id": 84,
+          "type": "row",
+          "title": "Plex hosts: vm03 and vm01",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 64
+          },
+          "panels": []
+        },
+        {
+          "id": 68,
+          "type": "stat",
+          "title": "vm03",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Whether Plex runs on vm03 now.",
+          "targets": [
+            {
+              "expr": "max(proxmox_guest_running{role=\"plex\", host=\"vm03\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm03\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "host silent",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": {
+                      "text": "Plex is here",
+                      "color": "green"
+                    },
+                    "0": {
+                      "text": "standby",
+                      "color": "text"
+                    }
+                  }
+                }
+              ],
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "text"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "gridPos": {
+            "h": 3,
+            "w": 12,
+            "x": 0,
+            "y": 65
+          }
+        },
+        {
+          "id": 69,
+          "type": "timeseries",
+          "title": "CPU cores used",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Cores used by each guest, and by the host itself (ZFS, replication, backups). The line is the core count.",
+          "targets": [
+            {
+              "expr": "sum by (guest) (rate(proxmox_guest_cpu_seconds_total{host=\"vm03\"}[5m]))",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "clamp_min(sum(rate(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm03\", mode!~\"idle|iowait|guest|guest_nice\"}[5m])) - sum(rate(proxmox_guest_cpu_seconds_total{host=\"vm03\"}[5m])), 0)",
+              "refId": "B",
+              "legendFormat": "host itself",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm03\", mode=\"idle\"})",
+              "refId": "C",
+              "legendFormat": "cores",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 40,
+                "showPoints": "never",
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "cores"
+                },
+                "properties": [
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "none"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 68
+          }
+        },
+        {
+          "id": 70,
+          "type": "timeseries",
+          "title": "CPU waiting by guest",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time each guest had work waiting for a core.",
+          "targets": [
+            {
+              "expr": "sum by (guest) (rate(proxmox_guest_cpu_waiting_seconds_total{host=\"vm03\"}[5m]))",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 74
+          }
+        },
+        {
+          "id": 71,
+          "type": "timeseries",
+          "title": "Memory by guest, and free",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "A VM holds most of the memory it was given, used or not.",
+          "targets": [
+            {
+              "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm03\"})",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "node_memory_MemAvailable_bytes{platform=\"proxmox\", host=\"vm03\"}",
+              "refId": "B",
+              "legendFormat": "free",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 40,
+                "showPoints": "never",
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 80
+          }
+        },
+        {
+          "id": 72,
+          "type": "timeseries",
+          "title": "Load, whole host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Load of the whole host, every guest included.",
+          "targets": [
+            {
+              "expr": "node_load1{platform=\"proxmox\", host=\"vm03\"}",
+              "refId": "A",
+              "legendFormat": "load 1m",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm03\", mode=\"idle\"})",
+              "refId": "B",
+              "legendFormat": "cores",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 86
+          }
+        },
+        {
+          "id": 73,
+          "type": "timeseries",
+          "title": "Disk latency",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Average time per request on each physical disk. Gaps mean the disk was idle.",
+          "targets": [
+            {
+              "expr": "rate(node_disk_read_time_seconds_total{platform=\"proxmox\", host=\"vm03\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_reads_completed_total{platform=\"proxmox\", host=\"vm03\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+              "refId": "A",
+              "legendFormat": "{{device}} read",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "rate(node_disk_write_time_seconds_total{platform=\"proxmox\", host=\"vm03\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_writes_completed_total{platform=\"proxmox\", host=\"vm03\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+              "refId": "B",
+              "legendFormat": "{{device}} write",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 92
+          }
+        },
+        {
+          "id": 74,
+          "type": "timeseries",
+          "title": "Network, and errors",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Physical network ports. Errors are on the right axis.",
+          "targets": [
+            {
+              "expr": "rate(node_network_receive_bytes_total{platform=\"proxmox\", host=\"vm03\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+              "refId": "A",
+              "legendFormat": "{{device}} in",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "rate(node_network_transmit_bytes_total{platform=\"proxmox\", host=\"vm03\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+              "refId": "B",
+              "legendFormat": "{{device}} out",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "sum(rate(node_network_receive_errs_total{platform=\"proxmox\", host=\"vm03\", device=~\"(en|nic)[a-z0-9]+\"}[5m]) + rate(node_network_transmit_errs_total{platform=\"proxmox\", host=\"vm03\", device=~\"(en|nic)[a-z0-9]+\"}[5m]))",
+              "refId": "C",
+              "legendFormat": "errors per second",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "errors per second"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "none"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 98
+          }
+        },
+        {
+          "id": 75,
+          "type": "timeseries",
+          "title": "CPU temperature, hottest sensor",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "max(node_hwmon_temp_celsius{platform=\"proxmox\", host=\"vm03\", chip=~\".*coretemp.*\"})",
+              "refId": "A",
+              "legendFormat": "CPU",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 104
+          }
+        },
+        {
+          "id": 76,
+          "type": "stat",
+          "title": "vm01",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Whether Plex runs on vm01 now. Plex has no failover partner yet (migration Phase 7).",
+          "targets": [
+            {
+              "expr": "max(proxmox_guest_running{role=\"plex\", host=\"vm01\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm01\"})",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "host silent",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": {
+                      "text": "Plex is here",
+                      "color": "green"
+                    },
+                    "0": {
+                      "text": "standby",
+                      "color": "text"
+                    }
+                  }
+                }
+              ],
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "text"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "auto"
+          },
+          "gridPos": {
+            "h": 3,
+            "w": 12,
+            "x": 12,
+            "y": 65
+          }
+        },
+        {
+          "id": 77,
+          "type": "timeseries",
+          "title": "CPU cores used",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Cores used by each guest, and by the host itself (ZFS, replication, backups). The line is the core count.",
+          "targets": [
+            {
+              "expr": "sum by (guest) (rate(proxmox_guest_cpu_seconds_total{host=\"vm01\"}[5m]))",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "clamp_min(sum(rate(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm01\", mode!~\"idle|iowait|guest|guest_nice\"}[5m])) - sum(rate(proxmox_guest_cpu_seconds_total{host=\"vm01\"}[5m])), 0)",
+              "refId": "B",
+              "legendFormat": "host itself",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm01\", mode=\"idle\"})",
+              "refId": "C",
+              "legendFormat": "cores",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 40,
+                "showPoints": "never",
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "cores"
+                },
+                "properties": [
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "none"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 68
+          }
+        },
+        {
+          "id": 78,
+          "type": "timeseries",
+          "title": "CPU waiting by guest",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time each guest had work waiting for a core.",
+          "targets": [
+            {
+              "expr": "sum by (guest) (rate(proxmox_guest_cpu_waiting_seconds_total{host=\"vm01\"}[5m]))",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 74
+          }
+        },
+        {
+          "id": 79,
+          "type": "timeseries",
+          "title": "Memory by guest, and free",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "A VM holds most of the memory it was given, used or not.",
+          "targets": [
+            {
+              "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm01\"})",
+              "refId": "A",
+              "legendFormat": "{{guest}}",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "node_memory_MemAvailable_bytes{platform=\"proxmox\", host=\"vm01\"}",
+              "refId": "B",
+              "legendFormat": "free",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 40,
+                "showPoints": "never",
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 80
+          }
+        },
+        {
+          "id": 80,
+          "type": "timeseries",
+          "title": "Load, whole host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Load of the whole host, every guest included.",
+          "targets": [
+            {
+              "expr": "node_load1{platform=\"proxmox\", host=\"vm01\"}",
+              "refId": "A",
+              "legendFormat": "load 1m",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm01\", mode=\"idle\"})",
+              "refId": "B",
+              "legendFormat": "cores",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 86
+          }
+        },
+        {
+          "id": 81,
+          "type": "timeseries",
+          "title": "Disk latency",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Average time per request on each physical disk. Gaps mean the disk was idle.",
+          "targets": [
+            {
+              "expr": "rate(node_disk_read_time_seconds_total{platform=\"proxmox\", host=\"vm01\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_reads_completed_total{platform=\"proxmox\", host=\"vm01\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+              "refId": "A",
+              "legendFormat": "{{device}} read",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "rate(node_disk_write_time_seconds_total{platform=\"proxmox\", host=\"vm01\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_writes_completed_total{platform=\"proxmox\", host=\"vm01\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+              "refId": "B",
+              "legendFormat": "{{device}} write",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 92
+          }
+        },
+        {
+          "id": 82,
+          "type": "timeseries",
+          "title": "Network, and errors",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Physical network ports. Errors are on the right axis.",
+          "targets": [
+            {
+              "expr": "rate(node_network_receive_bytes_total{platform=\"proxmox\", host=\"vm01\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+              "refId": "A",
+              "legendFormat": "{{device}} in",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "rate(node_network_transmit_bytes_total{platform=\"proxmox\", host=\"vm01\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+              "refId": "B",
+              "legendFormat": "{{device}} out",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "sum(rate(node_network_receive_errs_total{platform=\"proxmox\", host=\"vm01\", device=~\"(en|nic)[a-z0-9]+\"}[5m]) + rate(node_network_transmit_errs_total{platform=\"proxmox\", host=\"vm01\", device=~\"(en|nic)[a-z0-9]+\"}[5m]))",
+              "refId": "C",
+              "legendFormat": "errors per second",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "errors per second"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "none"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 98
+          }
+        },
+        {
+          "id": 83,
+          "type": "timeseries",
+          "title": "CPU temperature, hottest sensor",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "",
+          "targets": [
+            {
+              "expr": "max(node_hwmon_temp_celsius{platform=\"proxmox\", host=\"vm01\", chip=~\".*coretemp.*\"})",
+              "refId": "A",
+              "legendFormat": "CPU",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 104
+          }
+        },
+        {
           "id": 42,
           "type": "row",
           "title": "NFS storage",
@@ -2619,7 +3830,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 64
+            "y": 110
           },
           "panels": []
         },
@@ -2686,7 +3897,7 @@ data:
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 65
+            "y": 111
           }
         },
         {
@@ -2737,7 +3948,7 @@ data:
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 65
+            "y": 111
           }
         },
         {
@@ -2783,7 +3994,7 @@ data:
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 72
+            "y": 118
           }
         },
         {
@@ -2859,7 +4070,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 12,
-            "y": 72
+            "y": 118
           }
         },
         {
@@ -2910,7 +4121,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 79
+            "y": 125
           }
         },
         {
@@ -2961,7 +4172,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 79
+            "y": 125
           }
         },
         {
@@ -3008,7 +4219,7 @@ data:
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 86
+            "y": 132
           }
         },
         {
@@ -3079,7 +4290,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 91
+            "y": 137
           }
         },
         {
@@ -3125,7 +4336,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 91
+            "y": 137
           }
         },
         {
@@ -3190,8 +4401,1192 @@ data:
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 91
+            "y": 137
           }
+        },
+        {
+          "id": 105,
+          "type": "row",
+          "title": "NFS storage hosts: vm06 and vm05",
+          "collapsed": true,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 144
+          },
+          "panels": [
+            {
+              "id": 85,
+              "type": "stat",
+              "title": "vm06",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Whether NAS runs on vm06 now.",
+              "targets": [
+                {
+                  "expr": "max(proxmox_guest_running{role=\"nas\", host=\"vm06\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm06\"})",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "host silent",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "1": {
+                          "text": "NAS is here",
+                          "color": "green"
+                        },
+                        "0": {
+                          "text": "standby",
+                          "color": "text"
+                        }
+                      }
+                    }
+                  ],
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "text"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ]
+                },
+                "textMode": "auto"
+              },
+              "gridPos": {
+                "h": 3,
+                "w": 12,
+                "x": 0,
+                "y": 145
+              }
+            },
+            {
+              "id": 86,
+              "type": "timeseries",
+              "title": "CPU cores used",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Cores used by each guest, and by the host itself (ZFS, replication, backups). The line is the core count.",
+              "targets": [
+                {
+                  "expr": "sum by (guest) (rate(proxmox_guest_cpu_seconds_total{host=\"vm06\"}[5m]))",
+                  "refId": "A",
+                  "legendFormat": "{{guest}}",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "clamp_min(sum(rate(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm06\", mode!~\"idle|iowait|guest|guest_nice\"}[5m])) - sum(rate(proxmox_guest_cpu_seconds_total{host=\"vm06\"}[5m])), 0)",
+                  "refId": "B",
+                  "legendFormat": "host itself",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm06\", mode=\"idle\"})",
+                  "refId": "C",
+                  "legendFormat": "cores",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 40,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "normal",
+                      "group": "A"
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "cores"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.stacking",
+                        "value": {
+                          "mode": "none"
+                        }
+                      },
+                      {
+                        "id": "custom.fillOpacity",
+                        "value": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 148
+              }
+            },
+            {
+              "id": 87,
+              "type": "timeseries",
+              "title": "CPU waiting by guest",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Share of time each guest had work waiting for a core.",
+              "targets": [
+                {
+                  "expr": "sum by (guest) (rate(proxmox_guest_cpu_waiting_seconds_total{host=\"vm06\"}[5m]))",
+                  "refId": "A",
+                  "legendFormat": "{{guest}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 154
+              }
+            },
+            {
+              "id": 88,
+              "type": "timeseries",
+              "title": "Memory by guest, and free",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "A VM holds most of the memory it was given, used or not.",
+              "targets": [
+                {
+                  "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm06\"})",
+                  "refId": "A",
+                  "legendFormat": "{{guest}}",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "node_memory_MemAvailable_bytes{platform=\"proxmox\", host=\"vm06\"}",
+                  "refId": "B",
+                  "legendFormat": "free",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 40,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "normal",
+                      "group": "A"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 160
+              }
+            },
+            {
+              "id": 89,
+              "type": "timeseries",
+              "title": "Load, whole host",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Load of the whole host, every guest included.",
+              "targets": [
+                {
+                  "expr": "node_load1{platform=\"proxmox\", host=\"vm06\"}",
+                  "refId": "A",
+                  "legendFormat": "load 1m",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm06\", mode=\"idle\"})",
+                  "refId": "B",
+                  "legendFormat": "cores",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 166
+              }
+            },
+            {
+              "id": 90,
+              "type": "timeseries",
+              "title": "Disk latency",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Average time per request on each physical disk. Gaps mean the disk was idle.",
+              "targets": [
+                {
+                  "expr": "rate(node_disk_read_time_seconds_total{platform=\"proxmox\", host=\"vm06\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_reads_completed_total{platform=\"proxmox\", host=\"vm06\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+                  "refId": "A",
+                  "legendFormat": "{{device}} read",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "rate(node_disk_write_time_seconds_total{platform=\"proxmox\", host=\"vm06\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_writes_completed_total{platform=\"proxmox\", host=\"vm06\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+                  "refId": "B",
+                  "legendFormat": "{{device}} write",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 172
+              }
+            },
+            {
+              "id": 91,
+              "type": "timeseries",
+              "title": "Network, and errors",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Physical network ports. Errors are on the right axis.",
+              "targets": [
+                {
+                  "expr": "rate(node_network_receive_bytes_total{platform=\"proxmox\", host=\"vm06\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+                  "refId": "A",
+                  "legendFormat": "{{device}} in",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "rate(node_network_transmit_bytes_total{platform=\"proxmox\", host=\"vm06\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+                  "refId": "B",
+                  "legendFormat": "{{device}} out",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "sum(rate(node_network_receive_errs_total{platform=\"proxmox\", host=\"vm06\", device=~\"(en|nic)[a-z0-9]+\"}[5m]) + rate(node_network_transmit_errs_total{platform=\"proxmox\", host=\"vm06\", device=~\"(en|nic)[a-z0-9]+\"}[5m]))",
+                  "refId": "C",
+                  "legendFormat": "errors per second",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "Bps",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "errors per second"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "none"
+                      },
+                      {
+                        "id": "custom.axisPlacement",
+                        "value": "right"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 178
+              }
+            },
+            {
+              "id": 92,
+              "type": "timeseries",
+              "title": "CPU temperature, hottest sensor",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "max(node_hwmon_temp_celsius{platform=\"proxmox\", host=\"vm06\", chip=~\".*coretemp.*\"})",
+                  "refId": "A",
+                  "legendFormat": "CPU",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "celsius",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 184
+              }
+            },
+            {
+              "id": 93,
+              "type": "timeseries",
+              "title": "ZFS pool used",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Both hosts hold the media pools: the standby keeps the replica.",
+              "targets": [
+                {
+                  "expr": "proxmox_zpool_allocated_bytes{host=\"vm06\"} / proxmox_zpool_size_bytes{host=\"vm06\"}",
+                  "refId": "A",
+                  "legendFormat": "{{zpool}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 190
+              }
+            },
+            {
+              "id": 94,
+              "type": "timeseries",
+              "title": "ZFS pool errors",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Read, write and checksum errors that zpool status counts.",
+              "targets": [
+                {
+                  "expr": "sum by (zpool, type) (proxmox_zpool_errors{host=\"vm06\"})",
+                  "refId": "A",
+                  "legendFormat": "{{zpool}} {{type}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 0,
+                "y": 196
+              }
+            },
+            {
+              "id": 95,
+              "type": "stat",
+              "title": "vm05",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Whether NAS runs on vm05 now.",
+              "targets": [
+                {
+                  "expr": "max(proxmox_guest_running{role=\"nas\", host=\"vm05\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm05\"})",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "host silent",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "1": {
+                          "text": "NAS is here",
+                          "color": "green"
+                        },
+                        "0": {
+                          "text": "standby",
+                          "color": "text"
+                        }
+                      }
+                    }
+                  ],
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "text"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ]
+                },
+                "textMode": "auto"
+              },
+              "gridPos": {
+                "h": 3,
+                "w": 12,
+                "x": 12,
+                "y": 145
+              }
+            },
+            {
+              "id": 96,
+              "type": "timeseries",
+              "title": "CPU cores used",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Cores used by each guest, and by the host itself (ZFS, replication, backups). The line is the core count.",
+              "targets": [
+                {
+                  "expr": "sum by (guest) (rate(proxmox_guest_cpu_seconds_total{host=\"vm05\"}[5m]))",
+                  "refId": "A",
+                  "legendFormat": "{{guest}}",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "clamp_min(sum(rate(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm05\", mode!~\"idle|iowait|guest|guest_nice\"}[5m])) - sum(rate(proxmox_guest_cpu_seconds_total{host=\"vm05\"}[5m])), 0)",
+                  "refId": "B",
+                  "legendFormat": "host itself",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm05\", mode=\"idle\"})",
+                  "refId": "C",
+                  "legendFormat": "cores",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 40,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "normal",
+                      "group": "A"
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "cores"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.stacking",
+                        "value": {
+                          "mode": "none"
+                        }
+                      },
+                      {
+                        "id": "custom.fillOpacity",
+                        "value": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 148
+              }
+            },
+            {
+              "id": 97,
+              "type": "timeseries",
+              "title": "CPU waiting by guest",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Share of time each guest had work waiting for a core.",
+              "targets": [
+                {
+                  "expr": "sum by (guest) (rate(proxmox_guest_cpu_waiting_seconds_total{host=\"vm05\"}[5m]))",
+                  "refId": "A",
+                  "legendFormat": "{{guest}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 154
+              }
+            },
+            {
+              "id": 98,
+              "type": "timeseries",
+              "title": "Memory by guest, and free",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "A VM holds most of the memory it was given, used or not.",
+              "targets": [
+                {
+                  "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm05\"})",
+                  "refId": "A",
+                  "legendFormat": "{{guest}}",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "node_memory_MemAvailable_bytes{platform=\"proxmox\", host=\"vm05\"}",
+                  "refId": "B",
+                  "legendFormat": "free",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 40,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "normal",
+                      "group": "A"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 160
+              }
+            },
+            {
+              "id": 99,
+              "type": "timeseries",
+              "title": "Load, whole host",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Load of the whole host, every guest included.",
+              "targets": [
+                {
+                  "expr": "node_load1{platform=\"proxmox\", host=\"vm05\"}",
+                  "refId": "A",
+                  "legendFormat": "load 1m",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "count(node_cpu_seconds_total{platform=\"proxmox\", host=\"vm05\", mode=\"idle\"})",
+                  "refId": "B",
+                  "legendFormat": "cores",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 166
+              }
+            },
+            {
+              "id": 100,
+              "type": "timeseries",
+              "title": "Disk latency",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Average time per request on each physical disk. Gaps mean the disk was idle.",
+              "targets": [
+                {
+                  "expr": "rate(node_disk_read_time_seconds_total{platform=\"proxmox\", host=\"vm05\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_reads_completed_total{platform=\"proxmox\", host=\"vm05\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+                  "refId": "A",
+                  "legendFormat": "{{device}} read",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "rate(node_disk_write_time_seconds_total{platform=\"proxmox\", host=\"vm05\", device=~\"sd[a-z]+|nvme.*\"}[5m]) / rate(node_disk_writes_completed_total{platform=\"proxmox\", host=\"vm05\", device=~\"sd[a-z]+|nvme.*\"}[5m])",
+                  "refId": "B",
+                  "legendFormat": "{{device}} write",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 172
+              }
+            },
+            {
+              "id": 101,
+              "type": "timeseries",
+              "title": "Network, and errors",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Physical network ports. Errors are on the right axis.",
+              "targets": [
+                {
+                  "expr": "rate(node_network_receive_bytes_total{platform=\"proxmox\", host=\"vm05\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+                  "refId": "A",
+                  "legendFormat": "{{device}} in",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "rate(node_network_transmit_bytes_total{platform=\"proxmox\", host=\"vm05\", device=~\"(en|nic)[a-z0-9]+\"}[5m])",
+                  "refId": "B",
+                  "legendFormat": "{{device}} out",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "sum(rate(node_network_receive_errs_total{platform=\"proxmox\", host=\"vm05\", device=~\"(en|nic)[a-z0-9]+\"}[5m]) + rate(node_network_transmit_errs_total{platform=\"proxmox\", host=\"vm05\", device=~\"(en|nic)[a-z0-9]+\"}[5m]))",
+                  "refId": "C",
+                  "legendFormat": "errors per second",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "Bps",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "errors per second"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "none"
+                      },
+                      {
+                        "id": "custom.axisPlacement",
+                        "value": "right"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 178
+              }
+            },
+            {
+              "id": 102,
+              "type": "timeseries",
+              "title": "CPU temperature, hottest sensor",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "",
+              "targets": [
+                {
+                  "expr": "max(node_hwmon_temp_celsius{platform=\"proxmox\", host=\"vm05\", chip=~\".*coretemp.*\"})",
+                  "refId": "A",
+                  "legendFormat": "CPU",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "celsius",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 184
+              }
+            },
+            {
+              "id": 103,
+              "type": "timeseries",
+              "title": "ZFS pool used",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Both hosts hold the media pools: the standby keeps the replica.",
+              "targets": [
+                {
+                  "expr": "proxmox_zpool_allocated_bytes{host=\"vm05\"} / proxmox_zpool_size_bytes{host=\"vm05\"}",
+                  "refId": "A",
+                  "legendFormat": "{{zpool}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 190
+              }
+            },
+            {
+              "id": 104,
+              "type": "timeseries",
+              "title": "ZFS pool errors",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Read, write and checksum errors that zpool status counts.",
+              "targets": [
+                {
+                  "expr": "sum by (zpool, type) (proxmox_zpool_errors{host=\"vm05\"})",
+                  "refId": "A",
+                  "legendFormat": "{{zpool}} {{type}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 6,
+                "w": 12,
+                "x": 12,
+                "y": 196
+              }
+            }
+          ]
         },
         {
           "id": 53,
@@ -3202,7 +5597,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 98
+            "y": 145
           },
           "panels": [
             {
@@ -3322,7 +5717,7 @@ data:
                 "h": 9,
                 "w": 16,
                 "x": 0,
-                "y": 99
+                "y": 146
               }
             },
             {
@@ -3404,7 +5799,448 @@ data:
                 "h": 9,
                 "w": 8,
                 "x": 16,
-                "y": 99
+                "y": 146
+              }
+            }
+          ]
+        },
+        {
+          "id": 113,
+          "type": "row",
+          "title": "Resilience: HA, replication, backups",
+          "collapsed": true,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 146
+          },
+          "panels": [
+            {
+              "id": 106,
+              "type": "state-timeline",
+              "title": "Where Plex and the NAS ran",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "A move that lines up with a symptom is a clue.",
+              "targets": [
+                {
+                  "expr": "max by (role, host) (proxmox_guest_running{role=~\"plex|nas\"} == 1)",
+                  "refId": "A",
+                  "legendFormat": "{{role}} on {{host}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "green"
+                  },
+                  "noValue": "no data: collector silent?",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "1": {
+                          "text": "here"
+                        }
+                      }
+                    }
+                  ],
+                  "custom": {
+                    "fillOpacity": 60
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "showValue": "never",
+                "mergeValues": true,
+                "rowHeight": 0.7,
+                "legend": {
+                  "showLegend": false
+                }
+              },
+              "gridPos": {
+                "h": 5,
+                "w": 24,
+                "x": 0,
+                "y": 147
+              }
+            },
+            {
+              "id": 107,
+              "type": "table",
+              "title": "High availability",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Guests that Proxmox HA manages.",
+              "targets": [
+                {
+                  "expr": "max by (resource, node, state) (proxmox_ha_resource_state)",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true,
+                      "Value": true
+                    },
+                    "renameByName": {
+                      "resource": "Guest",
+                      "node": "Node",
+                      "state": "State"
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "no data: collector silent?"
+                },
+                "overrides": []
+              },
+              "options": {
+                "showHeader": true
+              },
+              "gridPos": {
+                "h": 7,
+                "w": 8,
+                "x": 0,
+                "y": 152
+              }
+            },
+            {
+              "id": 108,
+              "type": "table",
+              "title": "Newest backup, per guest",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "A stopped or removed guest keeps its old backups, so a high age there is expected.",
+              "targets": [
+                {
+                  "expr": "sort_desc(time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds))",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true
+                    },
+                    "renameByName": {
+                      "guest": "Guest",
+                      "vmid": "ID",
+                      "Value": "Age"
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "no data: collector silent?"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Age"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "s"
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "transparent",
+                              "value": null
+                            },
+                            {
+                              "color": "orange",
+                              "value": 129600
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-background"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "showHeader": true
+              },
+              "gridPos": {
+                "h": 7,
+                "w": 8,
+                "x": 8,
+                "y": 152
+              }
+            },
+            {
+              "id": 109,
+              "type": "table",
+              "title": "Guests",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Every guest each host knows about.",
+              "targets": [
+                {
+                  "expr": "max by (guest, host, type) (proxmox_guest_running)",
+                  "refId": "A",
+                  "legendFormat": "__auto",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {
+                      "Time": true
+                    },
+                    "renameByName": {
+                      "guest": "Guest",
+                      "host": "Host",
+                      "type": "Type",
+                      "Value": "Running"
+                    },
+                    "indexByName": {
+                      "guest": 0,
+                      "Value": 1,
+                      "host": 2,
+                      "type": 3
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "no data: collector silent?"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Running"
+                    },
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "1": {
+                                "text": "yes",
+                                "color": "green"
+                              },
+                              "0": {
+                                "text": "no",
+                                "color": "text"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "showHeader": true
+              },
+              "gridPos": {
+                "h": 7,
+                "w": 8,
+                "x": 16,
+                "y": 152
+              }
+            },
+            {
+              "id": 110,
+              "type": "timeseries",
+              "title": "Replication age",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Time since each job last succeeded.",
+              "targets": [
+                {
+                  "expr": "time() - max by (replication_job, guest) (proxmox_replication_last_sync_timestamp_seconds)",
+                  "refId": "A",
+                  "legendFormat": "{{guest}} {{replication_job}}",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 7,
+                "w": 8,
+                "x": 0,
+                "y": 159
+              }
+            },
+            {
+              "id": 111,
+              "type": "timeseries",
+              "title": "Replication duration and failures",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "Failures count consecutive failed runs.",
+              "targets": [
+                {
+                  "expr": "max by (replication_job, guest) (proxmox_replication_duration_seconds)",
+                  "refId": "A",
+                  "legendFormat": "{{guest}} seconds",
+                  "instant": false,
+                  "range": true
+                },
+                {
+                  "expr": "max by (replication_job, guest) (proxmox_replication_fail_count)",
+                  "refId": "B",
+                  "legendFormat": "{{guest}} failures",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 7,
+                "w": 8,
+                "x": 8,
+                "y": 159
+              }
+            },
+            {
+              "id": 112,
+              "type": "timeseries",
+              "title": "Backup datastore used",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "description": "The Proxmox Backup Server datastore.",
+              "targets": [
+                {
+                  "expr": "max(proxmox_storage_used_bytes{storage=~\"pbs.*\"}) / max(proxmox_storage_size_bytes{storage=~\"pbs.*\"})",
+                  "refId": "A",
+                  "legendFormat": "used",
+                  "instant": false,
+                  "range": true
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "min": 0,
+                  "noValue": "no data: collector silent?",
+                  "custom": {
+                    "fillOpacity": 0,
+                    "showPoints": "never"
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "showLegend": true,
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "gridPos": {
+                "h": 7,
+                "w": 8,
+                "x": 16,
+                "y": 159
               }
             }
           ]
@@ -3418,7 +6254,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 99
+            "y": 147
           },
           "panels": []
         },
@@ -3485,7 +6321,7 @@ data:
             "h": 3,
             "w": 4,
             "x": 0,
-            "y": 100
+            "y": 148
           }
         },
         {
@@ -3540,7 +6376,7 @@ data:
             "h": 3,
             "w": 4,
             "x": 4,
-            "y": 100
+            "y": 148
           }
         },
         {
@@ -3597,7 +6433,7 @@ data:
             "h": 7,
             "w": 16,
             "x": 8,
-            "y": 100
+            "y": 148
           }
         },
         {
@@ -3609,7 +6445,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 107
+            "y": 155
           },
           "panels": [
             {
@@ -3637,7 +6473,7 @@ data:
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 108
+                "y": 156
               }
             },
             {
@@ -3665,7 +6501,7 @@ data:
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 116
+                "y": 164
               }
             },
             {
@@ -3693,7 +6529,7 @@ data:
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 124
+                "y": 172
               }
             }
           ]
