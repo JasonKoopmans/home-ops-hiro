@@ -1,7 +1,7 @@
 # Plan: a Grafana view for diagnosing Plex
 
 > **Status:** stage 1 built and merged (2026-12-28): C1, C2, C4, C6, and the parts of H1 and H2 that need only those. The
-> playback test with the owner is still open. C3, C5 and the panels and alerts that need them are not built. Retire this doc when
+> playback test with the owner passed (2026-12-29). C3, C5 and the panels and alerts that need them are not built. Retire this doc when
 > the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
@@ -371,7 +371,43 @@ Notes for whoever writes them:
 The recording space alert already exists (`HostNasRecordingSpaceLow`). Test with promtool as in
 [runbook-alert-rule-testing](runbook-alert-rule-testing.md).
 
+## Playback test with the owner (2026-12-29)
+
+A direct play, a GPU transcode and a Live TV stream ran together. All three showed in the overview strip, the session table and
+the playback history, Live TV also on the tuner row, and stopping them wrote stop events.
+
+What it taught about `/transcode` (3 GiB RAM disk):
+
+| Seen | Detail |
+|---|---|
+| Growth | Live TV about 48 MB a minute, a GPU conversion of a recording about 65 MB a minute |
+| Cleanup waits for a nearly full disk | At 95 to 97% Plex removed old conversion segments (three times). Live TV segments stayed |
+| A new programme | Same session, folder and segment numbering. The player could not rewind past the programme start, but the earlier files stayed on disk |
+| Live TV as the only stream | Paused at 07:25. The disk reached 96% at 07:28, the session turned to buffering and the Live TV folder shrank while a second folder grew, total held at 96%. Scrubbing back did not work and the session ended at 07:31 |
+
+Not known: which end of the Live TV buffer was removed, what the second folder was, and whether the failure needed the pause.
+Plex's log showed no "no space" line.
+
+Recording a broadcast and watching it from the start, the same day (12 minutes):
+
+| Seen | Detail |
+|---|---|
+| Recording | Written to the NAS, not to `/transcode`, about 49 MB a minute |
+| Watching it (video copied, not converted) | Still uses `/transcode`: about 90 MB a minute over nine minutes, 38% full at the end |
+| NAS disk | Writes 0.8 to 1.1 MB/s, write latency 12 to 39 ms, at most 4% busy |
+| Plex's NFS write latency | Peaked at 143 ms (two-minute rate) with playback unaffected. The 50 ms line on the dashboard is for reads |
+| Player | A skip ahead resumed in under a second, a scrub back to the start almost at once |
+
+The NAS disk read almost nothing, presumably because the fresh recording was still cached, so reading one file from disk while
+recording another is not tested.
+
+Processing after a recording (the 8 GB, two and a half hour game of 2026-12-28, from Thanos): commercial detection ran for about
+56 minutes. In that window Plex CPU waiting peaked at 0.71, and the NAS recording disk at 99% busy and 43 MB a second of reads.
+It runs unattended, so these are not faults by themselves; check `plex_processes` before reading them as one.
+
 ## Diagnosis guide (for agents and people)
+
+Still open while stage 2 is. When this doc is retired, this guide needs a lasting home.
 
 Seen on real sessions (checked 2026-12-28), so these are not faults by themselves:
 
@@ -395,7 +431,7 @@ Thresholds are starting values. Normal, for comparison (95th percentile over two
 | | same | another guest, or the host itself, on top | a neighbour: move or limit it; Plex settings will not help |
 | | `proxmox_gpu_engine_busy_ratio` | > 0.9 | GPU saturated |
 | Buffering on direct play | NFS read latency, NAS disk latency | > 50 ms sustained | NAS disks busy (shingled disks, replication, recording) or network |
-| Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 20% free | RAM disk full |
+| Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Conversions alone climb to about 97% and are trimmed |
 | | `plex_tuner_signal_quality_ratio`, `plex_tuner_symbol_quality_ratio` | symbol < 1, quality < 0.6 | reception |
 | Recording fails | NAS `/srv/media-big` free | < 50 GiB | disk full |
 | Slow to start | `decision`, `product`, `player_platform` | transcode where direct play was expected | player app setting |

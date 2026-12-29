@@ -33,6 +33,9 @@ variables here, so write `$$` for every `$` in the JSON.
   the `thanos` datasource sets no `timeInterval`, so Grafana assumes a 15s scrape and the window is about 1m at short time
   ranges, which holds one sample (checked 2026-12-28: `rate(...[1m])` returns no series, `[5m]` does). Use a fixed `[5m]` for
   `platform=~"plex|nas|proxmox"` series. The panel only says "no data", so it reads as a broken collector.
+- **A state timeline with thresholds ignores the text and colours of value mappings.** It labels bars with the threshold
+  range (`-∞+`) and paints them the threshold colour, so an "up" strip can show red (seen 2026-12-29). Set
+  `color: {mode: "fixed"}`, leave `thresholds` out, and let the mappings give text and colour.
 - **This Grafana has no image renderer**, so a panel cannot be exported as a picture (`get_panel_image` returns HTTP 500,
   checked 2026-12-28). Preview before the PR with a throwaway Grafana against live data:
   1. Put the dashboard JSON (the `data` value, with `$$` turned back into `$`) in `dash/`, and in `prov/` a
