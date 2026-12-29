@@ -32,10 +32,30 @@ There is no promtool on the Mac, but `prom/prometheus:latest` ships it.
 5. **Mutation-test the suite.** Copy the rules, break one property (`for`, the window, drop `sum by`, drop `unless`, remove a
    gate, remove `keep_firing_for`), rerun, and require a failure. A generator script that rebuilds rules and tests from the
    manifests and loops the mutations makes this cheap (13 of 13 caught on both #695 and #736). A suite that cannot fail proves
-   nothing.
+   nothing. **Run mutations only after the unchanged rules pass:** against a failing suite every mutation looks caught. Committed
+   examples: `scripts/plex-rules.test.py`, `scripts/keda-rules.test.py`.
 6. `kubectl apply --dry-run=server -f -` on the new PodMonitor, ServiceMonitor or PrometheusRule validates against the live CRDs and
    the operator's admission webhook and persists nothing (substitute `$$` first). Run it against an existing repo rule file once as
    a control, to prove the harness works.
+
+### Backtesting on stored data
+
+Check that the window holds the workload **as it behaves now**. A 96h backtest of the book-stack awake rule (2026-12-29) reported a
+longest awake run of 16.5h; most of it was from before KEDA, when two of the apps were always on. The stack's real history was
+about a day. Plot the input series first, find the change that started the current behaviour, and say how much history follows it.
+
+### Proving routing and message text
+
+Unit tests stop at the labels. For a change to `alertmanagerconfig.yaml`, or a new alert that depends on a route, do this without
+reading the live Alertmanager Secret (it holds the bot token):
+
+- **Route:** `amtool` cannot read the `AlertmanagerConfig` resource. Copy its route tree into a plain Alertmanager config
+  (`groupBy` becomes `group_by`, each matcher becomes `name="value"` or `name=~"value"`), with receivers as name-only stubs. Then run
+  `amtool config routes test --config.file=am.yml alertname=X severity=warning ...` (image `prom/alertmanager`, entrypoint `sh`),
+  once on `origin/main`'s tree and once on yours, for the new alert **and** a sample of existing ones.
+- **Message:** put the receiver's `message` between `{{ define "d" }}` and `{{ end }}` in a file, write the sample alerts as JSON
+  (`{"alerts": [{"status": "firing", "labels": {...}, "annotations": {}, "startsAt": "..."}], "groupLabels": {...}}`), and run
+  `amtool template render --template.glob=d.tmpl --template.text='{{ template "d" . }}' --template.data=data.json`.
 
 ### Test-writing traps
 
@@ -54,7 +74,8 @@ There is no promtool on the Mac, but `prom/prometheus:latest` ships it.
 
 Needs no kubeconfig: the Grafana MCP's `grafana_api_request` (load its schema through ToolSearch first; GET only). The datasource
 uids are `thanos` (default; raw 7d, then 5m and 1h tiers), `prometheus` ("Prometheus Local", 3d raw), `alertmanager`, `loki` and
-`cloudwatch`.
+`cloudwatch`. With Thanos scaled down (node maintenance), `thanos` and the Prometheus MCP server, which queries `thanos-query`,
+both fail; use the `prometheus` uid.
 
 - **Every loaded alert rule:** `/api/datasources/proxy/uid/prometheus/api/v1/rules?type=alert` with a `jq` such as
   `[.data.groups[] | .name as $g | .rules[] | {g:$g, n:.name, sev:(.labels.severity // "-"), st:.state}]`. Test for overlap with
