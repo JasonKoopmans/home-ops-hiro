@@ -41,6 +41,7 @@ resources:
   - ./prometheusrule-priority-classes.yaml
   - ./prometheusrule-disk-health.yaml
   - ./prometheusrule-plex.yaml
+  - ./prometheusrule-keda.yaml
   - ./grafana-dashboard-plex.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml

@@ -1,0 +1,111 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: keda
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: keda.rules
+      rules:
+        # One alert for the stack: bookshelf, prowlarr and qbittorrent sleep and
+        # wake together (docs/ephemeral-apps-keda.md). "Awake" is the replica count
+        # KEDA asks for, so a pod restart or crash does not count as sleep.
+        #
+        # No `for:`. The 24h is read from stored samples, so a Prometheus restart
+        # does not restart the clock and a scrape gap does not count as sleep. The
+        # count_over_time gate asks for 1380 of 1440 minutes: up to an hour of gaps is
+        # tolerated, and a short history (new series, long outage) cannot pass for a
+        # day (the earliest a new series can fire is 23h). Any 0 sample clears it.
+        - alert: BookStackAwakeTooLong
+          expr: |-
+            min_over_time((max by (namespace) (kube_deployment_spec_replicas{namespace="default", deployment=~"bookshelf|prowlarr|qbittorrent"}))[24h:1m]) > 0
+            and
+            count_over_time((max by (namespace) (kube_deployment_spec_replicas{namespace="default", deployment=~"bookshelf|prowlarr|qbittorrent"}))[24h:1m]) >= 1380
+          labels:
+            severity: warning
+          annotations:
+            summary: The book stack has been awake for over 24 hours
+            description: bookshelf, prowlarr and qbittorrent have not all been asleep once in 24 hours. First check qBittorrent for an unfinished download (a long one is normal, a stalled or queued one holds the stack for good). Then a paused-replicas annotation on the ScaledObjects, an open browser tab, and keda_scaler_active for the trigger that is on. See docs/ephemeral-apps-keda.md.
+
+        # Scaler errors also increment this counter, so one term covers a broken
+        # trigger and a broken ScaledObject. A failing scaler retries every
+        # pollingInterval (15s to 30s), so it stays true; a blip is true for 5m
+        # and never reaches `for`. `name`, `kind` and `exported_namespace` are what
+        # the warning digest prints.
+        - alert: KedaScalingFailing
+          expr: |-
+            label_replace(
+              label_replace(
+                sum by (exported_namespace, scaledObject) (increase(keda_scaled_object_errors_total[5m])) > 0,
+                "name", "$$1", "scaledObject", "(.*)"
+              ),
+              "kind", "ScaledObject", "", ""
+            )
+          for: 15m
+          keep_firing_for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: KEDA cannot scale a ScaledObject
+            description: KEDA has logged errors for ScaledObject {{ $$labels.exported_namespace }}/{{ $$labels.name }} for 15 minutes, so it may not wake or sleep as it should. Check kubectl -n {{ $$labels.exported_namespace }} describe scaledobject {{ $$labels.name }} and the keda-operator log.
+
+        # A ScaledObject that fails its own check (target missing, conflicting
+        # HPA, bad trigger type) never reaches a scaler, so the counter above
+        # stays flat. controller-runtime counts it, without the object's name.
+        # Retries back off to about 17 minutes apart, hence the 20m window.
+        - alert: KedaReconcileFailing
+          expr: sum(increase(controller_runtime_reconcile_errors_total{job="keda-operator", controller="scaledobject"}[20m])) > 0
+          for: 30m
+          keep_firing_for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: KEDA keeps failing to reconcile a ScaledObject
+            description: The KEDA operator has failed to reconcile a ScaledObject for over 30 minutes. Find it with kubectl get scaledobject -A (READY is not True), then describe it.
+
+        # A scale loop that hangs logs nothing, so the counters above stay flat and
+        # look healthy. Each poll rewrites this latency gauge with a new value, so
+        # 15m without a change is a ScaledObject nobody is polling. The HPA join
+        # drops deleted and paused objects: KEDA removes their HPA but can leave
+        # the gauge behind. While a workload is awake the HPA's own requests also
+        # rewrite the gauge, so this mostly sees a stall while asleep. It assumes
+        # the default HPA name, keda-hpa-<ScaledObject>.
+        - alert: KedaScalingStalled
+          expr: |-
+            label_replace(
+              label_replace(
+                sum by (exported_namespace, scaledObject) (changes(keda_scaler_metrics_latency_seconds[15m])) == 0,
+                "name", "$$1", "scaledObject", "(.*)"
+              ),
+              "kind", "ScaledObject", "", ""
+            )
+            and on (exported_namespace, name)
+            label_replace(
+              label_replace(
+                kube_horizontalpodautoscaler_info{horizontalpodautoscaler=~"keda-hpa-.+"},
+                "name", "$$1", "horizontalpodautoscaler", "keda-hpa-(.+)"
+              ),
+              "exported_namespace", "$$1", "namespace", "(.*)"
+            )
+          for: 10m
+          keep_firing_for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: KEDA has stopped polling a ScaledObject
+            description: KEDA has not polled the triggers of ScaledObject {{ $$labels.exported_namespace }}/{{ $$labels.name }} for about 25 minutes and reports no error, so it may never wake or sleep. Check the keda-operator log, then restart the keda-operator Deployment in namespace keda.
+
+        # Without the scrape, the three rules above read as healthy. Also fires
+        # while the operator is down, which is when nothing scales.
+        - alert: KedaMetricsMissing
+          expr: absent(keda_scaled_object_errors_total) or absent(keda_scaler_metrics_latency_seconds)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: KEDA metrics are missing
+            description: KEDA's error counter or latency gauge has been absent for 15 minutes, so the other KEDA alerts cannot fire. Check the keda-operator Deployment in namespace keda and its ServiceMonitor (prometheus.operator in the keda-core HelmRelease).

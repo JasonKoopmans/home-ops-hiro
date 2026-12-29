@@ -59,6 +59,20 @@ spec:
         groupWait: 30s
         groupInterval: 5m
         repeatInterval: 4h
+      # The book stack held awake for a day. Its own message, once every 24h as
+      # asked, and the verbose receiver so the description (what to check first)
+      # arrives with it. Must stay above the general warning route: the first
+      # matching child wins.
+      - receiver: telegram
+        matchers:
+          - name: severity
+            value: warning
+          - name: alertname
+            value: BookStackAwakeTooLong
+        groupBy: ["alertname"]
+        groupWait: 30s
+        groupInterval: 5m
+        repeatInterval: 24h
       # Everything else collapses into one digest per namespace, much more slowly.
       - receiver: telegram-warnings
         matchers:

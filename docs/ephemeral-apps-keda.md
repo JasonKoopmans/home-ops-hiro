@@ -438,8 +438,38 @@ kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbitt
 - Stopping and removing a torrent worked through the interceptor.
 - **Not run:** a forced Helm upgrade at 0.
 
-**Not built yet** (checked 2026-12-29): an alert for the stack awake over 24 hours, KEDA metrics collection, and an alert for KEDA
-failing to scale.
+**Alerts** (`prometheusrule-keda.yaml`, added 2026-12-29). KEDA's operator metrics are scraped through the chart's
+ServiceMonitor, cut to the seven names the rules and the checks below read. The HTTP add-on is not scraped. In Prometheus KEDA's own
+`namespace` label arrives as `exported_namespace`.
+
+| Alert | Fires when | What to do |
+|---|---|---|
+| `BookStackAwakeTooLong` | no 0 replicas across the stack for 24h; repeats every 24h | Look for an unfinished torrent first: a long one is normal, a stalled or queued one never ends. Then a `paused-replicas` annotation, an open tab, and `keda_scaler_active == 1` for the trigger holding it |
+| `KedaScalingFailing` | a `ScaledObject` (named in the message) logged errors for 15 minutes | `kubectl -n <ns> describe scaledobject <name>`, then the `keda-operator` log. `keda_scaler_detail_errors_total` shows which trigger (`scaler`, `triggerIndex`) |
+| `KedaReconcileFailing` | reconciles kept failing for 30 minutes; no name in the metric | `kubectl get scaledobject -A`, find the one not `READY`, describe it |
+| `KedaScalingStalled` | KEDA stopped polling a `ScaledObject` (named) without logging an error, about 25 minutes | The `keda-operator` log, then restart that Deployment |
+| `KedaMetricsMissing` | the error counter or the latency gauge is gone for 15 minutes | Is `keda-operator` running? Is `ServiceMonitor keda/keda-operator` there, and its target up? |
+
+What these cannot see: a `ScaledObject` that reports no error and still does not scale (for example a trigger that wrongly says
+"inactive", or the pause annotation left on an app asleep); errors the interceptor or external scaler hides from KEDA (a push
+stream that drops is only logged); an app that was never given a `ScaledObject`. A renamed book-stack Deployment silently drops
+out of `BookStackAwakeTooLong`. `KedaScalingStalled` mostly sees a stall while the app is asleep (an awake app's HPA also
+refreshes the gauge), and misses a `ScaledObject` that sets its own HPA name.
+
+Also not watched (checked 2026-12-29): the other six apps stuck awake; a stack that naps briefly once a day and is awake the rest; a
+download check that reads "nothing downloading" because qBittorrent changed (`probe_success` 0 is not an error); a wake path that
+breaks inside the HTTP add-on while its pods stay healthy.
+
+**Check after the merge** (nothing below has history before it):
+
+1. `kubectl -n keda get servicemonitor keda-operator`, the operator restarted once, and `up{job="keda-operator"}` is 1.
+2. `count by (scaledObject) (keda_scaled_object_errors_total)` lists every `ScaledObject`, with `exported_namespace`.
+3. `controller_runtime_reconcile_errors_total{controller="scaledobject"}` returns a series.
+4. `increase(keda_scaled_object_errors_total[1d])`: note anything above 0 on a healthy day.
+5. `changes(keda_scaler_metrics_latency_seconds[15m]) == 0` returns nothing. A series here on a healthy day means the stall rule's
+   assumption is wrong.
+6. The five rules show `health: ok`, and none is firing after 30 minutes.
+7. When `BookStackAwakeTooLong` first fires, its Alertmanager receiver is `monitoring/telegram/telegram`.
 
 ### Rules for any app
 
