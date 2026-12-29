@@ -374,8 +374,13 @@ polls, the other two hold a connection).
 **If the stack never sleeps**, look for an unfinished torrent first: a permanently stalled or queued one counts as downloading. Stop or
 remove it in qBittorrent.
 
-**If it sleeps during a download**, check the state names in `http_qbittorrent_downloading`. They are those of qBittorrent 5.3.2; if a
-later version renames one, the check silently reads 0. Renovate automerges qBittorrent minor and patch updates (checked 2026-12-28), so
+**A failed or stopped download does not hold the stack**, on purpose: it cannot finish by itself. A full downloads volume is the case
+met so far (2026-12-28). qBittorrent logged `File error alert ... No space left on device` at 18:19:13 UTC, and Prowlarr was at 0 at
+18:49:13 with the download unfinished. It woke 15s later, probably because qBittorrent retried the file and it counted again for a moment
+(the error repeated about every 10 minutes; not proven). Grow the volume or free space, then resume the torrent.
+
+**If it sleeps during a download**, first check for that error, in qBittorrent's log. Then check the state names in
+`http_qbittorrent_downloading`. They are those of qBittorrent 5.3.2; if a later version renames one, the check silently reads 0. Renovate automerges qBittorrent minor and patch updates (checked 2026-12-28), so
 such a change can arrive without anyone reading its release notes.
 
 | Piece | Where |
@@ -397,6 +402,8 @@ The first use of `InterceptorRoute` here. Differences from the other apps, read 
   is not held. So a route with a page needs no `timeouts.readiness`.
 - `initialCooldownPeriod` is set, because KEDA's default of 0 stops a workload as soon as a new `ScaledObject` sees no activity.
 - A trigger naming a route that does not exist (yet) errors. KEDA then still wakes on the other triggers but does not scale to zero.
+- An HPA created before the routes existed lacks their metrics, and sleeping and waking does not add them: Bookshelf listed 3,
+  Prowlarr 5 and qBittorrent 9 (checked 2026-12-29). The stack still slept and woke as designed, with one replica at most.
 
 `bookshelf` has a required affinity to the qBittorrent pod, so on a cold wake it stays `Pending` until qBittorrent is scheduled, and must
 then fit on that node.
@@ -421,14 +428,18 @@ kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbitt
 2. Revert phase 1 (#1481). The chart routes return, with `replicas: 0`, so start the apps by hand:
    `kubectl -n default scale deploy/qbittorrent deploy/prowlarr deploy/bookshelf --replicas=1`.
 
-**Still to check after the merge of phase 2** (none of it could be run before):
+**Measured live 2026-12-28**, after the merge of phase 2 (#1490):
 
-1. The four `HTTPRoute`s are `Accepted` with `ResolvedRefs`, and the three `ScaledObject`s are `Ready`.
-2. With no activity for about 31 minutes, all three Deployments reach 0.
-3. One request to one page starts all three (the shared triggers), Bookshelf included; note the time to ready.
-4. The starting page gives way to the app on its own, and qBittorrent's login and actions work through the interceptor.
-5. An unfinished torrent holds all three up past 30 minutes with every tab closed; they stop about 30 minutes after it finishes.
-6. A forced Helm upgrade at 0 leaves each at 0.
+- **Cold wake** from the Download Files page: the starting page (`503`), then the app after 22s. qBittorrent was ready in 22s,
+  Bookshelf in 32s, Prowlarr in 35s, with the VPN connected and the torrents in their earlier states.
+- **Idle:** all three at 0 about 30 minutes after the last activity (twice).
+- **An unfinished download held all three** with no page traffic from 17:21 to 18:05 UTC. After a later one finished, and the last tab
+  was closed, they reached 0 30 minutes after the last activity.
+- Stopping and removing a torrent worked through the interceptor.
+- **Not run:** a forced Helm upgrade at 0.
+
+**Not built yet** (checked 2026-12-29): an alert for the stack awake over 24 hours, KEDA metrics collection, and an alert for KEDA
+failing to scale.
 
 ### Rules for any app
 
@@ -450,6 +461,10 @@ kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbitt
 
 Only `flux reconcile`, reads and requests. Test through the hostname with `curl --resolve <host>:443:<envoy-internal IP>`, and
 in-cluster with `kubectl -n default exec -i <n8n pod> -- node - < script.js` (Node has `fetch`).
+
+To read an app's own state without keeping it awake, go through the API server, which bypasses the interceptor:
+`kubectl get --raw '/api/v1/namespaces/default/services/<service>:<port>/proxy/<path>'`. It needs a running pod, and an app that
+accepts the request (qBittorrent does, including `api/v2/torrents/info` and `api/v2/log/main`).
 
 1. **Wake:** wait for `spec.replicas` 0, send one request, note status and time. The interceptor adds `x-keda-http-cold-start: true`.
 2. **Long job, longer than the idle limit.** A request: send the body slowly (`Content-Length` up front, a line every 5s). A websocket:
