@@ -4,6 +4,7 @@
     python3 scripts/plex-rules.test.py             # the rules as committed must pass
     python3 scripts/plex-rules.test.py --mutate    # and each broken copy must fail
 """
+import json
 import pathlib
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusrule-plex.yaml"
+DASHBOARD = RULE.with_name("grafana-dashboard-plex.yaml")
 
 
 def series(name, values, **labels):
@@ -210,6 +212,49 @@ TESTS += [
 ]
 
 
+def panel_query(title):
+    """The first query of a dashboard panel: its failure states are tested like a rule's."""
+    body = DASHBOARD.read_text().split("  plex.json: |\n")[1].replace("$$", "$")
+    def every(panels):
+        for panel in panels:
+            yield panel
+            yield from every(panel.get("panels", []))
+    return next(p for p in every(json.loads(body)["panels"]) if p["title"] == title)["targets"][0]["expr"]
+
+
+def query(expr, at, *samples):
+    return {"expr": expr, "eval_time": at, "exp_samples": [{"labels": labels, "value": value} for labels, value in samples]}
+
+
+def dashboard_tests():
+    tile = panel_query("vm03")
+    plex_runs = series("proxmox_guest_running", "1x200", vmid="1", guest="g", host="vm03", role="plex")
+    tiles = [
+        # running here, nothing here, collector stopped, collector stale
+        ([plex_runs, state("vm03", "0+60x200")], query(tile, "60m", ("{}", 1))),
+        ([state("vm03", "0+60x200")], query(tile, "60m", ("{}", 0))),
+        ([uname("vm03", "proxmox", "1x200")], query(tile, "60m")),
+        ([plex_runs, state("vm03", "0x200")], query(tile, "60m")),
+    ]
+    # Each of the new alerts must give the "Firing alerts" panel a row.
+    listed = f'count by (alertname, guest) ({panel_query("Firing alerts")})'
+    def row(name, guest=""):
+        extra = f', guest="{guest}"' if guest else ""
+        return (f'{{alertname="{name}"{extra}}}', 1)
+    # Keeps HostPlexCollectorStale out of the panel.
+    plex = [series("plex_up", "1x200", host="p"), series("plex_collector_last_success_timestamp_seconds", "0+60x200", host="p")]
+    alerts = [
+        ([uname("vm03", "proxmox", "1x200")], query(listed, "60m", row("HostProxmoxStateStale"))),
+        (replication("0x200"), query(listed, "150m", row("HostReplicationStale", "g"))),
+        ([*backup(100), series("proxmox_guest_running", "1x3000", **BACKUP, host="h2", role="plex")],
+         query(listed, "90m", row("HostBackupStale", "g"))),
+        # A stale backup of another guest is left off the Plex view.
+        (backup(100), query(listed, "90m")),
+    ]
+    return [{"interval": "1m", "input_series": inputs, "promql_expr_test": [check]}
+            for inputs, check in tiles + [([*inputs, *plex], check) for inputs, check in alerts]]
+
+
 def rules():
     spec = yaml.safe_load(RULE.read_text().replace("$$", "$"))["spec"]
     for group in spec["groups"]:
@@ -221,7 +266,7 @@ def rules():
 def run(spec, directory):
     (directory / "rules.yml").write_text(yaml.safe_dump(spec, width=10000))
     (directory / "tests.yml").write_text(yaml.safe_dump(
-        {"rule_files": ["rules.yml"], "evaluation_interval": "1m", "tests": TESTS}, width=10000))
+        {"rule_files": ["rules.yml"], "evaluation_interval": "1m", "tests": TESTS + dashboard_tests()}, width=10000))
     return subprocess.run(
         ["docker", "run", "--rm", "-v", f"{directory}:/t", "-w", "/t", "--entrypoint", "/bin/promtool",
          "prom/prometheus:latest", "test", "rules", "tests.yml"],

@@ -78,7 +78,7 @@ Checked 2026-12-28.
 | NFS counters | Two exports of one NAS filesystem share one set of counters on the client. Per-export ratios are right; sums over exports count twice |
 | Rate windows | Panels use a fixed `[5m]`: samples arrive once a minute, and Grafana's `$__rate_interval` came out too short and drew nothing |
 | Row 1 | Busiest guest, GPU, replication age and backup age wait for C3 and C5 |
-| Placement | Read from the host's network device for the guest (`veth115i0` for Plex, `tap114i0` for the NFS VM), so it needs no C3. A new guest number needs a dashboard edit |
+| Placement | Read from the host's network device for the guest (`veth115i0` for Plex, `tap114i0` for the NFS VM), so it needs no C3. Replaced in stage 2 (*Stage 2 as built*) |
 | Names | The dashboard calls the NAS "NFS storage", row titles have no numbers, and row 1 shows the storage VM's CPU and memory pressure and memory use |
 | Disks in rows 1 and 7 | USB virtual disks are left out: they cannot report SMART data |
 | Firing alerts | Disk and pool alerts count only for `vm01`, `vm03`, `vm05` and `vm06` |
@@ -133,7 +133,7 @@ same step.
 | Language | Python 3 standard library only (3.13 is on the Plex container; no `jq` there) |
 | Runs as | A long-running systemd service with `Restart=always`, not a timer: it has to remember the previous sessions. Explicit `PATH` including `/usr/sbin` |
 | Output | Write a temporary file in the same folder, then rename. `ExecStopPost` removes the `.prom` file, so a dead collector leaves no stale "all is well" |
-| Health | `plex_`, `proxmox_state_` and `proxmox_gpu_` + `collector_last_success_timestamp_seconds` |
+| Health | `plex_` and `proxmox_state_` + `collector_last_success_timestamp_seconds`. The GPU figures come from the Plex collector |
 | Failure | One failing source must not blank the others: skip its metrics, keep the rest, log once per change of state |
 | Textfile folder | The template enables `textfile` only with the Proxmox disk flag today: give it its own flag. The default folder sits under `/var/lib/alloy`, which is `0700 alloy`, so the `plex` user cannot write there. On the Plex container use `/var/lib/plex-metrics`, owner `plex`, group `alloy`, mode `2750`, service `UMask=0027` |
 | Undo | Flag off, re-run, then `systemctl disable --now` the service. Nothing here changes Plex, the NAS or a guest |
@@ -210,7 +210,7 @@ minutes, because those commands are slow. Use `pvesh ... --output-format json`, 
 | `proxmox_guest_running` (1 or 0) | `vmid`, `guest`, `type` (`qemu`, `lxc`), `role` (`plex`, `nas`, else empty; from an inventory map of VMID to role) | `/cluster/resources --type vm`, this node only |
 | `proxmox_guest_cpu_seconds_total` (counter) | `vmid`, `guest`, `type` | `usage_usec` in the guest's cgroup `cpu.stat` |
 | `proxmox_guest_cpu_waiting_seconds_total` (counter) | same | `some` total in the cgroup's `cpu.pressure` |
-| `proxmox_guest_memory_bytes` | same | cgroup `memory.current` |
+| `proxmox_guest_memory_bytes` | same | cgroup `memory.current`. For a container this includes file cache (checked 2026-12-29); a collector change to leave that out is planned |
 | `proxmox_zpool_size_bytes`, `proxmox_zpool_allocated_bytes` | `zpool` | `zpool list -Hp` |
 | `proxmox_zpool_errors` | `zpool`, `vdev`, `type` (`read`, `write`, `checksum`) | `zpool status` |
 | `proxmox_zpool_last_scrub_timestamp_seconds` | `zpool` | `zpool status` |

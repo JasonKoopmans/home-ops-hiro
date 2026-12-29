@@ -1267,7 +1267,7 @@ data:
           "description": "Alerts for Plex, its NFS storage, and the hosts they run on or fail over to.",
           "targets": [
             {
-              "expr": "label_join(label_join((ALERTS_FOR_STATE * 1000) and ignoring (alertstate) ((ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d])))), \"what\", \" \", \"lv\", \"zpool\", \"disk_id\"), \"todo\", \"\", \"alertname\")",
+              "expr": "label_join(label_join((ALERTS_FOR_STATE * 1000) and ignoring (alertstate) ((ALERTS{alertstate=\"firing\", alertname=~\"Host(Plex|Nas).*\"} or ALERTS{alertstate=\"firing\", alertname=~\"Host(Disk|Zfs|Lvm).*\", host=~\"vm01|vm03|vm05|vm06|\"} or ALERTS{alertstate=\"firing\", alertname=\"HostProxmoxStateStale\", host=~\"vm01|vm03|vm05|vm06\"} or ALERTS{alertstate=\"firing\", alertname=\"HostReplicationStale\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostBackupStale\"} and on (vmid) (proxmox_guest_running{role=~\"plex|nas\"} == 1)) or ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\", host=~\"vm01|vm03|vm05|vm06\"} or (ALERTS{alertstate=\"firing\", alertname=\"HostPushMetricsMissing\"} and on (host) present_over_time(node_uname_info{platform=~\"plex|nas\"}[2d])))), \"what\", \" \", \"lv\", \"zpool\", \"disk_id\", \"guest\", \"replication_job\"), \"todo\", \"\", \"alertname\")",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
@@ -1471,6 +1471,15 @@ data:
                           },
                           "HostDiskHot": {
                             "text": "Check cooling on the host."
+                          },
+                          "HostProxmoxStateStale": {
+                            "text": "Check proxmox-state-collector.service on the host. Its placement and guest figures are missing."
+                          },
+                          "HostReplicationStale": {
+                            "text": "Run pvesr status on the source node. The standby copy is getting older."
+                          },
+                          "HostBackupStale": {
+                            "text": "Check the backup job and the backup datastore."
                           }
                         }
                       }
@@ -2690,7 +2699,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "The Plex container's own CPU use, and the time it wanted a core and had none, both in cores.",
+          "description": "The Plex container's own CPU use in cores (left), and the share of time it had work waiting for a core (right).",
           "targets": [
             {
               "expr": "sum(rate(proxmox_guest_cpu_seconds_total[5m]) and on (host, vmid) (proxmox_guest_running{role=\"plex\"} == 1))",
@@ -2717,7 +2726,24 @@ data:
                 "showPoints": "never"
               }
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "waiting"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "legend": {
@@ -2854,7 +2880,7 @@ data:
           "description": "Whether Plex runs on vm03 now.",
           "targets": [
             {
-              "expr": "max(proxmox_guest_running{role=\"plex\", host=\"vm03\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm03\"})",
+              "expr": "(max(proxmox_guest_running{role=\"plex\", host=\"vm03\"} == 1) or vector(0)) and on () (time() - proxmox_state_collector_last_success_timestamp_seconds{host=\"vm03\"} < 900)",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
@@ -2863,7 +2889,7 @@ data:
           ],
           "fieldConfig": {
             "defaults": {
-              "noValue": "host silent",
+              "noValue": "state unknown",
               "mappings": [
                 {
                   "type": "value",
@@ -3044,7 +3070,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "A VM holds most of the memory it was given, used or not.",
+          "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
           "targets": [
             {
               "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm03\"})",
@@ -3075,7 +3101,26 @@ data:
                 }
               }
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "free"
+                },
+                "properties": [
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "none"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "legend": {
@@ -3343,7 +3388,7 @@ data:
           "description": "Whether Plex runs on vm01 now. Plex has no failover partner yet (migration Phase 7).",
           "targets": [
             {
-              "expr": "max(proxmox_guest_running{role=\"plex\", host=\"vm01\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm01\"})",
+              "expr": "(max(proxmox_guest_running{role=\"plex\", host=\"vm01\"} == 1) or vector(0)) and on () (time() - proxmox_state_collector_last_success_timestamp_seconds{host=\"vm01\"} < 900)",
               "refId": "A",
               "legendFormat": "__auto",
               "instant": true,
@@ -3352,7 +3397,7 @@ data:
           ],
           "fieldConfig": {
             "defaults": {
-              "noValue": "host silent",
+              "noValue": "state unknown",
               "mappings": [
                 {
                   "type": "value",
@@ -3533,7 +3578,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "A VM holds most of the memory it was given, used or not.",
+          "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
           "targets": [
             {
               "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm01\"})",
@@ -3564,7 +3609,26 @@ data:
                 }
               }
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "free"
+                },
+                "properties": [
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "none"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "legend": {
@@ -4427,7 +4491,7 @@ data:
               "description": "Whether NAS runs on vm06 now.",
               "targets": [
                 {
-                  "expr": "max(proxmox_guest_running{role=\"nas\", host=\"vm06\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm06\"})",
+                  "expr": "(max(proxmox_guest_running{role=\"nas\", host=\"vm06\"} == 1) or vector(0)) and on () (time() - proxmox_state_collector_last_success_timestamp_seconds{host=\"vm06\"} < 900)",
                   "refId": "A",
                   "legendFormat": "__auto",
                   "instant": true,
@@ -4436,7 +4500,7 @@ data:
               ],
               "fieldConfig": {
                 "defaults": {
-                  "noValue": "host silent",
+                  "noValue": "state unknown",
                   "mappings": [
                     {
                       "type": "value",
@@ -4617,7 +4681,7 @@ data:
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "description": "A VM holds most of the memory it was given, used or not.",
+              "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
               "targets": [
                 {
                   "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm06\"})",
@@ -4648,7 +4712,26 @@ data:
                     }
                   }
                 },
-                "overrides": []
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "free"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.stacking",
+                        "value": {
+                          "mode": "none"
+                        }
+                      },
+                      {
+                        "id": "custom.fillOpacity",
+                        "value": 0
+                      }
+                    ]
+                  }
+                ]
               },
               "options": {
                 "legend": {
@@ -5012,7 +5095,7 @@ data:
               "description": "Whether NAS runs on vm05 now.",
               "targets": [
                 {
-                  "expr": "max(proxmox_guest_running{role=\"nas\", host=\"vm05\"} == 1) or 0 * max(node_uname_info{platform=\"proxmox\", host=\"vm05\"})",
+                  "expr": "(max(proxmox_guest_running{role=\"nas\", host=\"vm05\"} == 1) or vector(0)) and on () (time() - proxmox_state_collector_last_success_timestamp_seconds{host=\"vm05\"} < 900)",
                   "refId": "A",
                   "legendFormat": "__auto",
                   "instant": true,
@@ -5021,7 +5104,7 @@ data:
               ],
               "fieldConfig": {
                 "defaults": {
-                  "noValue": "host silent",
+                  "noValue": "state unknown",
                   "mappings": [
                     {
                       "type": "value",
@@ -5202,7 +5285,7 @@ data:
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "description": "A VM holds most of the memory it was given, used or not.",
+              "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
               "targets": [
                 {
                   "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm05\"})",
@@ -5233,7 +5316,26 @@ data:
                     }
                   }
                 },
-                "overrides": []
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "free"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.stacking",
+                        "value": {
+                          "mode": "none"
+                        }
+                      },
+                      {
+                        "id": "custom.fillOpacity",
+                        "value": 0
+                      }
+                    ]
+                  }
+                ]
               },
               "options": {
                 "legend": {
@@ -5931,10 +6033,10 @@ data:
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "description": "A stopped or removed guest keeps its old backups, so a high age there is expected.",
+              "description": "'none' is a running guest with no backup at all; no alert covers that. A stopped or removed guest keeps its old backups, so a high age there is expected.",
               "targets": [
                 {
-                  "expr": "sort_desc(time() - max by (vmid, guest) (proxmox_backup_last_timestamp_seconds))",
+                  "expr": "sort_desc(max by (vmid, guest) (time() - proxmox_backup_last_timestamp_seconds) or on (vmid) (999999999 * max by (vmid, guest) (proxmox_guest_running == 1)))",
                   "refId": "A",
                   "legendFormat": "__auto",
                   "instant": true,
@@ -5993,6 +6095,20 @@ data:
                         "value": {
                           "type": "color-background"
                         }
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "999999999": {
+                                "text": "none",
+                                "color": "orange"
+                              }
+                            }
+                          }
+                        ]
                       }
                     ]
                   }
