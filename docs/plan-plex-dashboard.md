@@ -401,6 +401,10 @@ Recording a broadcast and watching it from the start, the same day (12 minutes):
 The NAS disk read almost nothing, presumably because the fresh recording was still cached, so reading one file from disk while
 recording another is not tested.
 
+Processing after a recording (the 8 GB, two and a half hour game of 2026-12-28, from Thanos): commercial detection ran for about
+56 minutes. In that window Plex CPU waiting peaked at 0.71, and the NAS recording disk at 99% busy and 43 MB a second of reads.
+It runs unattended, so these are not faults by themselves; check `plex_processes` before reading them as one.
+
 ## Diagnosis guide (for agents and people)
 
 Seen on real sessions (checked 2026-12-28), so these are not faults by themselves:
