@@ -77,6 +77,23 @@ The obvious guesses are wrong in two places. From the shipped CRD:
   `requestRate` scales on rate over a window. The distinction matters — see freecad
   below.
 
+### `HTTPScaledObject` is going away
+
+The add-on's changelog lists its removal under *Unreleased*, with `InterceptorRoute` as the replacement
+([kedacore/http-add-on#1596](https://github.com/kedacore/http-add-on/issues/1596)). 0.16.1, the latest release, still has it
+(checked 2026-12-29); this cluster runs 0.15.0. Renovate never auto-merges the add-on, so its PR is where to catch this.
+
+Six apps use it: audacity, gotenberg, kroki, metube, rsvp-reader and tika-ner. **Move them before merging the release that removes
+it**, or they lose their route in the interceptor and their pages stop working. The book stack is the pattern to copy (*The book
+download stack*, below). Plan for these, none of them tried on a live app yet:
+
+- An `InterceptorRoute` only routes. Each app also needs its own `ScaledObject`, which the add-on creates today (metube already has one).
+- The add-on has an annotation for the handover, `httpscaledobject.keda.sh/orphan-scaledobject`, which keeps the `ScaledObject` it
+  created when the `HTTPScaledObject` goes. Read its documentation first.
+- Consider `scalingMetric.requestRate` beside `concurrency`: requests shorter than the 500ms sampling may not reset the idle clock
+  (read in the source, not observed).
+- `gotenberg-wake` depends on the hostnames listed in the `HTTPScaledObject`; carry every spelling over.
+
 ## Why not Knative
 
 Knative Serving already runs in this cluster (`serverless/`), so it was the obvious
