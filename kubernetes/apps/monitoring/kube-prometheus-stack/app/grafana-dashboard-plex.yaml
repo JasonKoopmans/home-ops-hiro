@@ -1538,7 +1538,7 @@ data:
                             "text": "Check the backup job and the backup datastore."
                           },
                           "HostPlexDataDiskLow": {
-                            "text": "Find what filled Plex's data disk; downloads under Cache/Transcode first. It holds the library database."
+                            "text": "Check the size of the Media and Metadata folders in the Plex data folder. The disk holds the library database."
                           }
                         }
                       }

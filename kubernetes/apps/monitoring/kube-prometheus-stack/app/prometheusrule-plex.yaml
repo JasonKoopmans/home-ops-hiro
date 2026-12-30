@@ -107,7 +107,7 @@ spec:
             summary: No backup of {{ $$labels.guest }} for over 36 hours
             description: Guest {{ $$labels.vmid }} is running and its newest backup is over 36 hours old. Check the backup job and the PBS datastore.
 
-        # The data disk holds the library database and downloads queued for offline viewing.
+        # The data disk holds the library database, artwork and preview files.
         # NodeFilesystem* rules cover cluster nodes only.
         - alert: HostPlexDataDiskLow
           expr: node_filesystem_avail_bytes{platform="plex", mountpoint="/var/lib/plexmediaserver"} < 10 * 1024 ^ 3
@@ -116,4 +116,4 @@ spec:
             severity: warning
           annotations:
             summary: Less than 10 GiB free for Plex data on {{ $$labels.host }}
-            description: Plex's data disk holds the library database. Check what filled it, downloads under Cache/Transcode first, before it reaches zero.
+            description: Plex's data disk holds the library database. Check the size of the Media and Metadata folders, the largest in the Plex data folder, before it reaches zero.
