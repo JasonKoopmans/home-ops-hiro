@@ -18,9 +18,8 @@ metadata:
   name: qbittorrent-downloads
   labels:
     # No S3 backups: daily local snapshot only. Downloads can be fetched again, but
-    # bookshelf also keeps its library here (media/books, 1 file, 4.6MB, checked
-    # 2026-12-28), and that is no longer backed up either:
-    # deleting this PVC (also by removing qbittorrent) loses the library.
+    # the removed Bookshelf's library is still here (media/books, 1 file, 4.6MB,
+    # checked 2026-12-28): deleting this PVC (also by removing qbittorrent) loses it.
     # `source` makes Longhorn copy the job group from this PVC onto the volume. The
     # class stays `longhorn` because it cannot change on an existing PVC.
     recurring-job.longhorn.io/source: enabled

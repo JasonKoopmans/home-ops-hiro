@@ -63,7 +63,7 @@ Highest-risk edits. Look for any of these:
   not let a change conflate them.
 - **Concurrent writers.** Two replicas or pods writing one RWO volume, a RollingUpdate
   on a single-replica RWO workload, or a new consumer added to a volume with an existing
-  owner (qbittorrent and bookshelf share one).
+  owner.
 - **One-way charts and engines.** Longhorn, LifeOS, Cilium minor/major bumps: they cannot
   be rolled back, and the cluster-wide Flux rollback remediation makes a failed upgrade
   worse. A major bump of a stateful component needs a stated rollback or restore plan.
