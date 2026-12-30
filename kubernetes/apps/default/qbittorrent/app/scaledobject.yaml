@@ -15,14 +15,10 @@ spec:
   # The same grace for a new ScaledObject that has seen no activity yet. KEDA's default is 0,
   # which would stop the app as soon as this is applied.
   initialCooldownPeriod: 1800
-  # bookshelf, prowlarr and qbittorrent wake and sleep as one stack: all three ScaledObjects
-  # carry these same five triggers, so change them together. Any one active keeps them up.
+  # prowlarr and qbittorrent wake and sleep as one stack: both ScaledObjects
+  # carry these same four triggers, so change them together. Any one active keeps them up.
   triggers:
-    # A request to any of the four pages (./interceptorroute.yaml in each app).
-    - type: external-push
-      metadata:
-        scalerAddress: keda-add-ons-http-external-scaler.keda:9090
-        interceptorRoute: bookshelf
+    # A request to any of the three pages (./interceptorroute.yaml in each app).
     - type: external-push
       metadata:
         scalerAddress: keda-add-ons-http-external-scaler.keda:9090

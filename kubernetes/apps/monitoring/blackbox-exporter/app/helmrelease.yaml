@@ -110,7 +110,7 @@ spec:
             preferred_ip_protocol: ip4
             valid_status_codes: [200]
             fail_if_body_not_matches_regexp: ['"queue": \[\{']
-        # Not monitoring: KEDA asks this to keep qBittorrent, Prowlarr and Bookshelf
+        # Not monitoring: KEDA asks this to keep qBittorrent and Prowlarr
         # running while a torrent is unfinished, a stalled one included. A stopped, failed
         # or seeding torrent does not count. 0, not an error, while qBittorrent is scaled
         # to zero. The state names are those of qBittorrent 5.3.2: if a later version renames
