@@ -189,18 +189,9 @@ six pods with volumes sat in `ContainerCreating` while the node itself read `Rea
 
 ## Two nodes hide AVX from their pods
 
-`hiro-cmp-05` and `hiro-cmp-06` show neither AVX nor AVX2; -01, -02 and -03 show both (`/proc/cpuinfo` on all five nodes, 2026-12-29). Both VMs use
-CPU type `x86-64-v2-AES`, which masks them (-05 read 2026-11-24, -06 2026-12-19). What CPU type `host` would give depends on the machine underneath:
-
-| Node | Proxmox host, CPU | With CPU type `host` |
-|---|---|---|
-| `hiro-cmp-05` | `vm05`, i3-6100 | AVX and AVX2 |
-| `hiro-cmp-06` | `vm06`, i5-3470 (kernel log, 2026-12-29) | AVX only: the chip has no AVX2, so software that needs it still crashes |
-
-Changing the type needs a full VM stop and start, and the VM then cannot safely live-migrate to a different CPU.
-
-Software built for AVX or AVX2 crashes on these nodes with "illegal instruction" (exit code 132), and CPU inference that does start is far slower.
-Keep such workloads on -01 to -03 with a node affinity, as Ollama (-01 and -02) and n8n do.
+Software built for AVX or AVX2 dies on `hiro-cmp-05` and `hiro-cmp-06` with "illegal instruction" (exit code 132), and CPU inference that does start is
+far slower. Their VM CPU type hides both features. What each node offers, how to pin an app, and why CPU type `host` helps only `hiro-cmp-05`:
+[node-placement](node-placement.md).
 
 **Example, 2026-12-29:** n8n moved from -02 to -06, and the next Edit Image step killed the whole n8n process. n8n reported "possible out-of-memory
 issue", but memory was at 550 of 1472 MiB; the exit code gave it away. Drawing with n8n's bundled `@napi-rs/canvas` in a separate process crashed the
