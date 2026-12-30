@@ -259,6 +259,9 @@ going silent.
 - **An LXC container's CPU, load, disk I/O and temperature series are its Proxmox host's**, covering every guest on that
   host. Its own are memory, filesystems and pressure (`node_pressure_*`). Over 24 hours the Plex container's CPU seconds
   matched its host's in every mode (checked 2026-12-28). A VM's series are its own.
+- **A container's cgroup `memory.current` counts file cache**, which the host can take back: the Plex container read about
+  3.7 GiB where Proxmox showed 0.37 GiB (checked 2026-12-29). `proxmox_guest_memory_bytes` has `inactive_file` and
+  `active_file` taken off for containers since that day; earlier samples include them. tmpfs stays counted.
 - **NFS mounts of one server filesystem share one set of `mountstats` counters on the client.** A ratio per export is right;
   a sum over exports counts the same requests more than once. Take `max by (operation)` instead (checked 2026-12-28).
 - **Samples arrive once a minute**, so give `rate()` at least `[5m]` in dashboards

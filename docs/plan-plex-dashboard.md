@@ -1,8 +1,8 @@
 # Plan: a Grafana view for diagnosing Plex
 
 > **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2: C3 is live on every Proxmox host
-> and its panels and alerts are built (2026-12-29). Not done: the GPU figures (built, waiting for a check against a real
-> conversion), the download test and whatever it shows is needed. Retire this doc when the dashboard and its collectors are
+> and its panels and alerts are live (2026-12-29). Not done: the GPU figures (checked against a real conversion, not yet
+> applied) and their panels, the download test and whatever it shows is needed. Retire this doc when the dashboard and its collectors are
 > live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
@@ -102,7 +102,7 @@ then a test of Plex downloads, then panels and alerts.
 | `HostBackupStale` | Running guests only: a stopped guest keeps its old backups and would fire forever |
 | `HostPlexDataDiskLow` | New: under 10 GiB free for Plex data for 15 minutes. No existing rule covered it (`NodeFilesystem*` see cluster nodes only) |
 | Dashboard | NFS storage hosts and resilience rows start collapsed |
-| GPU (replaces C5) | No `intel-gpu-tools`, no new service, nothing on the hosts: the Plex collector reads the i915 sleep counter and the engine times of its own transcoders. Exported as `plex_gpu_idle_seconds_total{card}` and `plex_gpu_engine_busy_seconds_total{engine}`. Not live yet |
+| GPU (replaces C5) | No `intel-gpu-tools`, no new service, nothing on the hosts: the Plex collector reads the i915 sleep counter and the engine times of its own transcoders. Exported as `plex_gpu_idle_seconds_total{card}` and `plex_gpu_engine_busy_seconds_total{engine}`. Checked 2026-12-29 during a real conversion: run as `plex`, the `render` and `video` counters each rose about 47 s per 60 s. Not live yet |
 | Pool scrubs | `zpool status` showed no scrub line on the pools read while building, so the scrub metric is absent for them |
 
 ## Collection work: `home-ops-private`
@@ -210,7 +210,7 @@ minutes, because those commands are slow. Use `pvesh ... --output-format json`, 
 | `proxmox_guest_running` (1 or 0) | `vmid`, `guest`, `type` (`qemu`, `lxc`), `role` (`plex`, `nas`, else empty; from an inventory map of VMID to role) | `/cluster/resources --type vm`, this node only |
 | `proxmox_guest_cpu_seconds_total` (counter) | `vmid`, `guest`, `type` | `usage_usec` in the guest's cgroup `cpu.stat` |
 | `proxmox_guest_cpu_waiting_seconds_total` (counter) | same | `some` total in the cgroup's `cpu.pressure` |
-| `proxmox_guest_memory_bytes` | same | cgroup `memory.current`. For a container this includes file cache (checked 2026-12-29); a collector change to leave that out is planned |
+| `proxmox_guest_memory_bytes` | same | cgroup `memory.current`. For a container, `inactive_file` and `active_file` are taken off (*Hosts outside the cluster* in [gotchas-observability](gotchas-observability.md)) |
 | `proxmox_zpool_size_bytes`, `proxmox_zpool_allocated_bytes` | `zpool` | `zpool list -Hp` |
 | `proxmox_zpool_errors` | `zpool`, `vdev`, `type` (`read`, `write`, `checksum`) | `zpool status` |
 | `proxmox_zpool_last_scrub_timestamp_seconds` | `zpool` | `zpool status` |

@@ -3,6 +3,9 @@
 # (home-ops-private, role alloy). Design: docs/plan-plex-dashboard.md (H2).
 # Disk and pool alerts are in prometheusrule-disk-health.yaml.
 #
+# A new alert here is not shown on the dashboard by itself unless its name starts with HostPlex or HostNas:
+# add it to the "Firing alerts" query in grafana-dashboard-plex.yaml.
+#
 # Tests are not run by CI: python3 scripts/plex-rules.test.py
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
