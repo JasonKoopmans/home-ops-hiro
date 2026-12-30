@@ -1252,8 +1252,64 @@ data:
           },
           "gridPos": {
             "h": 3,
-            "w": 6,
+            "w": 3,
             "x": 18,
+            "y": 7
+          }
+        },
+        {
+          "id": 114,
+          "type": "stat",
+          "title": "Plex GPU",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "The busiest GPU engine, as a share of time, over this container's conversions. 0% with nothing converting.",
+          "targets": [
+            {
+              "expr": "max(rate(plex_gpu_engine_busy_seconds_total[5m]))",
+              "refId": "A",
+              "legendFormat": "__auto",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 0,
+              "noValue": "no data: collector silent?",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "transparent",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.9
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "textMode": "value_and_name"
+          },
+          "gridPos": {
+            "h": 3,
+            "w": 3,
+            "x": 21,
             "y": 7
           }
         },
@@ -1480,6 +1536,9 @@ data:
                           },
                           "HostBackupStale": {
                             "text": "Check the backup job and the backup datastore."
+                          },
+                          "HostPlexDataDiskLow": {
+                            "text": "Find what filled Plex's data disk; downloads under Cache/Transcode first. It holds the library database."
                           }
                         }
                       }
@@ -2857,6 +2916,174 @@ data:
           }
         },
         {
+          "id": 115,
+          "type": "timeseries",
+          "title": "Plex: GPU engines",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time each engine worked for this container's conversions. Near 100% on one engine means the GPU is the limit.",
+          "targets": [
+            {
+              "expr": "rate(plex_gpu_engine_busy_seconds_total[5m])",
+              "refId": "A",
+              "legendFormat": "{{engine}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 0,
+            "y": 64
+          }
+        },
+        {
+          "id": 116,
+          "type": "timeseries",
+          "title": "GPU awake, whole host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "Share of time the host's GPU was out of its sleep state, for any guest. It shows awake or idle, not how full the GPU is.",
+          "targets": [
+            {
+              "expr": "clamp_min(1 - rate(plex_gpu_idle_seconds_total[5m]), 0)",
+              "refId": "A",
+              "legendFormat": "{{card}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 8,
+            "y": 64
+          }
+        },
+        {
+          "id": 117,
+          "type": "timeseries",
+          "title": "Plex: downloads and /transcode room",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "description": "A converted download is written to /transcode, and Plex refuses it with diskFull when the source file does not fit in the free space. Refused and waiting downloads are not counted here.",
+          "targets": [
+            {
+              "expr": "plex_activities{type=\"media.download\"}",
+              "refId": "A",
+              "legendFormat": "downloads active",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/transcode\"}",
+              "refId": "B",
+              "legendFormat": "/transcode free",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "noValue": "no data: collector silent?",
+              "custom": {
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "/transcode free"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 8,
+            "x": 16,
+            "y": 64
+          }
+        },
+        {
           "id": 84,
           "type": "row",
           "title": "Plex hosts: vm03 and vm01",
@@ -2865,7 +3092,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 64
+            "y": 71
           },
           "panels": []
         },
@@ -2926,7 +3153,7 @@ data:
             "h": 3,
             "w": 12,
             "x": 0,
-            "y": 65
+            "y": 72
           }
         },
         {
@@ -3011,7 +3238,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 68
+            "y": 75
           }
         },
         {
@@ -3059,7 +3286,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 74
+            "y": 81
           }
         },
         {
@@ -3118,7 +3345,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 80
+            "y": 87
           }
         },
         {
@@ -3173,7 +3400,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 86
+            "y": 93
           }
         },
         {
@@ -3228,7 +3455,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 92
+            "y": 99
           }
         },
         {
@@ -3307,7 +3534,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 98
+            "y": 105
           }
         },
         {
@@ -3355,7 +3582,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 0,
-            "y": 104
+            "y": 111
           }
         },
         {
@@ -3415,7 +3642,7 @@ data:
             "h": 3,
             "w": 12,
             "x": 12,
-            "y": 65
+            "y": 72
           }
         },
         {
@@ -3500,7 +3727,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 68
+            "y": 75
           }
         },
         {
@@ -3548,7 +3775,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 74
+            "y": 81
           }
         },
         {
@@ -3607,7 +3834,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 80
+            "y": 87
           }
         },
         {
@@ -3662,7 +3889,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 86
+            "y": 93
           }
         },
         {
@@ -3717,7 +3944,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 92
+            "y": 99
           }
         },
         {
@@ -3796,7 +4023,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 98
+            "y": 105
           }
         },
         {
@@ -3844,7 +4071,7 @@ data:
             "h": 6,
             "w": 12,
             "x": 12,
-            "y": 104
+            "y": 111
           }
         },
         {
@@ -3856,7 +4083,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 110
+            "y": 117
           },
           "panels": []
         },
@@ -3923,7 +4150,7 @@ data:
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 111
+            "y": 118
           }
         },
         {
@@ -3974,7 +4201,7 @@ data:
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 111
+            "y": 118
           }
         },
         {
@@ -4020,7 +4247,7 @@ data:
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 118
+            "y": 125
           }
         },
         {
@@ -4096,7 +4323,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 12,
-            "y": 118
+            "y": 125
           }
         },
         {
@@ -4147,7 +4374,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 125
+            "y": 132
           }
         },
         {
@@ -4198,7 +4425,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 125
+            "y": 132
           }
         },
         {
@@ -4245,7 +4472,7 @@ data:
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 132
+            "y": 139
           }
         },
         {
@@ -4316,7 +4543,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 137
+            "y": 144
           }
         },
         {
@@ -4362,7 +4589,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 137
+            "y": 144
           }
         },
         {
@@ -4427,7 +4654,7 @@ data:
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 137
+            "y": 144
           }
         },
         {
@@ -4439,7 +4666,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 144
+            "y": 151
           },
           "panels": [
             {
@@ -4499,7 +4726,7 @@ data:
                 "h": 3,
                 "w": 12,
                 "x": 0,
-                "y": 145
+                "y": 152
               }
             },
             {
@@ -4584,7 +4811,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 148
+                "y": 155
               }
             },
             {
@@ -4632,7 +4859,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 154
+                "y": 161
               }
             },
             {
@@ -4691,7 +4918,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 160
+                "y": 167
               }
             },
             {
@@ -4746,7 +4973,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 166
+                "y": 173
               }
             },
             {
@@ -4801,7 +5028,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 172
+                "y": 179
               }
             },
             {
@@ -4880,7 +5107,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 178
+                "y": 185
               }
             },
             {
@@ -4928,7 +5155,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 184
+                "y": 191
               }
             },
             {
@@ -4976,7 +5203,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 190
+                "y": 197
               }
             },
             {
@@ -5024,7 +5251,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 0,
-                "y": 196
+                "y": 203
               }
             },
             {
@@ -5084,7 +5311,7 @@ data:
                 "h": 3,
                 "w": 12,
                 "x": 12,
-                "y": 145
+                "y": 152
               }
             },
             {
@@ -5169,7 +5396,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 148
+                "y": 155
               }
             },
             {
@@ -5217,7 +5444,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 154
+                "y": 161
               }
             },
             {
@@ -5276,7 +5503,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 160
+                "y": 167
               }
             },
             {
@@ -5331,7 +5558,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 166
+                "y": 173
               }
             },
             {
@@ -5386,7 +5613,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 172
+                "y": 179
               }
             },
             {
@@ -5465,7 +5692,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 178
+                "y": 185
               }
             },
             {
@@ -5513,7 +5740,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 184
+                "y": 191
               }
             },
             {
@@ -5561,7 +5788,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 190
+                "y": 197
               }
             },
             {
@@ -5609,7 +5836,7 @@ data:
                 "h": 6,
                 "w": 12,
                 "x": 12,
-                "y": 196
+                "y": 203
               }
             }
           ]
@@ -5623,7 +5850,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 145
+            "y": 152
           },
           "panels": [
             {
@@ -5743,7 +5970,7 @@ data:
                 "h": 9,
                 "w": 16,
                 "x": 0,
-                "y": 146
+                "y": 153
               }
             },
             {
@@ -5825,7 +6052,7 @@ data:
                 "h": 9,
                 "w": 8,
                 "x": 16,
-                "y": 146
+                "y": 153
               }
             }
           ]
@@ -5839,7 +6066,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 146
+            "y": 153
           },
           "panels": [
             {
@@ -5895,7 +6122,7 @@ data:
                 "h": 5,
                 "w": 24,
                 "x": 0,
-                "y": 147
+                "y": 154
               }
             },
             {
@@ -5946,7 +6173,7 @@ data:
                 "h": 7,
                 "w": 8,
                 "x": 0,
-                "y": 152
+                "y": 159
               }
             },
             {
@@ -5960,7 +6187,7 @@ data:
               "description": "'none' is a running guest with no backup at all; no alert covers that. A stopped or removed guest keeps its old backups, so a high age there is expected.",
               "targets": [
                 {
-                  "expr": "sort_desc(max by (vmid, guest) (time() - proxmox_backup_last_timestamp_seconds) or on (vmid) (999999999 * max by (vmid, guest) (proxmox_guest_running == 1)))",
+                  "expr": "sort_desc(min by (vmid, guest) (time() - proxmox_backup_last_timestamp_seconds) or on (vmid) (999999999 * max by (vmid, guest) (proxmox_guest_running == 1)))",
                   "refId": "A",
                   "legendFormat": "__auto",
                   "instant": true,
@@ -6045,7 +6272,7 @@ data:
                 "h": 7,
                 "w": 8,
                 "x": 8,
-                "y": 152
+                "y": 159
               }
             },
             {
@@ -6129,7 +6356,7 @@ data:
                 "h": 7,
                 "w": 8,
                 "x": 16,
-                "y": 152
+                "y": 159
               }
             },
             {
@@ -6177,7 +6404,7 @@ data:
                 "h": 7,
                 "w": 8,
                 "x": 0,
-                "y": 159
+                "y": 166
               }
             },
             {
@@ -6232,7 +6459,7 @@ data:
                 "h": 7,
                 "w": 8,
                 "x": 8,
-                "y": 159
+                "y": 166
               }
             },
             {
@@ -6280,7 +6507,7 @@ data:
                 "h": 7,
                 "w": 8,
                 "x": 16,
-                "y": 159
+                "y": 166
               }
             }
           ]
@@ -6294,7 +6521,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 147
+            "y": 154
           },
           "panels": []
         },
@@ -6361,7 +6588,7 @@ data:
             "h": 3,
             "w": 4,
             "x": 0,
-            "y": 148
+            "y": 155
           }
         },
         {
@@ -6416,7 +6643,7 @@ data:
             "h": 3,
             "w": 4,
             "x": 4,
-            "y": 148
+            "y": 155
           }
         },
         {
@@ -6473,7 +6700,7 @@ data:
             "h": 7,
             "w": 16,
             "x": 8,
-            "y": 148
+            "y": 155
           }
         },
         {
@@ -6485,7 +6712,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 155
+            "y": 162
           },
           "panels": [
             {
@@ -6513,7 +6740,7 @@ data:
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 156
+                "y": 163
               }
             },
             {
@@ -6541,7 +6768,7 @@ data:
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 164
+                "y": 171
               }
             },
             {
@@ -6569,7 +6796,7 @@ data:
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 172
+                "y": 179
               }
             }
           ]

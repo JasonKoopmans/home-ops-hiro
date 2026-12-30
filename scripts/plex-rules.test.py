@@ -251,6 +251,13 @@ def dashboard_tests():
         # A stale backup of another guest is left off the Plex view.
         (backup(100), query(listed, "90m")),
     ]
+    # Two hosts know different backup times for one guest: the newer one counts, and no backup stays "none".
+    table = panel_query("Newest backup, per guest")
+    seen = [series("proxmox_backup_last_timestamp_seconds", "600x100", vmid="1", guest="g", host="h1"),
+            series("proxmox_backup_last_timestamp_seconds", "3000x100", vmid="1", guest="g", host="h2"),
+            series("proxmox_guest_running", "1x100", vmid="1", guest="g", host="h2"),
+            series("proxmox_guest_running", "1x100", vmid="2", guest="n", host="h2")]
+    tiles.append((seen, query(table, "60m", ('{guest="g", vmid="1"}', 600), ('{guest="n", vmid="2"}', 999999999))))
     return [{"interval": "1m", "input_series": inputs, "promql_expr_test": [check]}
             for inputs, check in tiles + [([*inputs, *plex], check) for inputs, check in alerts]]
 
