@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# Envoy must drop an idle connection before n8n does. n8n closes one after about 6s
+# (Node's keepAliveTimeout of 5s plus a 1s buffer, checked 2026-12-30 on 3.7.5); Envoy
+# keeps it for an hour by default, so a request could land on a connection that n8n was
+# closing and get a 503. One such 503 stops n8n's form page from ever showing its result.
+# Not a retry policy on purpose: a retry could run a webhook twice. See docs/n8n.md, Forms.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: n8n-webhooks
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: n8n-webhooks
+  # Keep the Gateway's own policy. Without this, the route would lose its
+  # `requestTimeout: 0s`, buffer limit and compression.
+  mergeType: StrategicMerge
+  timeout:
+    http:
+      connectionIdleTimeout: 4s

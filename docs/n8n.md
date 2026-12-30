@@ -201,6 +201,11 @@ project, writes a title and sends a Telegram summary. What someone working on th
   text came out in regular Arial (3.4.5, 2026-12-24).
 - **Edit Image crashes all of n8n on a node without AVX** (3.7.5, 2026-12-29). The run ends as `crashed` and the person's form page is never
   told. n8n's node affinity prevents it: [gotchas-cluster](gotchas-cluster.md#two-nodes-hide-avx-from-their-pods).
+- **A form that spins forever while its run says `waiting` has usually finished.** The run waits for the browser to collect the result
+  page. The page polls `/form-waiting/<execution>/n8n-execution-status` at growing intervals, and one failed poll ends the polling for
+  good (3.7.5, 2026-12-30). Look in the `envoy-external` access log for the last poll. A `503` with flag `UC` is the idle-connection
+  race that `backendtrafficpolicy.yaml` in the n8n app prevents (Envoy drops idle connections after 4s, n8n after about 6s). If the
+  polls just stop, the page was probably closed or the computer slept. The output is still in the execution until the wait expires.
 
 ## Calling Gotenberg and Tika NER from n8n
 
