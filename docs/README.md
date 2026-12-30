@@ -105,7 +105,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [event-2026-10-31-silo-swap-recording-annotator](event-2026-10-31-silo-swap-recording-annotator.md) | Event log: the dedicated RecordingAnnotator instance swap, 2026-10-30/31, soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [event-2026-10-31-silo-swap-shared](event-2026-10-31-silo-swap-shared.md) | Event log: the shared `storage/minio` (Thanos + Loki) swap, 2026-10-31 (#900), soak cleanup merged 2026-11-04. Live procedure: silo-operations | historical |
 | [incident-thanos-compactor-disk-pressure](incident-thanos-compactor-disk-pressure.md) | The July 2026 compactor eviction loop and MinIO ghost-block loop; resolved 2026-07-19 | historical |
-| [ephemeral-apps-keda](ephemeral-apps-keda.md) | Apps that sleep at 0 and wake on a request (audacity, gotenberg, kroki, metube, rsvp-reader, tika-ner, and the bookshelf, prowlarr and qbittorrent stack): wiring another one, calling one from inside the cluster, keeping one awake, proving it live; what to do when a `Keda...` or `BookStackAwakeTooLong` alert fires | design |
+| [ephemeral-apps-keda](ephemeral-apps-keda.md) | Apps that sleep at 0 and wake on a request (audacity, gotenberg, kroki, metube, rsvp-reader, tika-ner, and the prowlarr and qbittorrent stack): wiring another one, calling one from inside the cluster, keeping one awake, proving it live; what to do when a `Keda...` or `BookStackAwakeTooLong` alert fires | design |
 
 ## Changing a platform component
 
@@ -135,6 +135,7 @@ Things that bit this cluster and will bite again: what happens, why, what to do.
 | [runbook-mac-pro-llm-node](runbook-mac-pro-llm-node.md) | Turning a 2013 Mac Pro (dual FirePro) into a Proxmox host with a GPU VM that serves an LLM: what to buy, scripts in `scripts/mac-pro-llm/`, checks after each step, undo | reference |
 | [local-llm](local-llm.md) | Calling or changing the LLM on the Mac Pro (`https://llm.${SECRET_DOMAIN}/v1`): per-app keys, how the gateway reaches a server outside the cluster, sorting text into fixed categories, traps | reference |
 | [local-llm-history](local-llm-history.md) | How the LLM on the Mac Pro came to be: timeline, choices and rejected options, what broke, lessons from the agent loop that built it, what is still open or deliberately not done | historical |
+| [book-acquisition](book-acquisition.md) | Adding an app that searches for or downloads books: why Bookshelf was removed, the options not taken, what it left behind | historical |
 | [event-gateway](event-gateway.md) | Anything on the phone / Power Automate to Cloudflare Queue to n8n path: why it pulls, the Queues limits it depends on | reference |
 | [pocket-bridge](pocket-bridge.md) | The Hey Pocket to RecordingAnnotator to Obsidian CronJob: API constraints, dedupe design, the 2026-09-14 incident | reference |
 | [recording-annotator](recording-annotator.md) | The RecordingAnnotator deployment: scoped-MinIO-user convention, `hiro-` bucket prefix, hostnames, the client API | reference |

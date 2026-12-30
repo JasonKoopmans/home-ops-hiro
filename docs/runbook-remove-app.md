@@ -42,6 +42,9 @@ Or manually:
 grep -r "kind: OCIRepository" kubernetes/apps/<group>/
 ```
 
+**Other apps that name it:** `git grep <app-name>` before phase 1. A KEDA trigger, an alert's regex or a shared volume's affinity
+can break when the app goes. Settings held inside another app's database (Prowlarr's app list) are not in Git.
+
 **PVC data:** Phase 2 deletes PVCs and, with Longhorn's `Delete` reclaim policy, the underlying volumes. Take a Longhorn snapshot/backup before Phase 2 if the data needs to be preserved.
 
 **S3 backups outlive the app.** Deleting the volume does not delete its Longhorn backups, and nothing removes them later. Keep them as the last copy, or delete them once the owner is sure: [gotchas-storage](gotchas-storage.md#backups-of-a-deleted-volume-stay-in-s3-until-someone-deletes-them).

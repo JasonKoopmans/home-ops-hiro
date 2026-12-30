@@ -419,6 +419,8 @@ The first use of `InterceptorRoute` here. Differences from the other apps, read 
   is not held. So a route with a page needs no `timeouts.readiness`.
 - `initialCooldownPeriod` is set, because KEDA's default of 0 stops a workload as soon as a new `ScaledObject` sees no activity.
 - A trigger naming a route that does not exist (yet) errors. KEDA then still wakes on the other triggers but does not scale to zero.
+- **Removing an app from a shared stack:** the other apps' `ScaledObject`s name its `InterceptorRoute`. Take those triggers
+  out in the same merge that removes the route (the first of the two removal phases), with the alert's Deployment regex.
 - An HPA created before the routes existed lacks their metrics, and sleeping and waking does not add them: Bookshelf listed 3,
   Prowlarr 5 and qBittorrent 9 (checked 2026-12-29). The stack still slept and woke as designed, with one replica at most.
 
