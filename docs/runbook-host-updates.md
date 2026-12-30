@@ -1,10 +1,12 @@
 # Runbook: host maintenance alerts (`Maintenance...`)
 
-> **Status:** live once merged. Rules: `prometheusrule-host-updates.yaml` in `kube-prometheus-stack/app/`. The hosts, the update
+> **Status:** live. Rules: `prometheusrule-host-updates.yaml` in `kube-prometheus-stack/app/`. The hosts, the update
 > scripts and the runner are configured outside this repo; this page only says what each alert means here.
 
 Every alert carries `maintenance: "true"`. That label gives it its own route (first child in `alertmanagerconfig.yaml`): one message
-per alert name, first after 15 minutes, changes every 6 hours, repeats every 72 hours. A resolved message can take 6 hours.
+per alert name, first 15 minutes after the alert starts firing (that is after the rule's own `for`, up to 1 hour), changes every
+6 hours, repeats every 72 hours. An alert keeps firing 15 minutes after its condition clears, and the resolved message can take
+another 6 hours.
 Alertmanager keeps its notification log in an `emptyDir` (checked 2026-12-30), so a restarted pod can repeat early.
 
 | Alert | Means | Do |
@@ -15,7 +17,7 @@ Alertmanager keeps its notification log in an `emptyDir` (checked 2026-12-30), s
 | `MaintenanceRouterRebootUpdate` | The router (not the host in `instance`) has an update that reboots it | Apply by hand when the network can drop |
 | `MaintenanceRouterMajorUpgrade` | The router has a major upgrade waiting | Read release notes, back up its config, upgrade by hand |
 | `MaintenanceHostMetricsStale` | `host_updates.prom` on `instance` is over 2 hours old | On the host, check the timer and journal of the job that writes it. A failing `apt` leaves it old on purpose, and the reboot alert is frozen until then |
-| `MaintenanceHostMetricsMissing` | `instance` reported a day ago and does not now | Check the host, then Alloy. Retired host: ignore, it clears about a day after the host went |
+| `MaintenanceHostMetricsMissing` | `instance` reported a day ago and does not now | Check the host, then Alloy. It resolves about a day after the host went even if the host is still silent. Retired host: ignore |
 
 Behaviour that looks odd but is expected:
 

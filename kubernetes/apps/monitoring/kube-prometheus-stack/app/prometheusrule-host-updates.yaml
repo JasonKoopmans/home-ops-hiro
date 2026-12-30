@@ -5,6 +5,7 @@
 # prefix: names starting `Host` or `Node` match the 4h route if that route is ever lost.
 # The hosts and the update runner are configured outside this repo and push their metrics by remote write.
 # The homeops_* metrics do not exist yet (checked 2026-12-30), so their four alerts stay silent until they do.
+# `keep_firing_for` rides out a gap in the pushed samples, which would otherwise send "resolved" and then fire again.
 # Triage: docs/runbook-host-updates.md. Tests (CI does not run them): python3 scripts/host-updates-rules.test.py
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -20,6 +21,7 @@ spec:
         - alert: MaintenanceRebootPending
           expr: max by (instance) (node_reboot_required) == 1
           for: 1h
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
@@ -31,18 +33,20 @@ spec:
         - alert: MaintenanceUpdateRunFailed
           expr: max by (job_name) (homeops_update_last_exit_code) != 0
           for: 5m
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
           annotations:
             summary: "Update run {{ $$labels.job_name }} failed"
-            description: Read the log of the last scheduled run of this job, fix the cause, then run it again in apply mode. A check run does not clear this alert.
+            description: Read the log of the last apply run of this job, fix the cause, then run it again in apply mode. A check run does not clear this alert.
 
         # Nine days: every target runs at least weekly. A job that never succeeded has no series here; its
         # failing exit code is what MaintenanceUpdateRunFailed sees.
         - alert: MaintenanceUpdateRunStale
           expr: time() - max by (job_name) (homeops_update_last_success_timestamp_seconds) > 9 * 86400
           for: 1h
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
@@ -54,6 +58,7 @@ spec:
         - alert: MaintenanceRouterRebootUpdate
           expr: max by (instance) (homeops_opnsense_reboot_update_pending) == 1
           for: 1h
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
@@ -64,6 +69,7 @@ spec:
         - alert: MaintenanceRouterMajorUpgrade
           expr: max by (instance) (homeops_opnsense_major_upgrade_pending) == 1
           for: 1h
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
@@ -76,6 +82,7 @@ spec:
         - alert: MaintenanceHostMetricsStale
           expr: time() - max by (instance) (node_textfile_mtime_seconds{file=~".*/host_updates.prom"}) > 7200
           for: 30m
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
@@ -90,9 +97,10 @@ spec:
             group by (instance) (node_reboot_required offset 1d)
             unless group by (instance) (node_reboot_required)
           for: 1h
+          keep_firing_for: 15m
           labels:
             severity: warning
             maintenance: "true"
           annotations:
             summary: "{{ $$labels.instance }} has stopped reporting its update state"
-            description: Check that the host is up, then Alloy and the host_updates.prom job on it. If it was retired, ignore this; it clears within a day.
+            description: Check that the host is up, then Alloy and the host_updates.prom job on it. It clears within a day even if the host stays silent, so resolved does not mean it is back.
