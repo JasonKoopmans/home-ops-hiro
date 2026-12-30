@@ -101,6 +101,17 @@ spec:
             runAsGroup: 1000
             fsGroup: 1000
             fsGroupChangePolicy: "OnRootMismatch"
+          # The Edit Image node crashes the whole n8n process (exit 132, illegal
+          # instruction) on a node without AVX. Only these three show AVX and AVX2 to
+          # pods (checked 2026-12-29): docs/gotchas-cluster.md, "Two nodes hide AVX".
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values: ["hiro-cmp-01", "hiro-cmp-02", "hiro-cmp-03"]
     service:
       app:
         controller: n8n
