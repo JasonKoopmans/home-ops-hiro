@@ -319,6 +319,18 @@ The failed Job's pod is gone within minutes, so the reason is only visible by ru
 - **Manual Jobs count as failures too.** A Job created `--from=cronjob` is owned by that CronJob, so a failed test run replaces the
   last failed Job and keeps the alert latched until a later run succeeds.
 
+## CSI snapshotter is off
+
+`csi-snapshotter` runs at 0 replicas on purpose (`csi.snapshotterReplicaCount: "0"` in the Longhorn HelmRelease, 2026-12-30). It
+serves only Kubernetes `VolumeSnapshot` objects, whose CRDs this cluster does not have. Without them its leader logged
+`failed to list *v1.VolumeSnapshotContent: the server could not find the requested resource` about 9,000 times a day; the standby
+pods stay quiet, so the noise moves with the leader. Longhorn's recurring snapshots and S3 backups do not use it.
+
+- **The `"0"` must be a string.** The chart (1.13.1) drops an integer 0 and Longhorn falls back to 3 replicas.
+- **To use `VolumeSnapshot` later,** install the `snapshot.storage.k8s.io` CRDs and the snapshot-controller first, both from the
+  external-snapshotter release that matches the sidecar's image tag, add a `VolumeSnapshotClass`, then remove the override. The CRDs
+  alone only silence the errors: without the controller no snapshot is ever taken.
+
 ## A backup job can fail on S3 lock contention, and the alert clears only on the next scheduled run
 
 2026-10-24: the only non-Watchdog alert was `KubeJobFailed` for `longhorn-default-backup-job-<n>`. At 02:45 four backups hit
