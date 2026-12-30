@@ -1,9 +1,8 @@
 # Plan: a Grafana view for diagnosing Plex
 
-> **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2: C3 is live on every Proxmox host
-> and its panels and alerts are live (2026-12-29). Not done: the GPU figures (checked against a real conversion, not yet
-> applied) and their panels, the download test and whatever it shows is needed. Retire this doc when the dashboard and its collectors are
-> live ([README](README.md), *Retiring a finished plan*).
+> **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2 is built: Proxmox hosts, GPU
+> figures and the download test (2026-12-30). Left: export the download queue (*Download test*), then revisit thresholds. Retire
+> this doc when the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
 querying the same signals.
@@ -102,7 +101,7 @@ then a test of Plex downloads, then panels and alerts.
 | `HostBackupStale` | Running guests only: a stopped guest keeps its old backups and would fire forever |
 | `HostPlexDataDiskLow` | New: under 10 GiB free for Plex data for 15 minutes. No existing rule covered it (`NodeFilesystem*` see cluster nodes only) |
 | Dashboard | NFS storage hosts and resilience rows start collapsed |
-| GPU (replaces C5) | No `intel-gpu-tools`, no new service, nothing on the hosts: the Plex collector reads the i915 sleep counter and the engine times of its own transcoders. Exported as `plex_gpu_idle_seconds_total{card}` and `plex_gpu_engine_busy_seconds_total{engine}`. Checked 2026-12-29 during a real conversion: run as `plex`, the `render` and `video` counters each rose about 47 s per 60 s. Not live yet |
+| GPU (replaces C5) | No `intel-gpu-tools`, no new service, nothing on the hosts: the Plex collector reads the i915 sleep counter and the engine times of its own transcoders. Exported as `plex_gpu_idle_seconds_total{card}` and `plex_gpu_engine_busy_seconds_total{engine}`. Live since 2026-12-29. They come from the Plex container, so they sit in the *Plex container* row, not per Proxmox host |
 | Pool scrubs | `zpool status` showed no scrub line on the pools read while building, so the scrub metric is absent for them |
 
 ## Collection work: `home-ops-private`
@@ -427,6 +426,33 @@ Processing after a recording (the 8 GB, two and a half hour game of 2026-12-28, 
 56 minutes. In that window Plex CPU waiting peaked at 0.71, and the NAS recording disk at 99% busy and 43 MB a second of reads.
 It runs unattended, so these are not faults by themselves; check `plex_processes` before reading them as one.
 
+## Download test (2026-12-30)
+
+One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds are estimates from how fast the output grew.
+
+| Source | Asked for | What happened |
+|---|---|---|
+| About 0.9 GB sent | original quality | No conversion, no GPU use, nothing written on the container |
+| 480p, 1.4 Mbps, 1.6 GB | a lower quality | No conversion: the source was already small enough |
+| 1080p, 6.9 Mbps, 2.8 and 3.1 GB | lowest quality | H.264 on the GPU, about 0.9 Mbps video, Matroska, into `/transcode`; removed after the device fetched it |
+| 720p to 1080p, 2.7 to 11.4 GB | lowest quality | Refused: `diskFull` |
+
+- **The limit is `/transcode` (a 3 GB RAM disk), not the data disk.** The "Downloads temporary directory" setting is empty, so
+  conversions go to the transcoder directory. Plex logs `Low disk space: <source size> source file, 3GB capacity, <n> available`:
+  it compares the *source* size with the free space, although the output is far smaller, and outputs waiting there shrink that
+  space. So several people queuing HD recordings get refusals today. No Plex setting was changed; pointing that setting at a
+  disk with room (not the data disk, which holds the library database) is the owner's decision and is untested.
+- **Two conversions ran at once.** One ran at about 8 times real time, two at about 11 times in total. With two, the GPU was
+  awake all the time, `video-enhance` about 0.95 busy, `video` 0.5, `render` 0.45; CPU waiting stayed under 20%.
+- **Not tested:** whether a third converts at once or waits (`TranscodeCountLimit` is 3, `OptimizerTranscodeCountLimit` 2),
+  and a second device.
+- **Plex's API shows the queue** (`/downloadQueue/<id>/items`, with `status` `processing`, `available` or `error`, and the
+  error name). `plex_activities{type="media.download"}` counts only active downloads. A collector change to export the queue
+  as `plex_download_items{status}` and `plex_download_errors{error}` is written (2026-12-30), not yet applied; a panel
+  follows once the metrics exist. Refused items stay in the queue (seen for the whole test), so their count is not by
+  itself a reason to alert.
+- **A refusal does not reach Loki.** Plex's `Low disk space` lines are not sent (C6), so read the log in the Plex container.
+
 ## Diagnosis guide (for agents and people)
 
 Still open while stage 2 is. When this doc is retired, this guide needs a lasting home.
@@ -451,7 +477,8 @@ Thresholds are starting values. Normal, for comparison (95th percentile over two
 | | `rate(node_pressure_cpu_waiting_seconds_total{platform="plex"}[5m])` | > 0.5 | Plex is waiting for CPU. This does not say who has it: next row |
 | | CPU by guest on Plex's host (query below) | Plex on top | Plex's own work: check `plex_activities`, `plex_processes`, software transcodes |
 | | same | another guest, or the host itself, on top | a neighbour: move or limit it; Plex settings will not help |
-| | `rate(plex_gpu_engine_busy_seconds_total[5m])` (not live yet) | near 1 | GPU saturated |
+| | `rate(plex_gpu_engine_busy_seconds_total[5m])` | near 1 | GPU saturated |
+| | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` while a download fails | below the source file's size | Plex refuses the conversion (`diskFull`) |
 | Buffering on direct play | NFS read latency, NAS disk latency | > 50 ms sustained | NAS disks busy (shingled disks, replication, recording) or network |
 | Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Conversions alone climb to about 97% and are trimmed |
 | | `plex_tuner_signal_quality_ratio`, `plex_tuner_symbol_quality_ratio` | symbol < 1, quality < 0.6 | reception |
@@ -523,8 +550,8 @@ stage ends with something the owner can use, and stage 2 may wait.
 | 6 | Proxmox fixtures | Done 2026-12-29 |
 | 7 | Private PR: C3 | Done 2026-12-29 |
 | 8 | Done 2026-12-29: applied to one Proxmox host, then the rest | Every Proxmox host has `proxmox_state_collector_last_success_timestamp_seconds`; `proxmox_guest_running{role=~"plex\|nas"} == 1` returns exactly two series; the sum of guest CPU is below host CPU. GPU sample pasted |
-| 9 | Private PR: GPU figures in the Plex collector, then an apply to the Plex container | `plex_gpu_engine_busy_seconds_total` rises during a hardware transcode |
-| 10 | Public PRs: the rest of H1 and H2 (Proxmox part built; GPU and downloads to follow) | As step 4; both hosts of each pair show, with the active one marked |
+| 9 | Done 2026-12-29. Private PR: GPU figures in the Plex collector, then an apply to the Plex container | `plex_gpu_engine_busy_seconds_total` rises during a hardware transcode |
+| 10 | Public PRs: the rest of H1 and H2 (done 2026-12-30) | As step 4; both hosts of each pair show, with the active one marked |
 | 11 | Two weeks later: revisit thresholds, move the diagnosis guide to a runbook, retire this doc | |
 
 - **A panel or rule ships only once its metric exists.** A rule on a missing metric looks healthy, and an empty panel looks
