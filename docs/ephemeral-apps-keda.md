@@ -170,7 +170,7 @@ To pin an app awake — a long session, a batch job, debugging:
 kubectl annotate httpscaledobject/<app> -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
 ```
 
-**metube and the book download stack are different:** annotate `scaledobject/<app>` instead (for the stack, all three: *The book
+**metube and the book download stack are different:** annotate `scaledobject/<app>` instead (for the stack, both: *The book
 download stack*). For the other apps the add-on copies the annotation from the
 `HTTPScaledObject` to the `ScaledObject` it creates; metube's `ScaledObject` is its own, so nothing copies it (read in the add-on 0.15.0
 source on 2026-12-24, not run). The same goes for any app with `skip-scaledobject-creation`.
@@ -383,10 +383,10 @@ up while **any** trigger is active (proven on `metube`, below).
 
 ### The book download stack
 
-`bookshelf`, `prowlarr` and `qbittorrent` (gluetun and the file browser are in its pod) wake and sleep as one stack. A request to any of
-their four pages starts all three; they stop 30 minutes after the last activity. An unfinished torrent keeps them up, seeding does not.
+`prowlarr` and `qbittorrent` (gluetun and the file browser are in its pod) wake and sleep as one stack. A request to any of
+their three pages starts both; they stop 30 minutes after the last activity. An unfinished torrent keeps them up, seeding does not.
 Torrent traffic cannot wake them and does not need to: a person opens a page first. An open browser tab counts as activity (qBittorrent
-polls, the other two hold a connection).
+polls, Prowlarr holds a connection).
 
 **If the stack never sleeps**, look for an unfinished torrent first: a permanently stalled or queued one counts as downloading. Stop or
 remove it in qBittorrent.
@@ -402,9 +402,9 @@ such a change can arrive without anyone reading its release notes.
 
 | Piece | Where |
 |---|---|
-| Four `HTTPRoute`s to the interceptor | `app/httproute.yaml` in each app |
-| Four `InterceptorRoute`s (hostname to Service, starting page) | `app/interceptorroute.yaml` in each app |
-| Three `ScaledObject`s, each with the same five triggers | `app/scaledobject.yaml` in each app |
+| Three `HTTPRoute`s to the interceptor | `app/httproute.yaml` in each app |
+| Three `InterceptorRoute`s (hostname to Service, starting page) | `app/interceptorroute.yaml` in each app |
+| Two `ScaledObject`s, each with the same four triggers | `app/scaledobject.yaml` in each app |
 | The unfinished-download check | blackbox-exporter module `http_qbittorrent_downloading` |
 
 The first use of `InterceptorRoute` here. Differences from the other apps, read in the add-on 0.15.0 and KEDA 2.20.2 source on
@@ -422,28 +422,27 @@ The first use of `InterceptorRoute` here. Differences from the other apps, read 
 - An HPA created before the routes existed lacks their metrics, and sleeping and waking does not add them: Bookshelf listed 3,
   Prowlarr 5 and qBittorrent 9 (checked 2026-12-29). The stack still slept and woke as designed, with one replica at most.
 
-`bookshelf` has a required affinity to the qBittorrent pod, so on a cold wake it stays `Pending` until qBittorrent is scheduled, and must
-then fit on that node.
+The stack had a third app, `bookshelf`, until it was removed (2026-12-30). The measurements and HPA counts in this section were taken with it.
 
-**Hold the stack awake, or asleep.** All three, or they drift apart. `1` holds it awake, `0` asleep (the pages then show "Starting up"
+**Hold the stack awake, or asleep.** Both, or they drift apart. `1` holds it awake, `0` asleep (the pages then show "Starting up"
 for good):
 
 ```bash
-kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbittorrent -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
+kubectl annotate scaledobject/prowlarr scaledobject/qbittorrent -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
 ```
 
 Release:
 
 ```bash
-kubectl annotate scaledobject/bookshelf scaledobject/prowlarr scaledobject/qbittorrent -n default autoscaling.keda.sh/paused-replicas-
+kubectl annotate scaledobject/prowlarr scaledobject/qbittorrent -n default autoscaling.keda.sh/paused-replicas-
 ```
 
-**Back out**, in two merges, because the second brings back chart routes with the same names as the standalone ones:
+**Back out** (written for the stack as first built; since Bookshelf's removal, do not restore its parts), in two merges, because the second brings back chart routes with the same names as the standalone ones:
 
 1. Revert phase 2. The pages go offline, the scalers are removed and each app is back to one replica. Check that
-   `kubectl -n default get httproute` no longer lists the four.
+   `kubectl -n default get httproute` no longer lists them.
 2. Revert phase 1 (#1481). The chart routes return, with `replicas: 0`, so start the apps by hand:
-   `kubectl -n default scale deploy/qbittorrent deploy/prowlarr deploy/bookshelf --replicas=1`.
+   `kubectl -n default scale deploy/qbittorrent deploy/prowlarr --replicas=1`.
 
 **Measured live 2026-12-28**, after the merge of phase 2 (#1490):
 

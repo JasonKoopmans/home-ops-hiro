@@ -21,7 +21,7 @@ RULE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/prometheusru
 H = 60  # minutes
 AWAKE, FAILING, STALLED = "BookStackAwakeTooLong", "KedaScalingFailing", "KedaScalingStalled"
 RECONCILE, MISSING = "KedaReconcileFailing", "KedaMetricsMissing"
-STACK = ("bookshelf", "prowlarr", "qbittorrent")
+STACK = ("prowlarr", "qbittorrent")
 
 
 def series(name, values, **labels):
@@ -109,8 +109,8 @@ TESTS = [
          *quiet(AWAKE, "30h", "36h"), expect("36h30m", AWAKE, IN_DEFAULT)),
     case("short history is not a day", stack((1, 30 * H)),
          *quiet(AWAKE, "1h", "12h", "22h50m"), expect("23h10m", AWAKE, IN_DEFAULT)),
-    case("one of the three awake counts",
-         [replicas("bookshelf", (0, 30 * H)), replicas("prowlarr", (0, 30 * H)), replicas("qbittorrent", (1, 30 * H))],
+    case("one of the two awake counts",
+         [replicas("prowlarr", (0, 30 * H)), replicas("qbittorrent", (1, 30 * H))],
          expect("25h", AWAKE, IN_DEFAULT)),
     case("all asleep: quiet", stack((0, 30 * H)), *quiet(AWAKE, "25h")),
     case("other apps awake do not count", [*stack((0, 30 * H)), replicas("metube", (1, 30 * H))], *quiet(AWAKE, "25h")),
@@ -123,25 +123,25 @@ TESTS = [
     # KedaScalingFailing
     case("healthy: quiet", [HEALTHY_ERRORS, HEALTHY_LATENCY, reconcile([0] * 180)],
          *quiet(FAILING, "1h"), *quiet(RECONCILE, "2h"), *quiet(MISSING, "2h")),
-    case("one blip: quiet", [errors("bookshelf", [0] * 30 + [3] + [0] * 120)],
+    case("one blip: quiet", [errors("qbittorrent", [0] * 30 + [3] + [0] * 120)],
          *quiet(FAILING, "31m", "35m", "46m", "60m", "90m")),
-    case("4m burst: quiet", [errors("bookshelf", [0] * 30 + [4] * 4 + [0] * 120)],
+    case("4m burst: quiet", [errors("qbittorrent", [0] * 30 + [4] * 4 + [0] * 120)],
          *quiet(FAILING, "33m", "45m", "50m", "60m")),
     case("sustained: fires, names the app, clears",
-         [errors("bookshelf", [0] * 30 + [4] * 60 + [0] * 90), HEALTHY_ERRORS],
+         [errors("qbittorrent", [0] * 30 + [4] * 60 + [0] * 90), HEALTHY_ERRORS],
          *quiet(FAILING, "44m"),
-         *[expect(at, FAILING, scaled_object("bookshelf")) for at in ("47m", "90m", "100m")],
+         *[expect(at, FAILING, scaled_object("qbittorrent")) for at in ("47m", "90m", "100m")],
          *quiet(FAILING, "115m")),
     case("recurs every 4m: fires", [errors("metube", [0] * 10 + [1, 0, 0, 0] * 20)],
          expect("40m", FAILING, scaled_object("metube"))),
-    case("two broken: two alerts", [errors(name, [0] * 10 + [2] * 60) for name in ("bookshelf", "prowlarr")],
-         expect("40m", FAILING, scaled_object("bookshelf"), scaled_object("prowlarr"))),
+    case("two broken: two alerts", [errors(name, [0] * 10 + [2] * 60) for name in ("qbittorrent", "prowlarr")],
+         expect("40m", FAILING, scaled_object("qbittorrent"), scaled_object("prowlarr"))),
     case("operator pod replaced: one alert, clock holds",
          [series("keda_scaled_object_errors_total", [*range(0, 40, 2), "stale"],
-                 exported_namespace="default", scaledObject="bookshelf", pod="p1"),
+                 exported_namespace="default", scaledObject="qbittorrent", pod="p1"),
           series("keda_scaled_object_errors_total", [*["_"] * 21, *range(0, 80, 2)],
-                 exported_namespace="default", scaledObject="bookshelf", pod="p2")],
-         expect("30m", FAILING, scaled_object("bookshelf"))),
+                 exported_namespace="default", scaledObject="qbittorrent", pod="p2")],
+         expect("30m", FAILING, scaled_object("qbittorrent"))),
     # KedaReconcileFailing
     case("one reconcile conflict: quiet", [HEALTHY_ERRORS, reconcile([0] * 30 + [2] + [0] * 100)],
          *quiet(RECONCILE, "31m", "45m", "55m", "70m")),
@@ -181,8 +181,8 @@ TESTS = [
           hpa("kroki")],
          *quiet(STALLED, "35m", "50m", "80m")),
     case("two stalled: two alerts",
-         [latency("bookshelf", frozen(90)), latency("prowlarr", frozen(90)), hpa("bookshelf"), hpa("prowlarr")],
-         expect("40m", STALLED, scaled_object("bookshelf"), scaled_object("prowlarr"))),
+         [latency("qbittorrent", frozen(90)), latency("prowlarr", frozen(90)), hpa("qbittorrent"), hpa("prowlarr")],
+         expect("40m", STALLED, scaled_object("qbittorrent"), scaled_object("prowlarr"))),
 ]
 
 
@@ -221,7 +221,7 @@ MUTATIONS = [
     (AWAKE, replace(">= 1380", ">= 100")),
     (AWAKE, replace("max by (namespace)", "min by (namespace)")),
     (AWAKE, replace("max by (namespace) ", "max ")),
-    (AWAKE, replace(', deployment=~"bookshelf|prowlarr|qbittorrent"', "")),
+    (AWAKE, replace(', deployment=~"prowlarr|qbittorrent"', "")),
     (FAILING, remove("for")),
     (FAILING, put("for", "1h")),
     (FAILING, remove("keep_firing_for")),

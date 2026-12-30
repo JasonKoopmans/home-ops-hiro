@@ -11,7 +11,7 @@ spec:
   groups:
     - name: keda.rules
       rules:
-        # One alert for the stack: bookshelf, prowlarr and qbittorrent sleep and
+        # One alert for the stack: prowlarr and qbittorrent sleep and
         # wake together (docs/ephemeral-apps-keda.md). "Awake" is the replica count
         # KEDA asks for, so a pod restart or crash does not count as sleep.
         #
@@ -22,14 +22,14 @@ spec:
         # day (the earliest a new series can fire is 23h). Any 0 sample clears it.
         - alert: BookStackAwakeTooLong
           expr: |-
-            min_over_time((max by (namespace) (kube_deployment_spec_replicas{namespace="default", deployment=~"bookshelf|prowlarr|qbittorrent"}))[24h:1m]) > 0
+            min_over_time((max by (namespace) (kube_deployment_spec_replicas{namespace="default", deployment=~"prowlarr|qbittorrent"}))[24h:1m]) > 0
             and
-            count_over_time((max by (namespace) (kube_deployment_spec_replicas{namespace="default", deployment=~"bookshelf|prowlarr|qbittorrent"}))[24h:1m]) >= 1380
+            count_over_time((max by (namespace) (kube_deployment_spec_replicas{namespace="default", deployment=~"prowlarr|qbittorrent"}))[24h:1m]) >= 1380
           labels:
             severity: warning
           annotations:
             summary: The book stack has been awake for over 24 hours
-            description: bookshelf, prowlarr and qbittorrent have not all been asleep once in 24 hours. First check qBittorrent for an unfinished download (a long one is normal, a stalled or queued one holds the stack for good). Then a paused-replicas annotation on the ScaledObjects, an open browser tab, and keda_scaler_active for the trigger that is on. See docs/ephemeral-apps-keda.md.
+            description: prowlarr and qbittorrent have not both been asleep once in 24 hours. First check qBittorrent for an unfinished download (a long one is normal, a stalled or queued one holds the stack for good). Then a paused-replicas annotation on the ScaledObjects, an open browser tab, and keda_scaler_active for the trigger that is on. See docs/ephemeral-apps-keda.md.
 
         # Scaler errors also increment this counter, so one term covers a broken
         # trigger and a broken ScaledObject. A failing scaler retries every
