@@ -72,6 +72,7 @@ End every new plan with a "retire this doc" step.
 | [runbook-flux-not-ready](runbook-flux-not-ready.md) | `FluxResourceNotReady`: a Kustomization/HelmRelease/source is stuck, or several are at once | live |
 | [runbook-thanos-query-memory](runbook-thanos-query-memory.md) | `PodMemoryRestartedWhileHot` on `thanos-query`, a Grafana dashboard that times out, or a long query that returns too little or too low: why heavy dashboards OOM it, the guards, the slow-query log, how downsampled data changes instant queries and peaks, profiling safely, testing a Query flag locally | live |
 | [runbook-talos-demote-control-plane](runbook-talos-demote-control-plane.md) | Demoting a control-plane node to a worker (or promoting): reset, etcd quorum, VIP, Longhorn, topf layout, the etcd scrape list; what is unverified; removing a dead node | live |
+| [runbook-host-updates](runbook-host-updates.md) | A `Maintenance...` alert: a host waiting for a reboot, a router upgrade, a failed or stale update run, host update metrics stale or missing | live |
 | [runbook-node-disk-slow](runbook-node-disk-slow.md) | `NodeSystemDiskWriteLatencyHigh`, or the etcd fsync alerts | live |
 | [storage-health](storage-health.md) | A disk, ZFS pool or thin pool alert (`HostDisk*`, `HostZfs*`, `HostLvm*`), the `storage-health` dashboard, or changing a SMART threshold: where each number comes from | reference |
 | [runbook-longhorn-volume-trim](runbook-longhorn-volume-trim.md) | `instance-manager` CPU pegged, Prometheus rule groups missing evaluations, bloated Longhorn volumes | live |
