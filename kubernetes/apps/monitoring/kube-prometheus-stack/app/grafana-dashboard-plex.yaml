@@ -3019,10 +3019,10 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "A converted download is written to /transcode, and Plex refuses it with diskFull when the source file does not fit in the free space. Refused and waiting downloads are not counted here.",
+          "description": "A converted download is written to /transcode, and Plex refuses it with diskFull when the source file does not fit in the free space. Failed downloads stay in Plex's queue until removed on the device, so a flat line is old failures: look for a step up.",
           "targets": [
             {
-              "expr": "plex_activities{type=\"media.download\"}",
+              "expr": "plex_activities{type=\"media.download\"} or on (host) 0 * plex_up",
               "refId": "A",
               "legendFormat": "downloads active",
               "instant": false,
@@ -3032,6 +3032,20 @@ data:
               "expr": "node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/transcode\"}",
               "refId": "B",
               "legendFormat": "/transcode free",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "sum by (host) (plex_download_items{status=~\"deciding|waiting|processing\"})",
+              "refId": "C",
+              "legendFormat": "waiting or converting",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "plex_download_errors",
+              "refId": "D",
+              "legendFormat": "failed: {{error}}",
               "instant": false,
               "range": true
             }
