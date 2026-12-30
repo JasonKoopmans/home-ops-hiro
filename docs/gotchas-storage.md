@@ -399,4 +399,4 @@ rebuilding the node. Resolved 2026-09-11: drive replaced, pool rebuilt.
 - **A temperature taken during a fault is not a baseline.** Six of eight drives read 61-70 C against a 65 C trip point while the
   pool was failing and Longhorn was retrying against it; at idle after the rebuild they read 36-47 C. Re-read at idle before calling
   it a cooling defect.
-- No alert references the Proxmox SMART metrics, so a failing disk pages nobody ([gotchas-observability](gotchas-observability.md#known-blind-spots)).
+- Disk state (healthy, degraded, failing) and the alerts on the Proxmox SMART metrics: [storage-health](storage-health.md).
