@@ -447,8 +447,11 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
 - **Not tested:** whether a third converts at once or waits (`TranscodeCountLimit` is 3, `OptimizerTranscodeCountLimit` 2),
   and a second device.
 - **Plex's API shows the queue** (`/downloadQueue/<id>/items`, with `status` `processing`, `available` or `error`, and the
-  error name). The collector does not export it: `plex_activities{type="media.download"}` counts only active downloads, so a
-  refusal is visible only in Plex's log. Exporting it is the follow-up.
+  error name). `plex_activities{type="media.download"}` counts only active downloads. A collector change to export the queue
+  as `plex_download_items{status}` and `plex_download_errors{error}` is written (2026-12-30), not yet applied; a panel
+  follows once the metrics exist. Refused items stay in the queue (seen for the whole test), so their count is not by
+  itself a reason to alert.
+- **A refusal does not reach Loki.** Plex's `Low disk space` lines are not sent (C6), so read the log in the Plex container.
 
 ## Diagnosis guide (for agents and people)
 
