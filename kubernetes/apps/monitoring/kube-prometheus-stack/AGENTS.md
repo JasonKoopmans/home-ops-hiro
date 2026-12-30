@@ -36,6 +36,10 @@ variables here, so write `$$` for every `$` in the JSON.
   the `thanos` datasource sets no `timeInterval`, so Grafana assumes a 15s scrape and the window is about 1m at short time
   ranges, which holds one sample (checked 2026-12-28: `rate(...[1m])` returns no series, `[5m]` does). Use a fixed `[5m]` for
   `platform=~"plex|nas|proxmox"` series. The panel only says "no data", so it reads as a broken collector.
+- **A silent collector can read as a real state.** A fallback such as `or 0 * node_uname_info{...}` showed a host as
+  "standby" while its state was unknown. Base a zero on the collector being current
+  (`time() - <collector>_last_success_timestamp_seconds < 900`), so that silence gives the `noValue` text. Test such a panel's
+  failure states with promtool: `scripts/plex-rules.test.py` reads the query out of the dashboard (`panel_query`).
 - **A state timeline with thresholds ignores the text and colours of value mappings.** It labels bars with the threshold
   range (`-∞+`) and paints them the threshold colour, so an "up" strip can show red (seen 2026-12-29). Set
   `color: {mode: "fixed"}`, leave `thresholds` out, and let the mappings give text and colour.

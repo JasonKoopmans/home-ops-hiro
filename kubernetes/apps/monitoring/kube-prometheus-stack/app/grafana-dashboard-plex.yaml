@@ -3070,7 +3070,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
+          "description": "A VM holds most of the memory it was given, used or not. A container's figure leaves out its file cache; before 2026-12-29 it included it.",
           "targets": [
             {
               "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm03\"})",
@@ -3101,26 +3101,7 @@ data:
                 }
               }
             },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "free"
-                },
-                "properties": [
-                  {
-                    "id": "custom.stacking",
-                    "value": {
-                      "mode": "none"
-                    }
-                  },
-                  {
-                    "id": "custom.fillOpacity",
-                    "value": 0
-                  }
-                ]
-              }
-            ]
+            "overrides": []
           },
           "options": {
             "legend": {
@@ -3578,7 +3559,7 @@ data:
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
+          "description": "A VM holds most of the memory it was given, used or not. A container's figure leaves out its file cache; before 2026-12-29 it included it.",
           "targets": [
             {
               "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm01\"})",
@@ -3609,26 +3590,7 @@ data:
                 }
               }
             },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "free"
-                },
-                "properties": [
-                  {
-                    "id": "custom.stacking",
-                    "value": {
-                      "mode": "none"
-                    }
-                  },
-                  {
-                    "id": "custom.fillOpacity",
-                    "value": 0
-                  }
-                ]
-              }
-            ]
+            "overrides": []
           },
           "options": {
             "legend": {
@@ -4681,7 +4643,7 @@ data:
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
+              "description": "A VM holds most of the memory it was given, used or not. A container's figure leaves out its file cache; before 2026-12-29 it included it.",
               "targets": [
                 {
                   "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm06\"})",
@@ -4712,26 +4674,7 @@ data:
                     }
                   }
                 },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "free"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.stacking",
-                        "value": {
-                          "mode": "none"
-                        }
-                      },
-                      {
-                        "id": "custom.fillOpacity",
-                        "value": 0
-                      }
-                    ]
-                  }
-                ]
+                "overrides": []
               },
               "options": {
                 "legend": {
@@ -5285,7 +5228,7 @@ data:
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "description": "A VM holds most of the memory it was given, used or not. A container's figure includes its file cache, which the host can take back, so free is drawn as its own line and is not stacked on the guests.",
+              "description": "A VM holds most of the memory it was given, used or not. A container's figure leaves out its file cache; before 2026-12-29 it included it.",
               "targets": [
                 {
                   "expr": "max by (guest) (proxmox_guest_memory_bytes{host=\"vm05\"})",
@@ -5316,26 +5259,7 @@ data:
                     }
                   }
                 },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "free"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.stacking",
-                        "value": {
-                          "mode": "none"
-                        }
-                      },
-                      {
-                        "id": "custom.fillOpacity",
-                        "value": 0
-                      }
-                    ]
-                  }
-                ]
+                "overrides": []
               },
               "options": {
                 "legend": {
