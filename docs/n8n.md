@@ -1,6 +1,6 @@
 # n8n: what Git does not hold, and how to test a workflow
 
-> **Status:** reference. n8n runs in `default` (`kubernetes/apps/default/n8n/`), on `3.4.5` (checked 2026-12-23). The testing
+> **Status:** reference. n8n runs in `default` (`kubernetes/apps/default/n8n/`), on `3.7.5` (checked 2026-12-30). The testing
 > gotchas below were found on `2.44.3` and have not been re-checked on 3.x: check one before relying on it.
 > How the 2.x to 3.x upgrade went: [n8n-3-upgrade-history](n8n-3-upgrade-history.md).
 
@@ -201,6 +201,12 @@ project, writes a title and sends a Telegram summary. What someone working on th
   text came out in regular Arial (3.4.5, 2026-12-24).
 - **Edit Image crashes all of n8n on a node without AVX** (3.7.5, 2026-12-29). The run ends as `crashed` and the person's form page is never
   told. n8n's node affinity prevents it: [gotchas-cluster](gotchas-cluster.md#two-nodes-hide-avx-from-their-pods).
+- **A form that spins forever while its run says `waiting` has usually finished.** The run waits for the browser to collect the result
+  page. The page polls `/form-waiting/<execution>/n8n-execution-status` at growing intervals, and one failed poll ends the polling for
+  good (3.7.5, 2026-12-30). Look in the `envoy-external` access log for the last poll. A `503` with flag `UC` is the idle-connection
+  race that `backendtrafficpolicy.yaml` in the n8n app is there to prevent
+  ([gotchas-cluster](gotchas-cluster.md#a-rare-503-with-flag-uc-the-app-closed-an-idle-connection-first)). If the
+  polls just stop, the page was probably closed or the computer slept. The output is still in the execution until the wait expires.
 
 ## Calling Gotenberg and Tika NER from n8n
 
