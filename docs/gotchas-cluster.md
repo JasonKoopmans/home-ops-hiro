@@ -187,6 +187,30 @@ six pods with volumes sat in `ContainerCreating` while the node itself read `Rea
 - **Starting the missing node does not fix it.** Pods never move back by themselves.
 - **Avoid it:** start every node, or scale down spare apps before a planned shutdown. `NodeCpuRequestsCritical` is the warning sign.
 
+## A rare `503` with flag `UC`: the app closed an idle connection first
+
+**Symptom:** a request through a gateway fails now and then with a `503` within milliseconds, although the app is healthy and logs
+nothing. The Envoy access log says `upstream_reset_before_response_started{connection_termination}`, flag `UC`.
+
+**Cause:** the app closes idle connections sooner than Envoy, which keeps them for an hour by default, and a request landed on one
+that was just closing. Node.js apps close after about 6s (a 5s default plus a 1s buffer), so a client that calls every 6s or so is the
+likeliest to hit it. n8n's form page did (2026-12-30).
+
+**Fix:** a `BackendTrafficPolicy` on that app's route with `connectionIdleTimeout` below the app's own limit and
+`mergeType: StrategicMerge`, which keeps the Gateway's settings. Copy `kubernetes/apps/default/n8n/app/backendtrafficpolicy.yaml`.
+Do not reach for a retry policy where a repeated request does harm (webhooks).
+
+It was not worth a gateway-wide setting: the logs of all six Envoy pods held two such `503`s in six days, both n8n (2026-12-30).
+
+**Reading the log:** each Envoy pod logs its own requests as JSON, so ask all of them. Filter on the `503` too: a WebSocket that closes
+normally (`/rest/push`, `/api/websocket`) also carries `UC`.
+
+```bash
+for p in $(kubectl -n network get pods -o name | grep -E 'envoy-(ex|in)ternal'); do
+  kubectl -n network logs "$p" -c envoy --since=24h | grep '"response_code":503' | grep '"response_flags":"UC"'
+done
+```
+
 ## Two nodes hide AVX from their pods
 
 Software built for AVX or AVX2 dies on `hiro-cmp-05` and `hiro-cmp-06` with "illegal instruction" (exit code 132), and CPU inference that does start is
