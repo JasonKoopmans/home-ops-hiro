@@ -3014,17 +3014,24 @@ data:
         {
           "id": 117,
           "type": "timeseries",
-          "title": "Plex: downloads and /transcode room",
+          "title": "Plex: downloads and room for them",
           "datasource": {
             "type": "prometheus",
             "uid": "thanos"
           },
-          "description": "A converted download is written to /transcode, and Plex refuses it with diskFull when the source file does not fit in the free space. Failed downloads stay in Plex's queue until removed on the device, so a flat line is old failures: look for a step up.",
+          "description": "Converted downloads wait in /downloads-tmp until the device fetches them, and Plex refuses one (diskFull) when its source file is bigger than the free space there. /transcode is for playback and Live TV. Failed downloads stay in Plex's queue until removed on the device, so a flat line is old failures: look for a step up.",
           "targets": [
             {
               "expr": "plex_activities{type=\"media.download\"} or on (host) 0 * plex_up",
               "refId": "A",
               "legendFormat": "downloads active",
+              "instant": false,
+              "range": true
+            },
+            {
+              "expr": "node_filesystem_avail_bytes{platform=\"plex\", mountpoint=\"/downloads-tmp\"}",
+              "refId": "E",
+              "legendFormat": "/downloads-tmp free",
               "instant": false,
               "range": true
             },
@@ -3063,8 +3070,8 @@ data:
             "overrides": [
               {
                 "matcher": {
-                  "id": "byName",
-                  "options": "/transcode free"
+                  "id": "byRegexp",
+                  "options": "/.* free/"
                 },
                 "properties": [
                   {

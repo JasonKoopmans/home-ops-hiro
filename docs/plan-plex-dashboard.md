@@ -1,7 +1,7 @@
 # Plan: a Grafana view for diagnosing Plex
 
 > **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2 is built: Proxmox hosts, GPU
-> figures, the download test and the download queue (2026-12-30). Left: move downloads off `/transcode` (*Download test*), then
+> figures, the download test and the download queue (2026-12-30). Downloads moved off `/transcode` to their own folder. Left: finish testing it, then
 > revisit thresholds. Retire this doc when the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
@@ -451,6 +451,10 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
   as `plex_download_items{status}` and `plex_download_errors{error}` (live 2026-12-30), on the downloads panel. Refused items
   stay in the queue (seen for the whole test), so their count is not by itself a reason to alert.
 - **A refusal does not reach Loki.** Plex's `Low disk space` lines are not sent (C6), so read the log in the Plex container.
+- **Downloads now have their own folder** (2026-12-30): a 15 GB SSD volume, `/downloads-tmp` in the container, set as
+  Plex's "Downloads temporary directory". The rows above describe the setup before it. First test with it: of five queued
+  downloads two converted at once and three waited, with no errors. Not yet seen: whether a waiting one is refused when its
+  turn comes and the folder is fuller, or a long recording (the largest is close to the folder's size).
 
 ## Diagnosis guide (for agents and people)
 
@@ -477,7 +481,7 @@ Thresholds are starting values. Normal, for comparison (95th percentile over two
 | | CPU by guest on Plex's host (query below) | Plex on top | Plex's own work: check `plex_activities`, `plex_processes`, software transcodes |
 | | same | another guest, or the host itself, on top | a neighbour: move or limit it; Plex settings will not help |
 | | `rate(plex_gpu_engine_busy_seconds_total[5m])` | near 1 | GPU saturated |
-| | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` while a download fails | below the source file's size | Plex refuses the conversion (`diskFull`) |
+| | `node_filesystem_avail_bytes{platform="plex", mountpoint="/downloads-tmp"}` while a download fails | below the source file's size | Plex refuses the conversion (`diskFull`) |
 | Buffering on direct play | NFS read latency, NAS disk latency | > 50 ms sustained | NAS disks busy (shingled disks, replication, recording) or network |
 | Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Conversions alone climb to about 97% and are trimmed |
 | | `plex_tuner_signal_quality_ratio`, `plex_tuner_symbol_quality_ratio` | symbol < 1, quality < 0.6 | reception |
