@@ -232,12 +232,12 @@ the Talos `UserVolumeConfig` in `talos/all/05-machine-volumes.yaml`. A change is
 
 ## A shared ReadWriteOnce volume pins its users together
 
-`qbittorrent-downloads` (10Gi, RWO) is mounted by both `qbittorrent` and `bookshelf` (`existingClaim` in both). bookshelf has a
-required podAffinity to qbittorrent; qbittorrent has none. Deleting only the qbittorrent pod to rebalance (2026-10-09) sent it
-to another node where the volume could not attach: `ContainerCreating` with `FailedAttachVolume ... already used by pod(s)
-<old qbittorrent>, bookshelf-...`, and no image pull started. Delete the **bookshelf** pod too: the replacement schedules onto
-qbittorrent's node (the pending pod already counts for affinity) and both come up within about a minute. Whenever qbittorrent
-moves, move bookshelf with it. Durable options not taken: bookshelf as a sidecar, an RWX volume, or a descheduler-aware rule.
+Seen with `qbittorrent-downloads`, which `bookshelf` also mounted until its removal (2026-12-30); `qbittorrent` is its only
+user now. bookshelf had a required podAffinity to qbittorrent; qbittorrent had none. Deleting only the qbittorrent pod to
+rebalance (2026-10-09) sent it to another node where the volume could not attach: `ContainerCreating` with `FailedAttachVolume
+... already used by pod(s) <old qbittorrent>, bookshelf-...`, and no image pull started. For any such pair, delete the
+**follower** pod too: the replacement schedules onto the leader's node (the pending pod already counts for affinity) and both
+come up within about a minute. Durable options not taken: a sidecar, an RWX volume, or a descheduler-aware rule.
 
 ## A powered-off node can stay in the admission webhook's endpoints
 
