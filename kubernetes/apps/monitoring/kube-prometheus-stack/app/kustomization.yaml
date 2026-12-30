@@ -42,6 +42,7 @@ resources:
   - ./prometheusrule-disk-health.yaml
   - ./prometheusrule-plex.yaml
   - ./prometheusrule-keda.yaml
+  - ./prometheusrule-host-updates.yaml
   - ./grafana-dashboard-plex.yaml
   - ./httproute.yaml
   - ./httproute-prometheus.yaml

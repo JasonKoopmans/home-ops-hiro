@@ -34,6 +34,17 @@ spec:
     # by alertname alone gives every alertname its own message and CrashLoopBackOff
     # pod churn keeps changing group membership, re-triggering each groupInterval.
     routes:
+      # Host maintenance ("reboot when convenient", a failed update run). Its own cadence: the warning routes
+      # below repeat every 4h or 12h, far too often for something waiting on a free evening. Must stay FIRST,
+      # because the first matching child wins. Grouped by name, so all hosts waiting share one message.
+      - receiver: telegram
+        matchers:
+          - name: maintenance
+            value: "true"
+        groupBy: ["alertname"]
+        groupWait: 15m
+        groupInterval: 6h
+        repeatInterval: 72h
       # Criticals keep per-alertname granularity and nag more often than the 4h default.
       - receiver: telegram
         matchers:
