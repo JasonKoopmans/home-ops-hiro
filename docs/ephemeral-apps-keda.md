@@ -170,7 +170,7 @@ To pin an app awake — a long session, a batch job, debugging:
 kubectl annotate httpscaledobject/<app> -n default autoscaling.keda.sh/paused-replicas=1 --overwrite
 ```
 
-**metube and the book download stack are different:** annotate `scaledobject/<app>` instead (for the stack, all three: *The book
+**metube and the book download stack are different:** annotate `scaledobject/<app>` instead (for the stack, both: *The book
 download stack*). For the other apps the add-on copies the annotation from the
 `HTTPScaledObject` to the `ScaledObject` it creates; metube's `ScaledObject` is its own, so nothing copies it (read in the add-on 0.15.0
 source on 2026-12-24, not run). The same goes for any app with `skip-scaledobject-creation`.
