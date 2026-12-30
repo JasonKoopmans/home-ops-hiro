@@ -33,7 +33,8 @@ There is no promtool on the Mac, but `prom/prometheus:latest` ships it.
    gate, remove `keep_firing_for`), rerun, and require a failure. A generator script that rebuilds rules and tests from the
    manifests and loops the mutations makes this cheap (13 of 13 caught on both #695 and #736). A suite that cannot fail proves
    nothing. **Run mutations only after the unchanged rules pass:** against a failing suite every mutation looks caught. Committed
-   examples: `scripts/plex-rules.test.py`, `scripts/keda-rules.test.py`.
+   examples: `scripts/plex-rules.test.py`, `scripts/keda-rules.test.py`, `scripts/disk-health-rules.test.py`,
+   `scripts/pod-crash-rules.test.py`.
 6. `kubectl apply --dry-run=server -f -` on the new PodMonitor, ServiceMonitor or PrometheusRule validates against the live CRDs and
    the operator's admission webhook and persists nothing (substitute `$$` first). Run it against an existing repo rule file once as
    a control, to prove the harness works.
@@ -69,6 +70,11 @@ reading the live Alertmanager Secret (it holds the bot token):
 - **Window against `for`, a reusable pattern:** `increase(x[W]) > 0` with `for` greater than W means one blip stays true for W and
   never fires, while a failure that recurs on every retry loop stays continuously true. Pick W above the retry cadence and `for`
   above W, and test both sides.
+- **"This container died in the last N minutes": use the crash time, not the restart counter.** kube-state-metrics exports
+  `kube_pod_container_status_last_terminated_timestamp` beside `..._last_terminated_exitcode` and `..._reason`, so
+  `time() - <timestamp> < N` bounds a value that otherwise latches until the pod is replaced. `increase(restarts_total[N])` misses a
+  crash before the first scrape and one that spans a kube-state-metrics restart. Init containers and native sidecars have their own
+  `kube_pod_init_container_...` series; a `restartPolicy: Never` pod has none. Example: `ContainerIllegalInstruction`.
 
 ## What already alerts, and where it routes (read-only)
 

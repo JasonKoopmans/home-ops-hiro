@@ -164,6 +164,9 @@ n8n) and looks like a hang. The Bash sandbox must be off for docker.
   progress for 300s"), but n8n keeps running. Do not start it again: a second run repeats every write. `action: list` did not show the
   running execution; `action: get` with the next execution number did. Batches of about 20 items with two LLM calls each stay under
   the limit (2026-12-27).
+- **A run that vanishes may have succeeded.** With `saveDataSuccessExecution: none`, n8n deletes the record when the run succeeds:
+  `action: get` answers `running`, then `NOT_FOUND` (seen 2026-12-30). Read the workflow's `settings`; if errors are saved and
+  `action: list` shows no new failed run, it finished without an error. Its output is gone, so only the person at the form can see it.
 - **Give a workflow that writes a rehearsal switch.** `method: pinned` runs every node after the trigger for real, writes included. Read
   a flag such as `dryRun` from the trigger data and let it block the write branch and the message. The schedule never sets the flag, so
   scheduled runs are live. Rehearse first, then do one real item and read it back before the rest.

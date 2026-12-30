@@ -204,7 +204,21 @@ Keep such workloads on -01 to -03 with a node affinity, as Ollama (-01 and -02) 
 
 **Example, 2026-12-29:** n8n moved from -02 to -06, and the next Edit Image step killed the whole n8n process. n8n reported "possible out-of-memory
 issue", but memory was at 550 of 1472 MiB; the exit code gave it away. Drawing with n8n's bundled `@napi-rs/canvas` in a separate process crashed the
-same way. Whether it needs AVX2 or only AVX was not settled.
+same way. Whether it needs AVX2 or only AVX was not settled. Pinned to -01 to -03, n8n runs on -02 and a real Edit Image run finished (2026-12-30).
+
+**The alert is `ContainerIllegalInstruction`** (critical, live since 2026-12-30): one exit 132 is enough, it names the pod and node, and it clears 30
+minutes after the last crash. It cannot see a pod with `restartPolicy: Never`, which includes several CronJobs: there only `KubeJobFailed` fires,
+without the cause, so read the failed pod's exit code. If the node it names does show AVX, suspect a bug in the program.
+
+**Check n8n without risking a real run**, for example after an n8n upgrade or a node change. This draws in a separate process, so a crash there does
+not take n8n down. A good node prints `png bytes` and `exit 0`; `exit 132` is this problem:
+
+```bash
+kubectl -n default exec deploy/n8n -c app -- sh -c '
+  D=$(find /usr/local/lib/node_modules/n8n -type d -path "*@napi-rs/canvas" | head -1)
+  node -e "const c=require(process.argv[1]).createCanvas(800,400);const x=c.getContext(\"2d\");x.font=\"60px sans-serif\";x.fillText(\"TEST\",50,200);console.log(\"png bytes\",c.toBuffer(\"image/png\").length)" "$D"
+  echo "exit $?"'
+```
 
 ## Pods on one node cannot reach ClusterIPs: restart that node's cilium-agent
 
