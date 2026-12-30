@@ -1,8 +1,8 @@
 # Plan: a Grafana view for diagnosing Plex
 
-> **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2 is built: Proxmox hosts, GPU
-> figures, the download test and the download queue (2026-12-30). Downloads moved off `/transcode` to their own folder. Left: finish testing it, then
-> revisit thresholds. Retire this doc when the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
+> **Status:** both stages are built and live (2026-12-30), and downloads have their own folder. Left: look the new panels over by
+> eye, then step 11 (thresholds, a lasting home for the diagnosis guide, retiring this doc), tracked as row 61 of the
+> [revisit register](revisit-register.md).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
 querying the same signals.
@@ -34,7 +34,7 @@ is in the private repository (`docs/runbooks/plex.md`). This public doc names no
    a Kubernetes node among them. Over 24 hours its CPU seconds matched the host's in every mode, and `node_load1` was equal
    in 360 of 360 minutes (checked 2026-12-28). **Its own are memory, filesystems and pressure**
    (`node_pressure_*`: 2740 s of CPU waiting in 24 hours, against 4758 s on the host). So pressure says that Plex is short of
-   CPU, and nothing collected today says which guest is using it. C3 adds that. Never read host load as Plex load.
+   CPU; which guest is using it is `proxmox_guest_cpu_seconds_total` (C3). Never read host load as Plex load.
 2. **Disk health was blind when this was designed** and is fixed: 28 disks report SMART data and the two USB virtual disks
    never can (checked 2026-12-28). Disk state comes from *Storage health* (below).
 
@@ -232,16 +232,8 @@ Every host reports HA and backups, and replication moves to the other host after
 
 ### C5. GPU, on `vm03` and `vm01`
 
-**Replaced (2026-12-29):** see *Stage 2 as built*. The text below is the original design, kept until the replacement is live.
-
-Everything is installed by Ansible, nothing by hand: the `intel-gpu-tools` package, the sampling script, its systemd service
-and the textfile output. Put it in the `alloy` role beside the disk collector, behind a variable that is off by default and
-set for `vm03` and `vm01` only, so adding a host later is one inventory line. The owner runs the playbook, check mode first.
-
-The service samples `intel_gpu_top -J` and writes `proxmox_gpu_engine_busy_ratio{engine}` and
-`proxmox_gpu_frequency_hertz`. The tool is not installed yet, so no sample of its output exists, and it writes a stream rather
-than one JSON document. So the first apply on `vm03` installs only the package; the owner then pastes the output of
-`timeout 4 intel_gpu_top -J -s 1000`, taken while something is transcoding; the parser is written against that.
+**Replaced (2026-12-29)** by figures from the Plex collector: see *Stage 2 as built*. The rejected design was a service on each host
+sampling `intel_gpu_top`, which needed the `intel-gpu-tools` package there. `git show 0b71c81e:docs/plan-plex-dashboard.md` has it.
 
 **Not on other hosts.** The metric is only useful where Plex can run. `vm05` and `vm06` are not candidates: `vm06`'s video
 hardware cannot convert HEVC, `vm05`'s is a generation older than the current pair's and that host is short of memory, and
@@ -444,8 +436,8 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
   was changed later that day (*Downloads now have their own folder*, below).
 - **Two conversions ran at once.** One ran at about 8 times real time, two at about 11 times in total. With two, the GPU was
   awake all the time, `video-enhance` about 0.95 busy, `video` 0.5, `render` 0.45; CPU waiting stayed under 20%.
-- **Not tested:** whether a third converts at once or waits (`TranscodeCountLimit` is 3, `OptimizerTranscodeCountLimit` 2),
-  and a second device.
+- **A third waits.** Two is the most seen converting at once (`TranscodeCountLimit` is 3, `OptimizerTranscodeCountLimit` 2).
+  **Not tested:** downloads to a second device at the same time.
 - **Plex's API shows the queue** (`/downloadQueue/<id>/items`, with `status` `processing`, `available` or `error`, and the
   error name). `plex_activities{type="media.download"}` counts only active downloads. The collector exports the queue
   as `plex_download_items{status}` and `plex_download_errors{error}` (live 2026-12-30), on the downloads panel. Refused items
@@ -463,7 +455,7 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
 
 ## Diagnosis guide (for agents and people)
 
-Still open while stage 2 is. When this doc is retired, this guide needs a lasting home.
+When this doc is retired, this guide moves to a runbook (step 11).
 
 Seen on real sessions (checked 2026-12-28), so these are not faults by themselves:
 

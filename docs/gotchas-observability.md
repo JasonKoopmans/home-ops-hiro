@@ -278,11 +278,6 @@ going silent.
 - **The home switch (CSS326, SwOS 2.16, `192.168.1.5`) is unmonitored.** SwOS has, to the best of our knowledge, no syslog and
   no CLI: a web UI and a read-only SNMP agent (not verified on the device). Nothing in the repo references it. Cheap options:
   blackbox ICMP/TCP probes of it and the access points, or SNMP plus `snmp_exporter` for per-port counters.
-- **The Proxmox SMART collector is ungoverned.** `/usr/local/bin/proxmox-disk-metrics.sh` runs on the hypervisors from cron into
-  Alloy's textfile collector (`proxmox_disk_smart_health`, `proxmox_disk_smart_collect_success`, `proxmox_disk_info`). It was
-  never committed, was missing on vm05 (the host with the degraded pool) on 2026-09-06, and no alert references its metrics, so
-  a failing disk would page nobody. Alternatives: `smartctl_exporter`, or node_exporter's `smartmon.sh`. Being host-level it
-  cannot go through Flux, but a committed script plus a documented install step would make drift reviewable.
 
 ## The Thanos bucket against its quota
 
