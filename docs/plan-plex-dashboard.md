@@ -1,7 +1,7 @@
 # Plan: a Grafana view for diagnosing Plex
 
 > **Status:** stage 1 built and merged (2026-12-28), playback test passed (2026-12-29). Stage 2 is built: Proxmox hosts, GPU
-> figures, the download test and the download queue (2026-12-30). Left: move downloads off `/transcode` (*Download test*), then
+> figures, the download test and the download queue (2026-12-30). Downloads moved off `/transcode` to their own folder. Left: finish testing it, then
 > revisit thresholds. Retire this doc when the dashboard and its collectors are live ([README](README.md), *Retiring a finished plan*).
 
 **Goal (owner):** quickly diagnose what might be causing Plex not to work well, as a person on a dashboard or as an agent
@@ -437,11 +437,11 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
 | 1080p, 6.9 Mbps, 2.8 and 3.1 GB | lowest quality | H.264 on the GPU, about 0.9 Mbps video, Matroska, into `/transcode`; removed after the device fetched it |
 | 720p to 1080p, 2.7 to 11.4 GB | lowest quality | Refused: `diskFull` |
 
-- **The limit is `/transcode` (a 3 GB RAM disk), not the data disk.** The "Downloads temporary directory" setting is empty, so
-  conversions go to the transcoder directory. Plex logs `Low disk space: <source size> source file, 3GB capacity, <n> available`:
-  it compares the *source* size with the free space, although the output is far smaller, and outputs waiting there shrink that
-  space. So several people queuing HD recordings get refusals today. No Plex setting was changed; pointing that setting at a
-  disk with room (not the data disk, which holds the library database) is the owner's decision and is untested.
+- **In the first test the limit was `/transcode` (a 3 GB RAM disk), not the data disk.** The "Downloads temporary directory"
+  setting was empty, so conversions went to the transcoder directory. Plex logged
+  `Low disk space: <source size> source file, 3GB capacity, <n> available`: it compares the *source* size with the free space,
+  although the output is far smaller, and outputs waiting there shrink that space. So HD recordings were refused. The setting
+  was changed later that day (*Downloads now have their own folder*, below).
 - **Two conversions ran at once.** One ran at about 8 times real time, two at about 11 times in total. With two, the GPU was
   awake all the time, `video-enhance` about 0.95 busy, `video` 0.5, `render` 0.45; CPU waiting stayed under 20%.
 - **Not tested:** whether a third converts at once or waits (`TranscodeCountLimit` is 3, `OptimizerTranscodeCountLimit` 2),
@@ -451,6 +451,15 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
   as `plex_download_items{status}` and `plex_download_errors{error}` (live 2026-12-30), on the downloads panel. Refused items
   stay in the queue (seen for the whole test), so their count is not by itself a reason to alert.
 - **A refusal does not reach Loki.** Plex's `Low disk space` lines are not sent (C6), so read the log in the Plex container.
+- **Downloads now have their own folder** (2026-12-30): a 15 GB SSD volume (15.7 GB usable), `/downloads-tmp` in the
+  container, set as Plex's "Downloads temporary directory". The rows above describe the setup before it. The owner chose 15 GB
+  over 20 or 40: downloads are infrequent and growing the volume needs no restart. Second test, with it:
+  - Two convert at once and the rest wait in the queue, with no errors.
+  - With the app closed, finished files stayed in the folder until it was reopened, so they add up.
+  - Converted files from sources of up to 7.4 GB ran from about 0.6 to 3.1 GB.
+  - An 11.4 GB source was accepted when its turn came, with 11.8 GB free.
+  - Not seen: a refusal in this folder, or a source over 11.4 GB (the largest recording is 14.9 GB and needs a nearly empty
+    folder).
 
 ## Diagnosis guide (for agents and people)
 
@@ -477,9 +486,9 @@ Thresholds are starting values. Normal, for comparison (95th percentile over two
 | | CPU by guest on Plex's host (query below) | Plex on top | Plex's own work: check `plex_activities`, `plex_processes`, software transcodes |
 | | same | another guest, or the host itself, on top | a neighbour: move or limit it; Plex settings will not help |
 | | `rate(plex_gpu_engine_busy_seconds_total[5m])` | near 1 | GPU saturated |
-| | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` while a download fails | below the source file's size | Plex refuses the conversion (`diskFull`) |
+| | `node_filesystem_avail_bytes{platform="plex", mountpoint="/downloads-tmp"}` while a download fails | below the source file's size | Plex refuses the conversion (`diskFull`) |
 | Buffering on direct play | NFS read latency, NAS disk latency | > 50 ms sustained | NAS disks busy (shingled disks, replication, recording) or network |
-| Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Conversions alone climb to about 97% and are trimmed |
+| Live TV stops or fails | `node_filesystem_avail_bytes{platform="plex", mountpoint="/transcode"}` | < 10% free with Live TV playing | RAM disk full. Playback conversions alone climb to about 97% and are trimmed; downloads no longer convert here |
 | | `plex_tuner_signal_quality_ratio`, `plex_tuner_symbol_quality_ratio` | symbol < 1, quality < 0.6 | reception |
 | Recording fails | NAS `/srv/media-big` free | < 50 GiB | disk full |
 | Slow to start | `decision`, `product`, `player_platform` | transcode where direct play was expected | player app setting |
