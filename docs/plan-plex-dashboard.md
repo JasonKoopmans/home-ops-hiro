@@ -451,10 +451,15 @@ One person, one mobile device (type not recorded), recordings in MPEG-2. Speeds 
   as `plex_download_items{status}` and `plex_download_errors{error}` (live 2026-12-30), on the downloads panel. Refused items
   stay in the queue (seen for the whole test), so their count is not by itself a reason to alert.
 - **A refusal does not reach Loki.** Plex's `Low disk space` lines are not sent (C6), so read the log in the Plex container.
-- **Downloads now have their own folder** (2026-12-30): a 15 GB SSD volume, `/downloads-tmp` in the container, set as
-  Plex's "Downloads temporary directory". The rows above describe the setup before it. First test with it: of five queued
-  downloads two converted at once and three waited, with no errors. Not yet seen: whether a waiting one is refused when its
-  turn comes and the folder is fuller, or a long recording (the largest is close to the folder's size).
+- **Downloads now have their own folder** (2026-12-30): a 15 GB SSD volume (15.7 GB usable), `/downloads-tmp` in the
+  container, set as Plex's "Downloads temporary directory". The rows above describe the setup before it. The owner chose 15 GB
+  over 20 or 40: downloads are infrequent and growing the volume needs no restart. Second test, with it:
+  - Two convert at once and the rest wait in the queue, with no errors.
+  - With the app closed, finished files stayed in the folder until it was reopened, so they add up.
+  - Converted files from sources of up to 7.4 GB ran from about 0.6 to 3.1 GB.
+  - An 11.4 GB source was accepted when its turn came, with 11.8 GB free.
+  - Not seen: a refusal in this folder, or a source over 11.4 GB (the largest recording is 14.9 GB and needs a nearly empty
+    folder).
 
 ## Diagnosis guide (for agents and people)
 
