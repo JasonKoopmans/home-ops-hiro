@@ -174,6 +174,11 @@ template had not changed since 2026-12-06. A retry succeeded once the node objec
   with the HelmRelease's `values:` and grep the rendered object for the exact field you meant to set; after merging, read the
   live object or the app's startup log. The rendered diff Flux Local posts on the PR shows the same thing if you read the
   Service, PVC and env lines, not only the values.
+- **A correct key set to `0` or `false` can be dropped too.** A template that wraps a value in `{{- if .Values.x }}` treats `0`, `false`
+  and `""` as unset, so nothing is rendered and the app's own default applies. Longhorn's `csi.snapshotterReplicaCount: 0` rendered no
+  env var, which leaves Longhorn at 3 replicas (chart 1.13.1, 2026-12-30). Render the chart and look for the value itself. If it is
+  missing, try a quoted `"0"`, which is a non-empty string and passes the `if`, and check in the app's source that it accepts the
+  result. Case: [gotchas-storage](gotchas-storage.md#csi-snapshotter-is-off).
 - **Helm drops one of two ports that share a number.** TCP and UDP on the same port in one chart-owned Service or container
   are both in the rendered diff and the stored release, but an upgrade that patches an existing object merges them by number
   alone and keeps one. Removing the lost one from values later deletes the survivor too. Put the second protocol in its own

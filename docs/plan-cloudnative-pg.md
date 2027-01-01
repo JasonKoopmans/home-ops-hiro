@@ -223,8 +223,11 @@ correctness proxy, not a real RTO number. Re-run once LifeOS holds real data.
 | Base backup | Nightly 03:00, `method: plugin` | Stated target |
 | Backup integration | Barman Cloud **Plugin** (CNPG-I) | In-tree `barmanObjectStore` is deprecated as of CNPG 1.26 and slated for removal |
 
-**Volume snapshots are not an option here.** This cluster has no CSI
-external-snapshotter and no `VolumeSnapshotClass` — verified, not assumed.
+**Volume snapshots are not an option here.** This cluster has no
+`VolumeSnapshot` CRDs, no snapshot-controller and no `VolumeSnapshotClass`
+(checked 2026-12-30), and Longhorn's `csi-snapshotter` sidecar is turned off for
+that reason. What enabling them takes:
+[gotchas-storage](gotchas-storage.md#csi-snapshotter-is-off).
 Object-store backups are the only mechanism available, not merely the preferred
 one.
 
