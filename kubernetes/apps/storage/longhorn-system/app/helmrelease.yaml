@@ -97,6 +97,15 @@ spec:
       podDisruptionBudget:
         enabled: true
         maxUnavailable: 1
+    csi:
+      # Off: nothing here uses CSI VolumeSnapshots, and the snapshot.storage.k8s.io
+      # CRDs are not installed (checked 2026-12-30), so the leader pod logged about
+      # 9,000 "Failed to watch" errors a day. Longhorn's own recurring snapshots and
+      # S3 backups do not go through this sidecar.
+      # Keep the quotes: the chart tests this value with `if`, so an integer 0 is
+      # dropped and the default of 3 comes back.
+      # To use VolumeSnapshots, see docs/gotchas-storage.md (*CSI snapshotter is off*).
+      snapshotterReplicaCount: "0"
     persistence:
       defaultDataLocality: best-effort
     defaultSettings:
