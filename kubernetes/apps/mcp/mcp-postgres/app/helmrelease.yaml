@@ -36,7 +36,7 @@ spec:
           app:
             image:
               repository: crystaldba/postgres-mcp
-              tag: 0.3.0@sha256:dbbd346860d29f1543e991f30f3284bf4ab5f096d049ecc3426528f20b1b6e6b
+              tag: 0.4.0@sha256:099faee8cb14b12ee9bc3a10a0870782ac702d69fa0ffccbaa2d7906a8ffe5a6
             args:
               - --access-mode=restricted
               - --transport=sse
