@@ -33,7 +33,7 @@ spec:
           app:
             image:
               repository: docker.io/linuxserver/obsidian
-              tag: 1.15.1
+              tag: 1.16.2
             env:
               TZ: ${TIMEZONE}
               PUID: "1000"
